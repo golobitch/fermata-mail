@@ -1,0 +1,27 @@
+# UI mock sources
+
+Snapshot of the design mock taken on 2026-11-30. The live, clickable version is at https://claude.ai/artifact/Rk2YXbLNoH1Vn3dYNvkJQp (private to the owner).
+
+These `.dc.html` files do not render on their own: they need the design canvas they were made in. They are here as a reference to read, not to open. Every size, colour, spacing value and piece of sample data is inline in the markup, and the script block at the bottom of each file holds the fixture data and the interactions.
+
+| File | Screen | Frame |
+| --- | --- | --- |
+| `Main.dc.html` | Mail: sidebar, message list, reading pane with invite card, Today rail | 1440 x 940 |
+| `Calendar.dc.html` | Calendar: week view, calendars sidebar, event inspector | 1440 x 940 |
+| `Compose.dc.html` | Compose window with the free-times block | 760 x 700 |
+| `Accounts.dc.html` | Settings: accounts and providers | 1000 x 740 |
+| `Subscriptions.dc.html` | Subscriptions: unsubscribe sweep | 1440 x 940 |
+| `Approvals.dc.html` | Agents: needs approval, with the trail | 1440 x 940 |
+| `Agents.dc.html` | Settings: agents (MCP) | 1000 x 800 |
+| `canvas.json` | Position and title of each frame on the canvas | |
+
+Shared values used across all screens:
+
+- Font: system (SF Pro), 13 px base, 11 px for labels and metadata.
+- Text: `#1D1D1F` primary, `#5E5E63` secondary.
+- Surfaces: `#FFFFFF` content, `#ECECEE` sidebar, `#F7F7F9` rails, `#E3E3E7` hairlines.
+- Accent: `#0A7C86` (alternatives in each file's props: `#2F5BD0`, `#B4441C`, `#6B4FBB`).
+- Account colours: Work `#3B6FE0`, Personal `#F09A1A`, third account `#5B2A86`.
+- Sidebar 220 wide, toolbar rows 52 high, list rows 28 high, corner radius 6 to 12.
+
+The mock is the layout reference. `docs/SPEC.md` is the behaviour reference. Where they disagree, the spec wins.
