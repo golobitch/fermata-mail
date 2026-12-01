@@ -14,7 +14,7 @@ struct SendBanner: View {
                 Button("Undo") {
                     if let draftID = SendUndo.undo(model) { openWindow(id: WindowID.compose, value: draftID) }
                 }
-                .keyboardShortcut("z", modifiers: .command)
+                .keyboardShortcut(for: "Undo Send")
             }
             .padding(.horizontal, 16)
             .frame(height: 36)

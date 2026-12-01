@@ -84,6 +84,7 @@ struct FermataApp: App {
             // Task 2.5a: Bold, Italic and Underline, plus lists and links, for the compose editor.
             TextFormattingCommands()
             EditorFormatCommands()
+            MessageCommands(model: model)
             CommandMenu("Mailbox") {
                 Button("Resync This Mailbox") { Task { await model.resyncCurrentMailbox() } }
                     .disabled(model.mailboxesToResync.isEmpty)

@@ -18,7 +18,7 @@ nonisolated enum Screen: Hashable, Sendable {
     var mode: AppMode { self == .calendar ? .calendar : .mail }
 }
 
-nonisolated enum SettingsPane: Hashable, Sendable { case accounts, agents }
+nonisolated enum SettingsPane: Hashable, Sendable { case accounts, agents, shortcuts }
 
 /// Every link in the mock's prototype (plan, task 0.3, link table).
 nonisolated enum ShellLink: Hashable, Sendable {

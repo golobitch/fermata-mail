@@ -39,6 +39,8 @@ import Observation
         let until: Date
     }
     var pendingSend: PendingSend?
+    /// Bumped by the Search command (⌥⌘F) to put the cursor in the search field (task 2.6).
+    var searchFocusRequests = 0
     /// Where a draft's attached files are copied, one folder per draft (task 2.5c).
     var draftFilesFolder: URL = {
         let support = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))

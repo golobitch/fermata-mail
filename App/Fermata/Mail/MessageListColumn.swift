@@ -8,6 +8,7 @@ struct MessageListColumn: View {
     @Binding var filter: MessageFilter
     let cache: MessageListCache
     @State private var search = ""
+    @FocusState private var searchFocused: Bool
     /// The store's matches for `search`; `nil` while the field is empty or in fixture mode.
     @State private var matches: Set<Message.ID>?
 
@@ -38,7 +39,9 @@ struct MessageListColumn: View {
                     TextField("Search mail and events", text: $search)
                         .textFieldStyle(.plain)
                         .font(Theme.body)
-                    Text("⌘K").font(Theme.label).foregroundStyle(Theme.secondary)
+                        .focused($searchFocused)
+                        .onChange(of: model.searchFocusRequests) { searchFocused = true }
+                    Text(KeyboardMap.entry("Search")?.display ?? "").font(Theme.label).foregroundStyle(Theme.secondary)
                 }
                 .padding(.horizontal, 8)
                 .frame(height: 28)

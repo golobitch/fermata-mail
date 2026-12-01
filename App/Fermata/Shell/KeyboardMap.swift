@@ -1,0 +1,112 @@
+import FermataCore
+import SwiftUI
+
+/// Every keyboard shortcut, in one table the menus read (task 2.6). Apple Mail's shortcuts are
+/// the base (owner's answer 4, 2026-12-01). Delete takes ⌘⌫, so a menu never takes Backspace
+/// from a text field; search takes Apple Mail's ⌥⌘F, since ⌘K adds a link in Compose.
+enum KeyboardMap {
+    struct Entry: Identifiable {
+        let action: String
+        let key: KeyEquivalent
+        let modifiers: EventModifiers
+        var id: String { action }
+
+        var shortcut: KeyboardShortcut { KeyboardShortcut(key, modifiers: modifiers) }
+
+        /// "⌃⌘A", in the order macOS menus show modifiers.
+        var display: String {
+            var text = ""
+            if modifiers.contains(.control) { text += "⌃" }
+            if modifiers.contains(.option) { text += "⌥" }
+            if modifiers.contains(.shift) { text += "⇧" }
+            if modifiers.contains(.command) { text += "⌘" }
+            switch key {
+            case .delete: text += "⌫"
+            case .downArrow: text += "↓"
+            case .upArrow: text += "↑"
+            case .return: text += "↩"
+            default: text += String(key.character).uppercased()
+            }
+            return text
+        }
+    }
+
+    static let entries: [Entry] = [
+        Entry(action: "New Message", key: "n", modifiers: .command),
+        Entry(action: "Reply", key: "r", modifiers: .command),
+        Entry(action: "Reply All", key: "r", modifiers: [.shift, .command]),
+        Entry(action: "Forward", key: "f", modifiers: [.shift, .command]),
+        Entry(action: "Send", key: "d", modifiers: [.shift, .command]),
+        Entry(action: "Undo Send", key: "z", modifiers: .command),
+        Entry(action: "Archive", key: "a", modifiers: [.control, .command]),
+        Entry(action: "Delete", key: .delete, modifiers: .command),
+        Entry(action: "Flag", key: "l", modifiers: [.shift, .command]),
+        Entry(action: "Mark as Read or Unread", key: "u", modifiers: [.shift, .command]),
+        Entry(action: "Snooze Until Tomorrow", key: "s", modifiers: [.control, .command]),
+        Entry(action: "Search", key: "f", modifiers: [.option, .command]),
+        Entry(action: "Next Message", key: .downArrow, modifiers: []),
+        Entry(action: "Previous Message", key: .upArrow, modifiers: []),
+        Entry(action: "Bold", key: "b", modifiers: .command),
+        Entry(action: "Italic", key: "i", modifiers: .command),
+        Entry(action: "Underline", key: "u", modifiers: .command),
+        Entry(action: "Add Link", key: "k", modifiers: .command),
+        Entry(action: "Bulleted List", key: "7", modifiers: [.shift, .command]),
+        Entry(action: "Numbered List", key: "8", modifiers: [.shift, .command]),
+    ]
+
+    static func entry(_ action: String) -> Entry? {
+        entries.first { $0.action == action }
+    }
+
+    static func shortcut(_ action: String) -> KeyboardShortcut? {
+        entry(action)?.shortcut
+    }
+}
+
+extension View {
+    /// The shortcut the map gives `action`, if any.
+    func keyboardShortcut(for action: String) -> some View {
+        keyboardShortcut(KeyboardMap.shortcut(action))
+    }
+}
+
+/// The Message menu: the reading pane's actions on the selection, with the map's shortcuts.
+struct MessageCommands: Commands {
+    let model: AppModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New Message") {
+                if let draftID = MailActions(model: model).startNewMessage() {
+                    openWindow(id: WindowID.compose, value: draftID)
+                } else {
+                    openWindow(id: WindowID.compose)
+                }
+            }
+            .keyboardShortcut(for: "New Message")
+        }
+        CommandMenu("Message") {
+            Button("Reply") { compose(MailActions(model: model).startReply(all: false)) }.keyboardShortcut(for: "Reply")
+            Button("Reply All") { compose(MailActions(model: model).startReply(all: true)) }.keyboardShortcut(for: "Reply All")
+            Button("Forward") { compose(MailActions(model: model).startForward()) }.keyboardShortcut(for: "Forward")
+            Divider()
+            Button("Archive") { MailActions(model: model).archiveSelection() }.keyboardShortcut(for: "Archive")
+            Button("Delete") { MailActions(model: model).deleteSelection() }.keyboardShortcut(for: "Delete")
+            Button("Flag") { MailActions(model: model).toggleFlag() }.keyboardShortcut(for: "Flag")
+            Button("Mark as Read or Unread") { MailActions(model: model).toggleRead() }.keyboardShortcut(for: "Mark as Read or Unread")
+            Menu("Snooze") {
+                ForEach(SnoozeTimes.options(now: Date(), calendar: model.calendar), id: \.title) { option in
+                    Button(option.title) { MailActions(model: model).snoozeSelection(until: option.date) }
+                        .keyboardShortcut(option.title == "Tomorrow" ? KeyboardMap.shortcut("Snooze Until Tomorrow") : nil)
+                }
+            }
+            Divider()
+            Button("Search") { model.searchFocusRequests += 1 }.keyboardShortcut(for: "Search")
+        }
+    }
+
+    private func compose(_ draftID: Draft.ID?) {
+        if let draftID { openWindow(id: WindowID.compose, value: draftID) }
+    }
+}

@@ -16,9 +16,10 @@ struct SettingsView: View {
                     .padding(.horizontal, 8).padding(.bottom, 8)
                 row("Accounts", .accounts, isSelected: pane == .accounts)
                 row("Agents", .agents, isSelected: pane == .agents)
+                row("Shortcuts", .shortcuts, isSelected: pane == .shortcuts)
                 Spacer()
-                LinkButton(link: pane == .accounts ? .backToMail : .backToApprovals) {
-                    Label(pane == .accounts ? "Back to mail" : "Back to approvals", systemImage: "chevron.left")
+                LinkButton(link: pane == .agents ? .backToApprovals : .backToMail) {
+                    Label(pane == .agents ? "Back to approvals" : "Back to mail", systemImage: "chevron.left")
                         .font(Theme.body)
                         .padding(.horizontal, 8)
                         .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
@@ -34,6 +35,7 @@ struct SettingsView: View {
                 switch pane {
                 case .accounts: AccountsSettings()
                 case .agents: AgentsSettings()
+                case .shortcuts: ShortcutsSettings()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -41,8 +43,8 @@ struct SettingsView: View {
         .foregroundStyle(Theme.text)
         .background(Theme.content)
         // Full height, extending up under the title band; the window sizes from the shorter frame.
-        .frame(width: 1000, height: pane == .accounts ? 740 : 800)
-        .frame(width: 1000, height: (pane == .accounts ? 740 : 800) - titleBand, alignment: .bottom)
+        .frame(width: 1000, height: pane == .agents ? 800 : 740)
+        .frame(width: 1000, height: (pane == .agents ? 800 : 740) - titleBand, alignment: .bottom)
         .background(WindowAccessor { window in
             titleBand = window.frame.height - window.contentLayoutRect.height
         })

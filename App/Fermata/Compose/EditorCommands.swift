@@ -96,11 +96,11 @@ struct EditorFormatCommands: Commands {
     var body: some Commands {
         CommandGroup(after: .textFormatting) {
             Button("Bulleted List") { EditorCommands.activeTextView.map { EditorCommands.toggleList(.disc, in: $0) } }
-                .keyboardShortcut("7", modifiers: [.command, .shift])
+                .keyboardShortcut(for: "Bulleted List")
             Button("Numbered List") { EditorCommands.activeTextView.map { EditorCommands.toggleList(.decimal, in: $0) } }
-                .keyboardShortcut("8", modifiers: [.command, .shift])
+                .keyboardShortcut(for: "Numbered List")
             Button("Add Link…") { EditorCommands.activeTextView.map { EditorCommands.askForLink(in: $0) } }
-                .keyboardShortcut("k", modifiers: .command)
+                .keyboardShortcut(for: "Add Link")
         }
     }
 }

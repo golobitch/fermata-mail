@@ -46,7 +46,7 @@ struct ComposeWindow: View {
                         dismiss()
                     } label: { sendLabel }
                     .buttonStyle(.plain)
-                    .keyboardShortcut("d", modifiers: [.command, .shift])
+                    .keyboardShortcut(for: "Send")
                 } else {
                     LinkButton(link: .closeCompose) { discardLabel }
                     LinkButton(link: .closeCompose) { sendLabel }
