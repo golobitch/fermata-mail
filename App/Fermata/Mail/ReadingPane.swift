@@ -41,6 +41,7 @@ struct ReadingPane: View {
                     RemoteContentBar(message: message)
                 }
                 MessageBodyView(html: html, remote: remote, inline: model.inlineParts[pane.messageID] ?? []) { url in NSWorkspace.shared.open(url) }
+                AttachmentChips(messageID: pane.messageID)
             }
             .task(id: pane.messageID) {
                 // Task 2.7a: a body that shows images from its own parts gets them once.
@@ -57,6 +58,7 @@ struct ReadingPane: View {
                         .lineSpacing(7)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                AttachmentChips(messageID: pane.messageID)
             }
         case .loading:
             Text("Loading…").font(.system(size: 14)).foregroundStyle(Theme.secondary)

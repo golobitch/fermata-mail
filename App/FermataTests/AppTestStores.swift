@@ -15,7 +15,8 @@ struct TestController {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         databaseURL = folder.appending(path: "fermata.sqlite")
         keychain = Keychain(service: "com.fermata-mail.tests.\(UUID())", store: .dataProtection)
-        controller = SyncController(database: try AppDatabase.open(at: databaseURL), keychain: keychain, backend: backend)
+        controller = SyncController(database: try AppDatabase.open(at: databaseURL), keychain: keychain, backend: backend,
+                                    attachments: folder.appending(path: "Attachments", directoryHint: .isDirectory))
     }
 
     /// The database file and its write-ahead log, as bytes.

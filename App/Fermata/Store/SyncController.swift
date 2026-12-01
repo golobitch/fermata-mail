@@ -12,7 +12,11 @@ final class SyncController {
     let keychain: Keychain
     private let engine: SyncEngine
 
-    init(database: AppDatabase, keychain: Keychain, backend: @escaping Backends) {
+    /// Received attachments, fetched on first open, one folder per account (task 2.8).
+    let attachmentsFolder: URL
+
+    init(database: AppDatabase, keychain: Keychain, backend: @escaping Backends, attachments: URL = SyncController.defaultAttachmentsFolder) {
+        attachmentsFolder = attachments
         store = MailStore(database)
         self.keychain = keychain
         engine = SyncEngine(store: store, backend: backend, parseBody: MIMEParser.parse)
@@ -59,10 +63,23 @@ final class SyncController {
         await engine.start()
     }
 
-    /// Stops the account, deletes everything the store holds for it, and its Keychain items.
+    static var defaultAttachmentsFolder: URL {
+        let support = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
+            ?? FileManager.default.temporaryDirectory
+        return support.appending(path: "Fermata/Attachments", directoryHint: .isDirectory)
+    }
+
+    /// Task 2.8: the attachment's file, fetched if it isn't on disk yet.
+    func download(_ attachment: Attachment) async throws -> URL {
+        try await engine.download(attachment.id, into: attachmentsFolder)
+    }
+
+    /// Stops the account, deletes everything the store holds for it, its attachments' files,
+    /// and its Keychain items.
     func remove(_ id: Account.ID) async throws {
         await engine.stop(account: id)
         try store.deleteAccount(id)
+        try? FileManager.default.removeItem(at: attachmentsFolder.appending(path: id.uuidString, directoryHint: .isDirectory))
         try keychain.delete(account: id, kind: .appPassword)
         try keychain.delete(account: id, kind: .refreshToken)
     }
