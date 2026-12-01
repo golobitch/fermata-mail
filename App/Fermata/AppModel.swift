@@ -28,6 +28,8 @@ import Observation
     var agentClients: [AgentClient]
     var agentActivity: [AgentActivity]
     var agentServerOn = true
+    /// The day, week or month the Calendar screen shows.
+    var calendarNavigation: CalendarNavigation
 
     let navigator = Navigator()
 
@@ -56,6 +58,7 @@ import Observation
         senderRules = fixtures.senderRules
         agentClients = fixtures.agentClients
         agentActivity = fixtures.agentActivity
+        calendarNavigation = CalendarNavigation(anchor: fixtures.now)
 
         if syntheticMessageCount > 0,
             let account = fixtures.accounts.first,
@@ -67,6 +70,7 @@ import Observation
                 threadID: thread.id, endingAt: fixtures.now)
         }
         navigator.selectedMessageID = fixtures.messages.first?.id
+        navigator.selectedEventID = fixtures.events.first { $0.myResponse == .needsAction }?.id
     }
 
     func account(_ id: Account.ID?) -> Account? {
