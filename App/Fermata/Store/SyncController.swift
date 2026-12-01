@@ -1,0 +1,73 @@
+import FermataCore
+import FermataSync
+import Foundation
+
+/// The app's hold on mail (task 1.9): the database, the store, the sync engine and the Keychain.
+/// Accounts are added, signed in again and removed only here, so a secret and its account
+/// arrive and leave together.
+final class SyncController {
+    typealias Backends = @Sendable (Account) -> (any MailBackend)?
+
+    let store: MailStore
+    let keychain: Keychain
+    private let engine: SyncEngine
+
+    init(database: AppDatabase, keychain: Keychain, backend: @escaping Backends) {
+        store = MailStore(database)
+        self.keychain = keychain
+        engine = SyncEngine(store: store, backend: backend, parseBody: MIMEParser.parse)
+    }
+
+    /// iCloud accounts sync over IMAP, reading their app-specific password from the Keychain at
+    /// each sign-in. Other providers arrive in later phases.
+    nonisolated static func backends(keychain: Keychain) -> Backends {
+        { account in
+            guard account.provider == .iCloud else { return nil }
+            let id = account.id
+            return IMAPBackend(accountID: id, server: .iCloud(address: account.address), password: {
+                guard let password = try keychain.get(account: id, kind: .appPassword) else { throw BackendError.needsSignIn }
+                return password
+            })
+        }
+    }
+
+    func start() async {
+        await engine.start()
+    }
+
+    func stop() async {
+        await engine.stop()
+    }
+
+    /// Saves the password, then the account, then starts syncing it.
+    func add(_ account: Account, password: String) async throws {
+        try keychain.set(password, account: account.id, kind: .appPassword)
+        do {
+            try store.save(account)
+        } catch {
+            try? keychain.delete(account: account.id, kind: .appPassword)
+            throw error
+        }
+        await engine.start()
+    }
+
+    /// Replaces the password of an account that needs signing in, and syncs it again.
+    func signInAgain(_ id: Account.ID, password: String) async throws {
+        try keychain.set(password, account: id, kind: .appPassword)
+        try store.setSyncStatus(.ok, for: id)
+        await engine.stop(account: id)
+        await engine.start()
+    }
+
+    /// Stops the account, deletes everything the store holds for it, and its Keychain items.
+    func remove(_ id: Account.ID) async throws {
+        await engine.stop(account: id)
+        try store.deleteAccount(id)
+        try keychain.delete(account: id, kind: .appPassword)
+        try keychain.delete(account: id, kind: .refreshToken)
+    }
+
+    func loadBody(of message: Message.ID) async {
+        await engine.loadBody(of: message)
+    }
+}

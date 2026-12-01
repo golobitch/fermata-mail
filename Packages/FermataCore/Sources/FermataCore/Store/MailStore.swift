@@ -84,10 +84,12 @@ public struct MailStore: Sendable {
         _ = try writer.write { db in try AccountRecord.deleteOne(db, key: id) }
     }
 
-    public func setSyncStatus(_ status: Account.SyncStatus, for id: Account.ID) throws {
+    /// Sets the account's sync status; `syncedAt` also records when a pass last finished cleanly.
+    public func setSyncStatus(_ status: Account.SyncStatus, for id: Account.ID, syncedAt: Date? = nil) throws {
         try writer.write { db in
             guard var record = try AccountRecord.fetchOne(db, key: id) else { return }
             record.syncStatus = status
+            if let syncedAt { record.lastSyncedAt = syncedAt }
             try record.update(db)
         }
     }

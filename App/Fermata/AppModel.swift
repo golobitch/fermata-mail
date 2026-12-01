@@ -41,17 +41,20 @@ import Observation
     let fixtureAccounts: [Account]
     /// Store matches for the search field; `nil` in fixture mode, where search doesn't filter.
     var searcher: ((String) -> [Message.ID])?
-    /// Asks for a message's body; `nil` in fixture mode. Task 1.9 connects it to the sync engine.
+    /// Asks for a message's body; `nil` in fixture mode.
     var bodyLoader: ((Message.ID) -> Void)?
+    /// The store, the sync engine and the Keychain; `nil` in fixture mode (task 1.9).
+    var syncController: SyncController?
 
     /// `syntheticMessageCount` extra messages go into the first account's inbox (the 100,000-row check).
-    init(fixtures: FixtureSet, syntheticMessageCount: Int = 0) {
+    /// `now` replaces the fixture set's instant in store mode, where mail is real.
+    init(fixtures: FixtureSet, syntheticMessageCount: Int = 0, now: Date? = nil) {
         var calendar = Calendar(identifier: .gregorian)
         calendar.firstWeekday = 2
         calendar.timeZone = fixtures.timeZone
         calendar.locale = Locale(identifier: "en_GB")
         self.calendar = calendar
-        now = fixtures.now
+        self.now = now ?? fixtures.now
         screens = fixtures.screens
         accounts = fixtures.accounts
         fixtureAccounts = fixtures.accounts
@@ -71,7 +74,7 @@ import Observation
         senderRules = fixtures.senderRules
         agentClients = fixtures.agentClients
         agentActivity = fixtures.agentActivity
-        calendarNavigation = CalendarNavigation(anchor: fixtures.now)
+        calendarNavigation = CalendarNavigation(anchor: self.now)
 
         if syntheticMessageCount > 0,
             let account = fixtures.accounts.first,

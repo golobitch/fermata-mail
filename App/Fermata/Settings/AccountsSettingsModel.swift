@@ -12,8 +12,25 @@ enum AccountsSettingsModel {
     }
 
     static func status(for account: Account, now: Date, _ calendar: Calendar) -> String {
-        guard let last = account.lastSyncedAt else { return "Not synced yet" }
+        switch account.syncStatus {
+        case .needsSignIn: return "Needs sign-in"
+        case .failing: return "Sync failed"
+        case .ok: break
+        }
+        guard let last = account.lastSyncedAt else { return account.syncsMail ? "Syncing…" : "Not synced yet" }
         return "Synced \(AppFormat.relative(last, now: now, calendar))"
+    }
+
+    /// How far the first sync has got; `nil` once it has finished (task 1.9).
+    static func progress(for account: Account, messageCount: Int) -> String? {
+        guard account.syncsMail, account.syncStatus == .ok, account.lastSyncedAt == nil else { return nil }
+        let count = messageCount.formatted(.number.locale(Locale(identifier: "en_GB")))
+        return "\(count) \(messageCount == 1 ? "message" : "messages") so far"
+    }
+
+    /// RF-3: the row offers "Sign in again" when the provider refused the stored password.
+    static func offersSignInAgain(_ account: Account) -> Bool {
+        account.syncStatus == .needsSignIn
     }
 
     /// The built-in calendar, listed like an account.

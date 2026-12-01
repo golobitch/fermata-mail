@@ -77,6 +77,21 @@ struct MailStoreTests {
         #expect(try store.syncState(account: account.id, mailbox: inbox.id)?.cursor == "c1")
     }
 
+    /// Task 1.9: the account row tells a first sync from a finished one by `lastSyncedAt`.
+    @Test func syncStatusCanStampLastSynced() throws {
+        let store = MailStore(try AppDatabase.inMemory())
+        var account = Self.account("Personal")
+        account.syncStatus = .needsSignIn
+        try store.save(account)
+
+        try store.setSyncStatus(.ok, for: account.id, syncedAt: Self.now)
+        #expect(try store.accounts().first?.syncStatus == .ok)
+        #expect(try store.accounts().first?.lastSyncedAt == Self.now)
+
+        try store.setSyncStatus(.needsSignIn, for: account.id)
+        #expect(try store.accounts().first?.lastSyncedAt == Self.now, "a status alone keeps the stamp")
+    }
+
     @Test func deletingAnAccountRemovesEverythingItOwns() throws {
         let database = try AppDatabase.inMemory()
         let store = MailStore(database)

@@ -40,6 +40,12 @@ public actor SyncEngine {
         workers.removeAll()
     }
 
+    /// Stops one account's worker: before the account is removed, or so that `start()` runs it
+    /// again after the user signs in again.
+    public func stop(account: Account.ID) async {
+        await workers.removeValue(forKey: account)?.stop()
+    }
+
     /// Runs a pass for the account now: IDLE (task 1.5) and the menu command use it.
     public func syncNow(account: Account.ID) async {
         await workers[account]?.requestPass()

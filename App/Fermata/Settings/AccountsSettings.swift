@@ -4,6 +4,8 @@ import SwiftUI
 /// The Accounts pane (Accounts.dc.html).
 struct AccountsSettings: View {
     @Environment(AppModel.self) private var model
+    @State private var sheet: AddICloudAccountModel?
+    @State private var removing: Account?
 
     var body: some View {
         @Bindable var model = model
@@ -18,10 +20,18 @@ struct AccountsSettings: View {
                 VStack(spacing: 0) {
                     ForEach(Array(model.accounts.enumerated()), id: \.element.id) { index, account in
                         if index > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
-                        row(colorHex: account.colorHex, label: account.displayName, meta: AccountsSettingsModel.meta(for: account),
+                        row(colorHex: account.colorHex, label: account.displayName, meta: meta(for: account),
                             status: AccountsSettingsModel.status(for: account, now: model.now, model.calendar)) {
                             Toggle("Mail", isOn: $model.accounts[index].syncsMail).toggleStyle(.checkbox)
                             Toggle("Calendar", isOn: $model.accounts[index].syncsCalendar).toggleStyle(.checkbox)
+                            if let controller = model.syncController {
+                                if AccountsSettingsModel.offersSignInAgain(account) {
+                                    Button("Sign in again") {
+                                        sheet = AddICloudAccountModel(controller: controller, signingInAgain: account)
+                                    }
+                                }
+                                Button("Remove") { removing = account }
+                            }
                         }
                     }
                     Rectangle().fill(Theme.hairline).frame(height: 1)
@@ -36,7 +46,12 @@ struct AccountsSettings: View {
                 Text("Add an account").font(Theme.labelBold).foregroundStyle(Theme.secondary)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
                     ForEach(AccountsSettingsModel.providers, id: \.name) { provider in
-                        Button {} label: {
+                        Button {
+                            // Phase 1 adds iCloud; the other providers arrive in later phases.
+                            if provider.name == "iCloud", let controller = model.syncController {
+                                sheet = AddICloudAccountModel(controller: controller)
+                            }
+                        } label: {
                             HStack(spacing: 11) {
                                 Text(provider.mark)
                                     .font(.system(size: 15, weight: .bold))
@@ -74,6 +89,30 @@ struct AccountsSettings: View {
         .padding(.vertical, 22)
         .padding(.horizontal, 28)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .sheet(item: $sheet) { AddICloudAccountSheet(model: $0) }
+        .confirmationDialog(
+            "Remove \(removing?.address ?? "this account")?", isPresented: removalAsked, titleVisibility: .visible, presenting: removing
+        ) { account in
+            Button("Remove Account", role: .destructive) {
+                Task { try? await model.syncController?.remove(account.id) }
+            }
+        } message: { _ in
+            Text("Its mail is deleted from this Mac, with its password in the Keychain. Nothing changes on the server.")
+        }
+    }
+
+    private var removalAsked: Binding<Bool> {
+        Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })
+    }
+
+    /// The provider line, and during the first sync how far it has got.
+    private func meta(for account: Account) -> String {
+        let meta = AccountsSettingsModel.meta(for: account)
+        guard model.syncController != nil,
+            let progress = AccountsSettingsModel.progress(
+                for: account, messageCount: model.messages.lazy.filter { $0.accountID == account.id }.count)
+        else { return meta }
+        return "\(meta) · \(progress)"
     }
 
     private func row<Toggles: View>(colorHex: String, label: String, meta: String, status: String,

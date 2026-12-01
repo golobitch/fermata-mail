@@ -1,6 +1,7 @@
 import AppKit
 import FermataCore
 import FermataFixtures
+import FermataSync
 import SwiftUI
 
 @main
@@ -13,7 +14,9 @@ struct FermataApp: App {
         let model: AppModel
         do {
             let fixtures = try FixtureSet.load()
-            model = AppModel(fixtures: fixtures, syntheticMessageCount: options.syntheticMessageCount)
+            // Store mode shows real mail, so dates count from the real time.
+            model = AppModel(fixtures: fixtures, syntheticMessageCount: options.syntheticMessageCount,
+                             now: options.usesFixtures ? nil : Date())
         } catch {
             fatalError("The fixture set ships inside the app and failed to load: \(error)")
         }
@@ -26,15 +29,22 @@ struct FermataApp: App {
         #endif
     }
 
-    /// Store mode (task 1.8): Mail reads the local database; the other screens keep fixtures.
+    /// Store mode (tasks 1.8 and 1.9): Mail reads the local database and the accounts in it
+    /// sync; the other screens keep fixtures.
     private static func openStore(for model: AppModel) -> StoreFeed? {
         model.apply(MailSnapshot(accounts: [], mailboxes: [], threads: [], messages: [], bodies: [], attachments: [], snoozes: []))
         model.navigator.selectedMessageID = nil
         do {
-            let store = MailStore(try AppDatabase.open(at: try databaseURL()))
+            let keychain = Keychain(store: .dataProtection)
+            let controller = SyncController(
+                database: try AppDatabase.open(at: try databaseURL()), keychain: keychain,
+                backend: SyncController.backends(keychain: keychain))
+            let store = controller.store
             model.apply(try store.snapshot())
             model.searcher = { text in (try? store.search(text)) ?? [] }
-            model.bodyLoader = { _ in }
+            model.bodyLoader = { id in Task { await controller.loadBody(of: id) } }
+            model.syncController = controller
+            Task { await controller.start() }
             return StoreFeed(store: store, model: model)
         } catch AppDatabase.OpenError.newerSchema {
             // RF1-5: leave the file alone and say why.

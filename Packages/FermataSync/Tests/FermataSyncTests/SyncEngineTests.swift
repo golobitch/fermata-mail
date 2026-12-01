@@ -258,6 +258,32 @@ struct SyncEngineTests {
         await engine.stop()
     }
 
+    /// Task 1.9: "Sign in again" stores the new password and restarts the account's worker.
+    @Test func stoppedAccountStartsAgain() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        await backend.scriptList(.failure(.needsSignIn), .success(()))
+        await backend.script("INBOX", Self.batch([Self.mail("1", header: "<1>")], cursor: "c1"))
+        let engine = SyncEngine(store: store, backend: { _ in backend }, parseBody: Self.parse, clock: ManualClock())
+        await engine.start()
+        let store = self.store
+        #expect(try await eventually("needs sign-in") { try store.accounts().first?.syncStatus == .needsSignIn })
+
+        try store.setSyncStatus(.ok, for: account.id)
+        await engine.stop(account: account.id)
+        await engine.start()
+
+        #expect(try await eventually("synced after signing in") { try store.snapshot().messages.count == 1 })
+        await engine.stop()
+    }
+
+    @Test func passStampsLastSynced() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        #expect(try store.accounts().first?.lastSyncedAt == nil)
+        try await worker(backend).runPass()
+        let stamped = try #require(try store.accounts().first?.lastSyncedAt)
+        #expect(abs(stamped.timeIntervalSinceNow) < 60)
+    }
+
     @Test func transientErrorsBackOffWithoutNeedingSignIn() async throws {
         let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
         let lost = BackendError.transient(underlying: URLError(.notConnectedToInternet))

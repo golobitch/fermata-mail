@@ -19,6 +19,34 @@ struct AccountsSettingsModelTests {
     }
 }
 
+/// Task 1.9: rows of accounts in the store.
+struct StoreAccountRowTests {
+    @Test func firstSyncShowsProgress() throws {
+        let model = try fixtureModel()
+        var account = iCloudAccount()
+        #expect(AccountsSettingsModel.status(for: account, now: model.now, model.calendar) == "Syncing…")
+        #expect(AccountsSettingsModel.progress(for: account, messageCount: 1_204) == "1,204 messages so far")
+        #expect(AccountsSettingsModel.progress(for: account, messageCount: 1) == "1 message so far")
+
+        account.lastSyncedAt = model.now
+        #expect(AccountsSettingsModel.status(for: account, now: model.now, model.calendar) == "Synced just now")
+        #expect(AccountsSettingsModel.progress(for: account, messageCount: 1_204) == nil)
+
+        account.lastSyncedAt = nil
+        account.syncsMail = false
+        #expect(AccountsSettingsModel.status(for: account, now: model.now, model.calendar) == "Not synced yet")
+        #expect(AccountsSettingsModel.progress(for: account, messageCount: 0) == nil)
+    }
+
+    @Test func failingAccountSaysSo() throws {
+        let model = try fixtureModel()
+        var account = iCloudAccount()
+        account.lastSyncedAt = model.now
+        account.syncStatus = .failing(reason: "Archive: no such mailbox")
+        #expect(AccountsSettingsModel.status(for: account, now: model.now, model.calendar) == "Sync failed")
+    }
+}
+
 struct AgentsSettingsModelTests {
     @Test func serverNote() {
         #expect(AgentsSettingsModel.serverNote(isOn: true) == "On · this Mac only · while Fermata is open")

@@ -91,7 +91,7 @@ actor AccountWorker {
         if failure == nil {
             try store.removeOrphanedMessages(account: accountID)
         }
-        try store.setSyncStatus(failure.map { .failing(reason: $0) } ?? .ok, for: accountID)
+        try store.setSyncStatus(failure.map { .failing(reason: $0) } ?? .ok, for: accountID, syncedAt: failure == nil ? Date() : nil)
         try await downloadBodies()
     }
 
