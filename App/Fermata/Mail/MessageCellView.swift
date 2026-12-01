@@ -16,6 +16,9 @@ final class MessageCellView: NSTableCellView {
     private let fileChip = ChipView(symbol: "paperclip", bold: false)
     private var item: MessageRowItem?
 
+    /// The sender label's font, for tests.
+    var senderFont: NSFont? { sender.font }
+
     override var isFlipped: Bool { true }
 
     override init(frame frameRect: NSRect) {
@@ -35,7 +38,6 @@ final class MessageCellView: NSTableCellView {
     func configure(_ item: MessageRowItem) {
         self.item = item
         sender.stringValue = item.sender
-        sender.font = .systemFont(ofSize: 13, weight: item.isUnread ? .bold : .medium)
         account.stringValue = item.accountLabel
         accountSwatch.layer?.backgroundColor = NSColor(hex: item.accountColorHex).cgColor
         time.stringValue = item.timeLabel
@@ -60,9 +62,8 @@ final class MessageCellView: NSTableCellView {
         account.textColor = secondary
         time.textColor = secondary
         snippet.textColor = secondary
-        if selected || item?.isUnread == true {
-            sender.font = .systemFont(ofSize: 13, weight: .bold)
-        }
+        // 700 when unread or selected, else 500 (Main.dc.html).
+        sender.font = .systemFont(ofSize: 13, weight: selected || item?.isUnread == true ? .bold : .medium)
         dot.layer?.backgroundColor = (item?.isUnread == true ? (selected ? NSColor.white : NSColor(hex: "#0A7C86")) : .clear).cgColor
         dateChip.isSelectedRow = selected
         fileChip.isSelectedRow = selected
