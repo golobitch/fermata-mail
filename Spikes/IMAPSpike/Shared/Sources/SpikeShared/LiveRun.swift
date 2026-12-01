@@ -31,7 +31,7 @@ public enum LiveRun {
             return 1
         }
 
-        let report = Report(candidate: candidate)
+        let report = Report(candidate: candidate, directory: URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appending(path: "build/spike"))
         if !looksLikeAppSpecificPassword(password) {
             print("""
 
@@ -48,7 +48,7 @@ public enum LiveRun {
         } catch {
             await report.add("**Stopped:** \(Redact.error(error))")
         }
-        let path = await report.write()
+        let path = await report.path
         print("\nReport written to \(path). It contains no address, subject, body or password.")
         return 0
     }
@@ -130,10 +130,18 @@ public enum LiveRun {
         }
 
         // 8. IDLE for up to 31 minutes; a new mail should arrive; note any drop and reconnect.
-        let marks = Marks()
         let idleStart = clock.now
+        let marks = Marks(start: idleStart)
         print("\nIDLE has started (it runs up to 31 minutes). Send yourself a mail now, and press Return the moment you send it.")
+        print("New mail shows here as it arrives. The report is saved after every line, so Ctrl-C loses nothing.")
         Task.detached { _ = readLine(); await marks.sent(clock.now) }
+        let heartbeat = Task {
+            for minute in stride(from: 5, through: 30, by: 5) {
+                try await Task.sleep(until: idleStart + .seconds(minute * 60))
+                print("Still idling: \(minute) of 31 minutes.")
+            }
+        }
+        defer { heartbeat.cancel() }
         do {
             try await session.idle(for: idleDuration) { event in
                 Task { await marks.event(event, clock.now) }
@@ -211,11 +219,33 @@ public enum LiveRun {
 
 /// What happened during IDLE, with times.
 actor Marks {
+    private let start: ContinuousClock.Instant
     private var sentAt: ContinuousClock.Instant?
     private var events: [(IdleEvent, ContinuousClock.Instant)] = []
 
-    func sent(_ at: ContinuousClock.Instant) { sentAt = at }
-    func event(_ event: IdleEvent, _ at: ContinuousClock.Instant) { events.append((event, at)) }
+    init(start: ContinuousClock.Instant) {
+        self.start = start
+    }
+
+    func sent(_ at: ContinuousClock.Instant) {
+        sentAt = at
+        print("Noted: you sent the mail \(LiveRun.minutes(at - start)) after IDLE started. Waiting for iCloud to report it…")
+    }
+
+    func event(_ event: IdleEvent, _ at: ContinuousClock.Instant) {
+        events.append((event, at))
+        let sinceSent = sentAt.map { ", \(LiveRun.ms(at - $0)) after you pressed Return" } ?? ""
+        print("IDLE: \(Self.describe(event)), \(LiveRun.minutes(at - start)) after IDLE started\(sinceSent).")
+    }
+
+    static func describe(_ event: IdleEvent) -> String {
+        switch event {
+        case .exists(let count): "new message arrived (mailbox now holds \(count))"
+        case .expunge(let number): "message \(number) removed"
+        case .flagsChanged: "a message's flags changed"
+        case .other(let text): "other response: \(Redact.text(text, limit: 60))"
+        }
+    }
 
     func summary(since start: ContinuousClock.Instant) -> String {
         let exists = events.first { if case .exists = $0.0 { true } else { false } }
@@ -230,26 +260,25 @@ actor Marks {
     }
 }
 
-/// The report, built line by line and written once at the end.
+/// The report, saved after every line, so stopping the run early keeps what it found.
 actor Report {
     private let candidate: String
+    private let file: URL
+    private let started = Date()
     private var lines: [String] = []
 
-    init(candidate: String) {
+    init(candidate: String, directory: URL) {
         self.candidate = candidate
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        file = directory.appending(path: "\(candidate).md")
     }
+
+    var path: String { file.path }
 
     func add(_ line: String) {
         lines.append(line.hasPrefix("  ") ? line : "- " + line)
         print(line)
-    }
-
-    func write() -> String {
-        let directory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appending(path: "build/spike")
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let file = directory.appending(path: "\(candidate).md")
-        let text = "# IMAP spike, candidate \(candidate)\n\nRun \(Date().formatted(.iso8601)).\n\n" + lines.joined(separator: "\n") + "\n"
+        let text = "# IMAP spike, candidate \(candidate)\n\nRun \(started.formatted(.iso8601)).\n\n" + lines.joined(separator: "\n") + "\n"
         try? text.write(to: file, atomically: true, encoding: .utf8)
-        return file.path
     }
 }
