@@ -14,6 +14,30 @@ public struct MailSnapshot: Sendable, Equatable {
     public var snoozes: [Snooze]
 }
 
+/// One message whose body is still to be downloaded, with a remote UID to fetch it by.
+public struct BodyRequest: Sendable, Hashable {
+    public var messageID: Message.ID
+    public var remoteUID: String
+
+    public init(messageID: Message.ID, remoteUID: String) {
+        self.messageID = messageID
+        self.remoteUID = remoteUID
+    }
+}
+
+/// Where a mailbox's sync stands.
+public struct SyncPosition: Sendable, Equatable {
+    /// `nil` before the first batch, or after a full pass began.
+    public var cursor: String?
+    /// Set while a full pass is in progress: the generation its memberships carry.
+    public var fullPassGeneration: Int?
+
+    public init(cursor: String?, fullPassGeneration: Int?) {
+        self.cursor = cursor
+        self.fullPassGeneration = fullPassGeneration
+    }
+}
+
 /// Reads and writes mail in the local store. Each write is one transaction.
 public struct MailStore: Sendable {
     let database: AppDatabase
@@ -25,6 +49,18 @@ public struct MailStore: Sendable {
     private var writer: any DatabaseWriter { database.writer }
 
     // MARK: Accounts
+
+    public func accounts() throws -> [Account] {
+        try writer.read { db in try AccountRecord.order(sql: "rowid").fetchAll(db).map(\.model) }
+    }
+
+    public func accountID(ofMailbox mailbox: Mailbox.ID) throws -> Account.ID? {
+        try writer.read { db in try MailboxRecord.fetchOne(db, key: mailbox)?.accountID }
+    }
+
+    public func accountID(ofMessage message: Message.ID) throws -> Account.ID? {
+        try writer.read { db in try MessageRecord.fetchOne(db, key: message)?.accountID }
+    }
 
     public func save(_ account: Account) throws {
         try writer.write { db in try AccountRecord(account).upsert(db) }
@@ -70,27 +106,123 @@ public struct MailStore: Sendable {
 
     // MARK: Messages
 
-    /// Writes one batch for one mailbox and its cursor, in one transaction (RF1-1). Task 1.6
-    /// adds matching by Message-ID, removals, resync generations and threading by headers;
-    /// for now each new message gets a thread of its own.
+    /// Writes one batch for one mailbox and its cursor, in one transaction (RF1-1):
+    /// - a copy already known by its remote UID is updated in place;
+    /// - otherwise a message the account already holds under the same Message-ID gains this
+    ///   mailbox (a copy elsewhere, a move, or the same message after a UIDVALIDITY change);
+    /// - otherwise it is new, and joins a thread by its headers;
+    /// - a removed UID, and at the end of a full pass every membership the pass didn't see,
+    ///   leaves its mailbox. A message left in no mailbox stays until `removeOrphanedMessages`,
+    ///   so a move seen in two mailboxes keeps its row.
     public func apply(_ changes: MailboxChanges) throws {
         try writer.write { db in
+            var touched = Set<UUID>()
             for incoming in changes.upserted {
-                let thread = ThreadRecord(
-                    id: UUID(), accountID: changes.accountID, providerID: incoming.providerThreadID,
-                    subject: incoming.subject, lastMessageAt: incoming.date)
-                try thread.insert(db)
-                let message = MessageRecord(id: UUID(), accountID: changes.accountID, threadID: thread.id, incoming: incoming)
-                try message.insert(db)
-                try MessageMailboxRecord(
-                    messageID: message.id, mailboxID: changes.mailboxID, remoteUID: incoming.remoteUID,
-                    resyncGeneration: changes.resyncGeneration
-                ).insert(db)
-                for header in incoming.references {
-                    try MessageReferenceRecord(messageID: message.id, header: header).insert(db)
-                }
+                try upsert(incoming, changes, db, &touched)
+            }
+            for uid in changes.removedRemoteUIDs {
+                try MessageMailboxRecord
+                    .filter(Column("mailbox_id") == changes.mailboxID && Column("remote_uid") == uid)
+                    .deleteAll(db)
+            }
+            if changes.finishesResync, let generation = changes.resyncGeneration {
+                try MessageMailboxRecord
+                    .filter(Column("mailbox_id") == changes.mailboxID)
+                    .filter(Column("resync_generation") == nil || Column("resync_generation") < generation)
+                    .deleteAll(db)
+                try db.execute(
+                    sql: "UPDATE sync_state SET in_full_pass = 0 WHERE account_id = ? AND mailbox_id = ?",
+                    arguments: [changes.accountID, changes.mailboxID])
             }
             try saveCursor(changes.cursor, account: changes.accountID, mailbox: changes.mailboxID, db)
+            for thread in touched {
+                try Threading.refresh(thread, db)
+            }
+        }
+    }
+
+    private func upsert(_ incoming: IncomingMessage, _ changes: MailboxChanges, _ db: Database, _ touched: inout Set<UUID>) throws {
+        let sameCopy = MessageMailboxRecord.filter(Column("mailbox_id") == changes.mailboxID && Column("remote_uid") == incoming.remoteUID)
+        if var membership = try sameCopy.fetchOne(db) {
+            try updateFlags(of: membership.messageID, from: incoming, db)
+            if let generation = changes.resyncGeneration {
+                membership.resyncGeneration = generation
+                try membership.update(db)
+            }
+            return
+        }
+        if let header = incoming.messageIDHeader,
+            let existing = try MessageRecord.filter(Column("account_id") == changes.accountID && Column("message_id_header") == header).fetchOne(db)
+        {
+            try MessageMailboxRecord(
+                messageID: existing.id, mailboxID: changes.mailboxID, remoteUID: incoming.remoteUID,
+                resyncGeneration: changes.resyncGeneration
+            ).upsert(db)
+            try updateFlags(of: existing.id, from: incoming, db)
+            return
+        }
+        let thread = try Threading.thread(for: incoming, account: changes.accountID, db)
+        let message = MessageRecord(id: UUID(), accountID: changes.accountID, threadID: thread, incoming: incoming)
+        try message.insert(db)
+        try MessageMailboxRecord(
+            messageID: message.id, mailboxID: changes.mailboxID, remoteUID: incoming.remoteUID,
+            resyncGeneration: changes.resyncGeneration
+        ).insert(db)
+        for header in Threading.referenceHeaders(of: incoming) {
+            try MessageReferenceRecord(messageID: message.id, header: header).insert(db)
+        }
+        touched.insert(thread)
+    }
+
+    private func updateFlags(of message: UUID, from incoming: IncomingMessage, _ db: Database) throws {
+        try MessageRecord.filter(key: message).updateAll(
+            db, Column("is_read").set(to: incoming.isRead), Column("is_flagged").set(to: incoming.isFlagged))
+    }
+
+    /// Deletes the account's messages that no mailbox holds any more, with their bodies,
+    /// attachments and search entries, and any thread left empty. Snoozes stay: they name
+    /// messages by Message-ID and reattach if the message returns. Run after a full header pass.
+    public func removeOrphanedMessages(account: Account.ID) throws {
+        try writer.write { db in
+            let orphans = try MessageRecord
+                .filter(Column("account_id") == account)
+                .filter(sql: "NOT EXISTS (SELECT 1 FROM message_mailbox WHERE message_id = message.id)")
+                .fetchAll(db)
+            for orphan in orphans {
+                try orphan.delete(db)
+            }
+            for thread in Set(orphans.map(\.threadID)) {
+                try Threading.refresh(thread, db)
+            }
+        }
+    }
+
+    // MARK: Bodies to download
+
+    /// Messages of the account with no body yet, newest first, each with one remote UID to
+    /// fetch it by.
+    public func bodyQueue(account: Account.ID, limit: Int) throws -> [BodyRequest] {
+        try writer.read { db in
+            try Row.fetchAll(db, sql: """
+                SELECT message.id, message_mailbox.remote_uid FROM message
+                JOIN message_mailbox ON message_mailbox.message_id = message.id
+                WHERE message.account_id = ? AND NOT EXISTS (SELECT 1 FROM message_body WHERE message_body.message_id = message.id)
+                GROUP BY message.id ORDER BY message.date DESC LIMIT ?
+                """, arguments: [account, limit]
+            ).map { BodyRequest(messageID: $0[0], remoteUID: $0[1]) }
+        }
+    }
+
+    /// The request for one message, or `nil` when it has a body already or no mailbox.
+    public func bodyRequest(for message: Message.ID) throws -> BodyRequest? {
+        try writer.read { db in
+            try Row.fetchOne(db, sql: """
+                SELECT message.id, message_mailbox.remote_uid FROM message
+                JOIN message_mailbox ON message_mailbox.message_id = message.id
+                WHERE message.id = ? AND NOT EXISTS (SELECT 1 FROM message_body WHERE message_body.message_id = message.id)
+                LIMIT 1
+                """, arguments: [message]
+            ).map { BodyRequest(messageID: $0[0], remoteUID: $0[1]) }
         }
     }
 
@@ -124,6 +256,42 @@ public struct MailStore: Sendable {
     }
 
     // MARK: Sync state
+
+    /// Where the mailbox's sync stands: its cursor (`nil` before the first batch of a full pass)
+    /// and, during a full pass, that pass's generation.
+    public func syncPosition(account: Account.ID, mailbox: Mailbox.ID) throws -> SyncPosition {
+        try writer.read { db in
+            guard let row = try Row.fetchOne(
+                db, sql: "SELECT cursor, resync_generation, in_full_pass FROM sync_state WHERE account_id = ? AND mailbox_id = ?",
+                arguments: [account, mailbox])
+            else { return SyncPosition(cursor: nil, fullPassGeneration: nil) }
+            let cursor: String = row["cursor"]
+            let inFullPass: Bool = row["in_full_pass"]
+            return SyncPosition(cursor: cursor.isEmpty ? nil : cursor, fullPassGeneration: inFullPass ? row["resync_generation"] : nil)
+        }
+    }
+
+    /// Starts a full pass over the mailbox (a first sync, a UIDVALIDITY change, or "Resync This
+    /// Mailbox"): drops the cursor and returns the pass's new generation.
+    @discardableResult
+    public func beginFullPass(account: Account.ID, mailbox: Mailbox.ID) throws -> Int {
+        try writer.write { db in
+            if var state = try SyncStateRecord.filter(Column("account_id") == account && Column("mailbox_id") == mailbox).fetchOne(db) {
+                state.cursor = ""
+                state.resyncGeneration += 1
+                state.updatedAt = Date()
+                try state.update(db)
+                try db.execute(sql: "UPDATE sync_state SET in_full_pass = 1 WHERE id = ?", arguments: [state.id])
+                return state.resyncGeneration
+            }
+            let state = SyncStateRecord(
+                id: UUID(), accountID: account, mailboxID: mailbox, calendarID: nil, cursor: "",
+                resyncGeneration: 1, updatedAt: Date())
+            try state.insert(db)
+            try db.execute(sql: "UPDATE sync_state SET in_full_pass = 1 WHERE id = ?", arguments: [state.id])
+            return 1
+        }
+    }
 
     public func syncState(account: Account.ID, mailbox: Mailbox.ID) throws -> SyncState? {
         try writer.read { db in

@@ -6,6 +6,10 @@ extension AppDatabase {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("v1", migrate: createMailTables)
         migrator.registerMigration("v1-search", migrate: createSearchIndex)
+        migrator.registerMigration("v1-full-pass") { db in
+            // Task 1.6: a full pass survives an interruption, so its generation is still applied on resume.
+            try db.alter(table: "sync_state") { t in t.add(column: "in_full_pass", .boolean).notNull().defaults(to: false) }
+        }
         return migrator
     }
 
