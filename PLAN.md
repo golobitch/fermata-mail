@@ -6,7 +6,7 @@
 
 **Architecture:** Four layers: App (SwiftUI/AppKit) reads only the local SQLite store and writes actions to an outbox; a UI-free sync engine is the only code that talks to providers, through one backend interface with two implementations (Google APIs; IMAP/SMTP/CalDAV). Agents reach the app through a stdio MCP shim that relays to the running app, which enforces every rule.
 
-**Tech Stack:** Swift 6, SwiftUI + AppKit, WKWebView, GRDB (SQLite + FTS5), Swift Testing, URLSession, ASWebAuthenticationSession, Keychain Services. IMAP library to be chosen in phase 1 (`swift-nio-imap` evaluated first).
+**Tech Stack:** Swift 6, SwiftUI + AppKit, WKWebView, GRDB (SQLite + FTS5), Swift Testing, URLSession, ASWebAuthenticationSession, Keychain Services, XcodeGen (the app project is generated from `App/project.yml`). IMAP library to be chosen in phase 1 (`swift-nio-imap` evaluated first).
 
 **Spec:** [`docs/SPEC.md`](docs/SPEC.md). Design mock: https://claude.ai/artifact/Rk2YXbLNoH1Vn3dYNvkJQp (sources in [`design/mock/`](design/mock/))
 
@@ -18,7 +18,7 @@ Do not start a phase until the one before passes its "Done when".
 
 ## Global Constraints
 
-- macOS only. Deployment target: the macOS major on the dev Mac when the project is created. Write the number into `Package.swift` and the Xcode project then.
+- macOS only. Deployment target: macOS 27.0, the macOS major on the dev Mac when the project was created (checked 2026-12-01: macOS 27.0.1, Xcode 27.0, Swift 6.4). iOS 27.0 for `FermataCore` and `FermataSync`. Manifests use `// swift-tools-version: 6.4`.
 - Swift 6 language mode, strict concurrency on, in every package.
 - `FermataCore` and `FermataSync` import no UI framework (no SwiftUI, AppKit, WebKit).
 - `FermataCore` and `FermataSync` declare both macOS and iOS in `Package.swift` and must build for both. No macOS-only API in either. `FermataAgent` and the App target are macOS-only. This is preparation for the v2 iPhone app.
@@ -47,7 +47,11 @@ Failure modes the spec implies but states no test for. Each is pinned to a task 
 ```
 fermata/
   README.md
+  CLAUDE.md                        standing rules for agents working in this repo
   PLAN.md
+  scripts/
+    generate-project.sh            xcodegen generate for App/project.yml
+    check.sh                       boundaries, package build and test, iOS builds, app build and test
   docs/
     SPEC.md
     plans/                         step-level plan per phase, written at phase start
@@ -60,8 +64,10 @@ fermata/
         Store/                     Database.swift, Migrations.swift, one *Queries.swift per table group
         Outbox/                    OutboxAction.swift, Outbox.swift
         Search/                    SearchIndex.swift
-        Dates/                     DateDetector.swift, FreeSlots.swift, Clash.swift
+        Dates/                     DateDetector.swift, FreeSlots.swift, Clash.swift, OverlapLayout.swift
+      Sources/FermataFixtures/     phase 0 sample data (JSON), screen-only values, synthetic mail
       Tests/FermataCoreTests/
+      Tests/FermataFixturesTests/
     FermataSync/                   engine and backends. No UI.
       Sources/FermataSync/
         Engine/                    SyncEngine.swift, AccountWorker.swift, OutboxRunner.swift
@@ -78,7 +84,7 @@ fermata/
       Sources/fermata-mcp/         main.swift (stdio shim, no logic)
       Tests/FermataAgentTests/
   App/
-    Fermata.xcodeproj
+    project.yml                    XcodeGen spec; Fermata.xcodeproj is generated and gitignored
     Fermata/
       FermataApp.swift
       Shell/                       Sidebar, window layout, navigation
@@ -88,7 +94,7 @@ fermata/
       Subscriptions/               SubscriptionsView
       Approvals/                   ApprovalQueueView, TrailView
       Settings/                    AccountsSettings, AgentsSettings
-      Fixtures/                    phase 0 sample data
+    FermataTests/                  unit tests for the app's models (xcodebuild test)
 ```
 
 ## Interfaces between packages
@@ -140,8 +146,10 @@ public struct OutboxAction: Codable, Sendable, Identifiable {
 
 **Goal:** Every screen in the mock exists natively on fixture data, so layout problems surface before any sync code.
 
+**Step plan:** [`docs/plans/phase-0-shell.md`](docs/plans/phase-0-shell.md)
+
 - [ ] **0.1 Project skeleton.** Xcode app target plus the three packages, empty but building, wired as local dependencies. Proof: `swift build` passes in each package; `FermataCore` and `FermataSync` also build for a generic iOS destination with `xcodebuild`, and one script runs both builds so every later phase can call it; the app launches to an empty window.
-- [ ] **0.2 Models and fixtures.** `FermataCore/Models` value types for everything section 5 of the spec lists; `App/Fermata/Fixtures` reproduces the mock's sample data. Proof: a test decodes the fixture set and counts 3 accounts, 8 messages, the week's events.
+- [ ] **0.2 Models and fixtures.** `FermataCore/Models` value types for everything section 5 of the spec lists; the `FermataFixtures` target (in the FermataCore package) reproduces the mock's sample data. Proof: a test decodes the fixture set and counts 3 accounts, 8 messages, the week's events.
 - [ ] **0.3 Window shell and sidebar.** Mail/Calendar switch, favourites, agents, accounts, smart mailboxes, navigation to each screen.
 - [ ] **0.4 Mail screen.** Message list (AppKit table behind a SwiftUI wrapper), reading pane with the invite card, Today rail.
 - [ ] **0.5 Calendar screen.** Week grid with overlap layout, now line, inspector. Day and month views can be stubs with real navigation.
