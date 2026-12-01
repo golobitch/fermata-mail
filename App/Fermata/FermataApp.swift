@@ -79,6 +79,12 @@ struct FermataApp: App {
         .windowBackgroundDragBehavior(.enabled)
         .windowResizability(.contentMinSize)
         .defaultSize(width: 1440, height: 940)
+        .commands {
+            CommandMenu("Mailbox") {
+                Button("Resync This Mailbox") { Task { await model.resyncCurrentMailbox() } }
+                    .disabled(model.mailboxesToResync.isEmpty)
+            }
+        }
 
         WindowGroup("Compose", id: WindowID.compose) {
             ComposeWindow()

@@ -116,6 +116,26 @@ import Observation
         bodyLoader?(id)
     }
 
+    /// The mailboxes behind the Mail view on screen, for "Resync This Mailbox". Empty in fixture
+    /// mode and for views that are not mailboxes (Today, Flagged, Snoozed).
+    var mailboxesToResync: [Mailbox.ID] {
+        guard syncController != nil, case .mail(let selection) = navigator.screen else { return [] }
+        let role: Mailbox.Role
+        var account: Account.ID?
+        switch selection {
+        case .allInboxes: role = .inbox
+        case .account(let id): (role, account) = (.inbox, id)
+        case .drafts: role = .drafts
+        case .sent: role = .sent
+        case .today, .flagged, .snoozed: return []
+        }
+        return mailboxes.filter { $0.role == role && (account == nil || $0.accountID == account) }.map(\.id)
+    }
+
+    func resyncCurrentMailbox() async {
+        await syncController?.resync(mailboxesToResync)
+    }
+
     func mailboxIDs(role: Mailbox.Role) -> Set<Mailbox.ID> {
         Set(mailboxes.filter { $0.role == role }.map(\.id))
     }

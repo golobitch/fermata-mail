@@ -67,6 +67,13 @@ final class SyncController {
         try keychain.delete(account: id, kind: .refreshToken)
     }
 
+    /// "Resync This Mailbox": each mailbox's next pass rebuilds it from the server.
+    func resync(_ mailboxes: [Mailbox.ID]) async {
+        for mailbox in mailboxes {
+            await engine.resync(mailbox: mailbox)
+        }
+    }
+
     func loadBody(of message: Message.ID) async {
         await engine.loadBody(of: message)
     }

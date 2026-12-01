@@ -52,6 +52,33 @@ struct SyncControllerTests {
         try await test.controller.remove(account.id)
     }
 
+    @Test func resyncDropsTheCursor() async throws {
+        let test = try TestController()
+        let account = iCloudAccount()
+        try await test.controller.add(account, password: Self.secret)
+        let inbox = Mailbox(id: UUID(), accountID: account.id, name: "INBOX", role: .inbox, providerID: "INBOX", unreadCount: 0)
+        let archive = Mailbox(id: UUID(), accountID: account.id, name: "Archive", role: .archive, providerID: "Archive", unreadCount: 0)
+        let store = test.controller.store
+        try store.saveMailboxes([inbox, archive], for: account.id)
+        for mailbox in [inbox, archive] {
+            try store.apply(MailboxChanges(accountID: account.id, mailboxID: mailbox.id, upserted: [], removedRemoteUIDs: [], cursor: "cursor-1", resyncGeneration: nil, finishesResync: false))
+        }
+        let model = try fixtureModel()
+        model.apply(try store.snapshot())
+        model.syncController = test.controller
+        model.navigator.screen = .mail(.allInboxes)
+
+        #expect(model.mailboxesToResync == [inbox.id])
+        await model.resyncCurrentMailbox()
+
+        #expect(try store.syncPosition(account: account.id, mailbox: inbox.id).cursor == nil)
+        #expect(try store.syncPosition(account: account.id, mailbox: inbox.id).fullPassGeneration != nil)
+        #expect(try store.syncPosition(account: account.id, mailbox: archive.id).cursor == "cursor-1", "only the mailbox on screen")
+        model.navigator.screen = .mail(.flagged)
+        #expect(model.mailboxesToResync.isEmpty, "Flagged is a view, not a mailbox")
+        try await test.controller.remove(account.id)
+    }
+
     @Test func needsSignInShowsOnTheAccountRow() async throws {
         let test = try TestController(backend: { RefusingBackend(accountID: $0.id) })
         let account = iCloudAccount()
