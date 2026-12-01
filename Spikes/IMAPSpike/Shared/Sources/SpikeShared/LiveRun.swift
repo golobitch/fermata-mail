@@ -32,6 +32,17 @@ public enum LiveRun {
         }
 
         let report = Report(candidate: candidate)
+        if !looksLikeAppSpecificPassword(password) {
+            print("""
+
+                The stored password does not look like an app-specific password (four groups of four
+                lower-case letters, such as abcd-efgh-ijkl-mnop). iCloud refuses your normal Apple Account
+                password over IMAP, and each refusal counts as a failed sign-in.
+                Press Return to try anyway, or Ctrl-C to stop.
+                """)
+            _ = await Task.detached { readLine() }.value
+            await report.add("The stored password does not have the shape of an app-specific password.")
+        }
         do {
             try await run(address: address, password: password, connect: connect, report: report)
         } catch {
@@ -49,11 +60,13 @@ public enum LiveRun {
         var start = clock.now
         var session = try await connect(host, port)
         await report.add("Connected over TLS to \(host):\(port) in \(ms(clock.now - start)).")
-        await report.add("Capabilities before login: `\(try await session.capabilities().joined(separator: " "))`")
+        let before = try await session.capabilities()
+        await report.add("Capabilities before login: `\(before.joined(separator: " "))`")
 
-        // 2. Sign in: PLAIN with the full address, then the local part, then LOGIN.
+        // 2. Sign in with the full address, then the local part.
         let local = String(address.split(separator: "@").first ?? Substring(address))
-        let signedInAs = try await signIn(session, address: address, local: local, password: password, report: report)
+        let signedInAs = try await signIn(session, address: address, local: local, password: password,
+                                          capabilities: before, log: { await report.add($0) })
         await report.add("Capabilities after login: `\(try await session.capabilities().joined(separator: " "))`")
 
         // 3. ENABLE QRESYNC.
@@ -144,19 +157,36 @@ public enum LiveRun {
         await report.add("Logged out.")
     }
 
-    private static func signIn(_ session: any SpikeSession, address: String, local: String, password: String, report: Report) async throws -> String {
+    /// Signs in with the full address, then the local part: AUTHENTICATE PLAIN when the server
+    /// offers it, LOGIN otherwise. Two attempts at most, since each refusal counts at Apple.
+    public static func signIn(
+        _ session: any SpikeSession, address: String, local: String, password: String,
+        capabilities: [String], log: @Sendable (String) async -> Void
+    ) async throws -> String {
+        let plain = capabilities.contains("AUTH=PLAIN")
+        let method = plain ? "AUTHENTICATE PLAIN" : "LOGIN"
+        var lastError: any Error = SpikeError.unexpected("no sign-in attempted")
         for user in [address, local] {
+            let form = user == address ? "full address" : "local part"
             do {
-                try await session.authenticatePlain(user: user, password: password)
-                await report.add("Signed in with AUTHENTICATE PLAIN using the \(user == address ? "full address" : "local part").")
+                if plain {
+                    try await session.authenticatePlain(user: user, password: password)
+                } else {
+                    try await session.login(user: user, password: password)
+                }
+                await log("Signed in with \(method) using the \(form).")
                 return user
             } catch {
-                await report.add("AUTHENTICATE PLAIN with the \(user == address ? "full address" : "local part") failed: \(Redact.error(error))")
+                await log("\(method) with the \(form) failed: \(Redact.error(error))")
+                lastError = error
             }
         }
-        try await session.login(user: address, password: password)
-        await report.add("Signed in with LOGIN using the full address.")
-        return address
+        throw lastError
+    }
+
+    /// Four groups of four lower-case letters, with or without the dashes Apple shows.
+    public static func looksLikeAppSpecificPassword(_ password: String) -> Bool {
+        password.wholeMatch(of: /[a-z]{4}-?[a-z]{4}-?[a-z]{4}-?[a-z]{4}/) != nil
     }
 
     private static func signInQuietly(_ session: any SpikeSession, user: String, password: String) async throws {

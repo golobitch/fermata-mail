@@ -20,11 +20,13 @@ The replay tests touch no network: run `swift test --package-path Spikes/IMAPSpi
    security add-generic-password -s com.fermata-mail.imap-spike -a <your iCloud address> -w
    ```
 
-3. **Run both candidates from the repository root.** Running them at the same time in two terminal tabs halves the wait.
+3. **Run candidate A from the repository root.**
 
    ```bash
    swift run --package-path Spikes/IMAPSpike/A imap-spike-a --address <your iCloud address>
    ```
+
+   Once A has signed in, start B in a second terminal tab; the two can then run side by side. Running B before A succeeds would only double any failed sign-ins.
 
    ```bash
    swift run --package-path Spikes/IMAPSpike/B imap-spike-b --address <your iCloud address>
@@ -36,9 +38,18 @@ The replay tests touch no network: run `swift test --package-path Spikes/IMAPSpi
 
    Then it idles for up to 31 minutes, to see whether and when iCloud ends an idle connection.
 
-   It signs in with your full address first, then with the part before the @. Each failed attempt counts as a failed sign-in at Apple.
+   It signs in with your full address first, then with the part before the @: two attempts at most. Each failed attempt counts as a failed sign-in at Apple. Before connecting, it checks on your Mac that the stored password has an app-specific password's shape.
 5. **Read the reports:** `build/spike/A.md` and `build/spike/B.md` (`build/` is not in git). They hold capabilities, counts and timings only, with no address, subject, body or password. Read them before sharing them.
-6. **Clean up:** remove the Keychain item, and revoke the app-specific password on account.apple.com.
+6. **If sign-in is refused** (`AUTHENTICATIONFAILED`):
+   - Check that the stored password is an app-specific password, not your Apple Account password.
+   - Check that the address is your primary iCloud Mail address, not an alias.
+   - Replace the stored password (`-U` updates the existing item):
+
+     ```bash
+     security add-generic-password -U -s com.fermata-mail.imap-spike -a <your iCloud address> -w
+     ```
+
+7. **Clean up:** remove the Keychain item, and revoke the app-specific password on account.apple.com.
 
    ```bash
    security delete-generic-password -s com.fermata-mail.imap-spike

@@ -9,7 +9,9 @@ public enum Redact {
         text = text.replacing(/"(?:[^"\\]|\\.)*"/) { match in "\"<\(match.output.count - 2) chars>\"" }
         text = text.replacing(/\{\d+\+?\}[\s\S]*/) { _ in "{literal, redacted}" }
         text = text.replacing(/[^\s<>"()]+@[^\s<>"()]+/) { _ in "<address>" }
-        text = text.replacing(/[A-Za-z0-9+\/=]{16,}/) { _ in "<token>" }
+        // Long tokens with a lower-case letter, digit, + or / (base64 credentials); IMAP response
+        // codes such as AUTHENTICATIONFAILED are all upper case and stay readable.
+        text = text.replacing(/(?=[A-Za-z0-9+\/=]*[a-z0-9+\/])[A-Za-z0-9+\/=]{16,}/) { _ in "<token>" }
         if text.count > limit { text = String(text.prefix(limit)) + "…" }
         return text
     }
