@@ -44,7 +44,12 @@ struct TodayRailModel {
                 colorHex: eventCalendar?.colorHex ?? "#5E5E63")
         }
 
-        let senders = Dictionary(uniqueKeysWithValues: model.messages.map { ($0.id, $0.from.name ?? $0.from.address) })
+        // Only the few messages suggestions came from, not every message.
+        let sources = Set(model.suggestions.map(\.messageID))
+        var senders: [Message.ID: String] = [:]
+        for message in model.messages where sources.contains(message.id) {
+            senders[message.id] = message.from.name ?? message.from.address
+        }
         found = model.suggestions.filter { $0.state == .pending }.map { suggestion in
             let when = MessageListModel.chip(suggestion.start, allDay: suggestion.isAllDay, calendar)
             return FoundItem(id: suggestion.id, title: suggestion.title, meta: "\(when) · \(senders[suggestion.messageID] ?? "")")

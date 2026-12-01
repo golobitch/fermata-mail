@@ -6,11 +6,11 @@ struct MessageListColumn: View {
     @Environment(AppModel.self) private var model
     let selection: MailboxSelection
     @Binding var filter: MessageFilter
+    let cache: MessageListCache
     @State private var search = ""
 
     var body: some View {
-        @Bindable var navigator = model.navigator
-        let rows = MessageListModel.rows(selection, filter: filter, model: model)
+        let built = cache.rows(selection, filter: filter, model: model)
         VStack(spacing: 0) {
             PaneHeader {
                 VStack(alignment: .leading, spacing: 0) {
@@ -51,7 +51,7 @@ struct MessageListColumn: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
 
-            MessageList(rows: rows, selection: $navigator.selectedMessageID)
+            MessageList(rows: built.rows, version: built.version, navigator: model.navigator)
                 .padding(.horizontal, 8)
                 .padding(.bottom, 12)
         }
@@ -69,15 +69,16 @@ struct MessageListColumn: View {
         }
     }
 
+    /// Unread counts come from the mailboxes; other counts from the cached rows.
     private var subtitle: String {
-        let counts = SidebarCounts(model: model)
+        let inboxes = model.mailboxes.filter { $0.role == .inbox }
         switch selection {
         case .allInboxes:
-            return "\(counts.allInboxesUnread) unread across \(model.accounts.count) accounts"
+            return "\(inboxes.reduce(0) { $0 + $1.unreadCount }) unread across \(model.accounts.count) accounts"
         case .account(let id):
-            return "\(counts.unreadByAccount[id] ?? 0) unread"
+            return "\(inboxes.filter { $0.accountID == id }.reduce(0) { $0 + $1.unreadCount }) unread"
         default:
-            let count = MessageListModel.rows(selection, filter: .all, model: model).filter {
+            let count = cache.rows(selection, filter: .all, model: model).rows.filter {
                 if case .message = $0 { return true }
                 return false
             }.count

@@ -4,6 +4,7 @@ import SwiftUI
 struct MailScreen: View {
     @Environment(AppModel.self) private var model
     @State private var filter: MessageFilter = .all
+    @State private var cache = MessageListCache()
 
     var body: some View {
         let selection: MailboxSelection = {
@@ -11,18 +12,11 @@ struct MailScreen: View {
             return .allInboxes
         }()
         HStack(spacing: 0) {
-            MessageListColumn(selection: selection, filter: $filter)
+            MessageListColumn(selection: selection, filter: $filter, cache: cache)
                 .frame(minWidth: 280, idealWidth: 330, maxWidth: 330)
             Rectangle().fill(Theme.hairline).frame(width: 1)
-            Group {
-                if let id = model.navigator.selectedMessageID, let pane = ReadingPaneModel(messageID: id, model: model) {
-                    ReadingPane(pane: pane).id(id)
-                } else {
-                    Text("No message selected").font(Theme.body).foregroundStyle(Theme.secondary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .frame(minWidth: 280, maxWidth: .infinity)
+            ReadingPaneContainer()
+                .frame(minWidth: 280, maxWidth: .infinity)
             Rectangle().fill(Theme.hairline).frame(width: 1)
             TodayRail(rail: TodayRailModel(model: model))
         }
@@ -39,6 +33,20 @@ struct PlaceholderScreen: View {
                 .padding(.horizontal, 18)
             Rectangle().fill(Theme.hairline).frame(height: 1)
             Spacer()
+        }
+    }
+}
+
+/// Reads the selection, so only the reading pane (not the list) redraws when it changes.
+private struct ReadingPaneContainer: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if let id = model.navigator.selectedMessageID, let pane = ReadingPaneModel(messageID: id, model: model) {
+            ReadingPane(pane: pane).id(id)
+        } else {
+            Text("No message selected").font(Theme.body).foregroundStyle(Theme.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 }

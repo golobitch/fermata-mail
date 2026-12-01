@@ -11,16 +11,16 @@ import Observation
     let calendar: Calendar
     let screens: ScreenFixtures
 
-    var accounts: [Account]
-    var mailboxes: [Mailbox]
+    var accounts: [Account] { didSet { listRevision += 1 } }
+    var mailboxes: [Mailbox] { didSet { listRevision += 1 } }
     var threads: [MailThread]
-    var messages: [Message]
+    var messages: [Message] { didSet { listRevision += 1 } }
     var bodies: [MessageBody]
-    var attachments: [Attachment]
+    var attachments: [Attachment] { didSet { listRevision += 1 } }
     var calendars: [EventCalendar]
-    var events: [Event]
+    var events: [Event] { didSet { listRevision += 1 } }
     var attendees: [Attendee]
-    var suggestions: [Suggestion]
+    var suggestions: [Suggestion] { didSet { listRevision += 1 } }
     var outbox: [OutboxAction]
     var syncStates: [SyncState]
     var subscriptions: [ListSubscription]
@@ -28,6 +28,8 @@ import Observation
     var agentClients: [AgentClient]
     var agentActivity: [AgentActivity]
     var agentServerOn = true
+    /// Bumped whenever anything the message list draws from changes (MessageListCache).
+    private(set) var listRevision = 0
     /// The day, week or month the Calendar screen shows.
     var calendarNavigation: CalendarNavigation
 

@@ -20,7 +20,8 @@ struct SidebarCounts: Equatable {
 
         allInboxesUnread = inboxes.reduce(0) { $0 + $1.unreadCount }
         unreadByAccount = inboxes.reduce(into: [:]) { $0[$1.accountID, default: 0] += $1.unreadCount }
-        today = inInbox.filter { model.calendar.isDate($0.date, inSameDayAs: model.now) }.count
+        let today = model.calendar.dateInterval(of: .day, for: model.now)
+        self.today = inInbox.filter { today?.contains($0.date) == true && $0.date != today?.end }.count
         flagged = inInbox.filter(\.isFlagged).count
         drafts = model.messages.filter { !draftIDs.isDisjoint(with: $0.mailboxIDs) }.count
         subscriptions = model.subscriptions.count

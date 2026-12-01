@@ -48,22 +48,28 @@ enum MessageListModel {
         let calendar = model.calendar
         let now = model.now
         let inboxes = model.mailboxIDs(role: .inbox)
+        let drafts = model.mailboxIDs(role: .drafts)
+        let sent = model.mailboxIDs(role: .sent)
         let accounts = Dictionary(uniqueKeysWithValues: model.accounts.map { ($0.id, $0) })
         let chips = dateChips(model)
         var files: [Message.ID: String] = [:]
         for attachment in model.attachments where files[attachment.messageID] == nil {
             files[attachment.messageID] = attachment.filename
         }
+        let today = calendar.startOfDay(for: now)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        let weekAgo = calendar.date(byAdding: .day, value: -6, to: today) ?? today
 
         let selected = model.messages.filter { message in
             let inInbox = !inboxes.isDisjoint(with: message.mailboxIDs)
             switch selection {
             case .allInboxes: return inInbox
-            case .today: return inInbox && calendar.isDate(message.date, inSameDayAs: now)
+            case .today: return inInbox && message.date >= today && message.date < tomorrow
             case .flagged: return inInbox && message.isFlagged
             case .snoozed: return message.snoozedUntil != nil
-            case .drafts: return !model.mailboxIDs(role: .drafts).isDisjoint(with: message.mailboxIDs)
-            case .sent: return !model.mailboxIDs(role: .sent).isDisjoint(with: message.mailboxIDs)
+            case .drafts: return !drafts.isDisjoint(with: message.mailboxIDs)
+            case .sent: return !sent.isDisjoint(with: message.mailboxIDs)
             case .account(let id): return inInbox && message.accountID == id
             }
         }
@@ -77,30 +83,28 @@ enum MessageListModel {
         }
         .sorted { $0.date > $1.date }
 
-        let today = calendar.startOfDay(for: now)
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
-        let weekAgo = calendar.date(byAdding: .day, value: -6, to: today) ?? today
-
+        // Newest first, so days arrive in order: work out each day's title and time label
+        // once per day, not once per message (100,000 messages span a few hundred days).
         var rows: [MessageListRow] = []
-        var currentDay: Date?
+        rows.reserveCapacity(selected.count + 64)
+        var dayStart = Date.distantFuture
+        var dayEnd = Date.distantFuture
+        var dayLabel = ""
         for message in selected {
-            let day = calendar.startOfDay(for: message.date)
-            if day != currentDay {
-                currentDay = day
-                let title = day == today ? "Today" : day == yesterday ? "Yesterday" : AppFormat.longDay(day, calendar)
+            if message.date < dayStart || message.date >= dayEnd {
+                dayStart = calendar.startOfDay(for: message.date)
+                dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) ?? dayStart
+                let title = dayStart == today ? "Today" : dayStart == yesterday ? "Yesterday" : AppFormat.longDay(dayStart, calendar)
+                dayLabel = dayStart >= weekAgo ? AppFormat.weekday(dayStart, calendar) : AppFormat.shortDay(dayStart, calendar)
                 rows.append(.group(title))
             }
             let account = accounts[message.accountID]
-            let timeLabel =
-                day == today ? AppFormat.time(message.date, calendar)
-                : day >= weekAgo ? AppFormat.weekday(message.date, calendar)
-                : AppFormat.shortDay(message.date, calendar)
             rows.append(.message(MessageRowItem(
                 id: message.id,
                 sender: message.from.name ?? message.from.address,
                 accountLabel: account?.displayName ?? "",
                 accountColorHex: account?.colorHex ?? "#5E5E63",
-                timeLabel: timeLabel,
+                timeLabel: dayStart == today ? AppFormat.time(message.date, calendar) : dayLabel,
                 subject: message.subject.isEmpty ? "(No subject)" : message.subject,
                 snippet: message.snippet,
                 dateChip: chips[message.id],

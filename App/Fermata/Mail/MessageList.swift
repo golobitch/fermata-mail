@@ -6,9 +6,11 @@ import SwiftUI
 /// AppKit for the message list, so it stays smooth at 100,000 rows).
 struct MessageList: NSViewRepresentable {
     let rows: [MessageListRow]
-    @Binding var selection: Message.ID?
+    /// Changes only when `rows` was rebuilt (MessageListCache); the table reloads only then.
+    let version: Int
+    let navigator: Navigator
 
-    func makeCoordinator() -> Coordinator { Coordinator(selection: $selection) }
+    func makeCoordinator() -> Coordinator { Coordinator(navigator: navigator) }
 
     func makeNSView(context: Context) -> NSScrollView {
         let table = NSTableView()
@@ -37,15 +39,13 @@ struct MessageList: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let table = scroll.documentView as? NSTableView else { return }
         let coordinator = context.coordinator
-        coordinator.selection = $selection
-        if coordinator.rows != rows {
-            coordinator.rows = rows
+        coordinator.navigator = navigator
+        if coordinator.version != version {
+            coordinator.load(rows, version: version)
             table.reloadData()
         }
-        let wanted = rows.firstIndex { row in
-            if case .message(let item) = row { return item.id == selection }
-            return false
-        }
+        // Reading the selection here makes only this representable depend on it.
+        let wanted = navigator.selectedMessageID.flatMap { coordinator.index[$0] }
         if let wanted, table.selectedRow != wanted {
             table.selectRowIndexes(IndexSet(integer: wanted), byExtendingSelection: false)
             table.scrollRowToVisible(wanted)
@@ -55,10 +55,24 @@ struct MessageList: NSViewRepresentable {
     }
 
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-        var rows: [MessageListRow] = []
-        var selection: Binding<Message.ID?>
+        private(set) var rows: [MessageListRow] = []
+        private(set) var version = -1
+        /// Row index of each message, so selecting is a lookup, not a scan.
+        private(set) var index: [Message.ID: Int] = [:]
+        var navigator: Navigator
 
-        init(selection: Binding<Message.ID?>) { self.selection = selection }
+        init(navigator: Navigator) { self.navigator = navigator }
+
+        func load(_ rows: [MessageListRow], version: Int) {
+            self.rows = rows
+            self.version = version
+            var index: [Message.ID: Int] = [:]
+            index.reserveCapacity(rows.count)
+            for (position, row) in rows.enumerated() {
+                if case .message(let item) = row { index[item.id] = position }
+            }
+            self.index = index
+        }
 
         func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
 
@@ -102,7 +116,7 @@ struct MessageList: NSViewRepresentable {
             guard let table = notification.object as? NSTableView, table.selectedRow >= 0,
                 case .message(let item) = rows[table.selectedRow]
             else { return }
-            if selection.wrappedValue != item.id { selection.wrappedValue = item.id }
+            if navigator.selectedMessageID != item.id { navigator.selectedMessageID = item.id }
         }
     }
 }
