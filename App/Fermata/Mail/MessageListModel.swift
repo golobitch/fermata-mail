@@ -44,7 +44,8 @@ nonisolated enum MessageListRow: Hashable, Identifiable, Sendable {
 
 /// Builds the message list's rows from the models (Main.dc.html, messages section).
 enum MessageListModel {
-    /// `matching` narrows the list to the store's search results; `nil` when the search field is empty.
+    /// `matching` holds the store's search results, from every mailbox, and replaces the view's own
+    /// list while a search is on; `nil` when the search field is empty.
     static func rows(_ selection: MailboxSelection, filter: MessageFilter, matching: Set<Message.ID>? = nil, model: AppModel) -> [MessageListRow] {
         let calendar = model.calendar
         let now = model.now
@@ -63,7 +64,9 @@ enum MessageListModel {
         let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
         let weekAgo = calendar.date(byAdding: .day, value: -6, to: today) ?? today
 
+        // A search reaches every mailbox, Archive included; without one the view decides.
         let selected = model.messages.filter { message in
+            if let matching { return matching.contains(message.id) }
             let inInbox = !inboxes.isDisjoint(with: message.mailboxIDs)
             switch selection {
             case .allInboxes: return inInbox
@@ -75,7 +78,6 @@ enum MessageListModel {
             case .account(let id): return inInbox && message.accountID == id
             }
         }
-        .filter { message in matching?.contains(message.id) ?? true }
         .filter { message in
             switch filter {
             case .all: true

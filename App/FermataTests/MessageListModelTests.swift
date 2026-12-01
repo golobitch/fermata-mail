@@ -87,6 +87,22 @@ struct MessageListModelTests {
         #expect(items(rows).map(\.id) == [FixtureIDs.anaMessage])
     }
 
+    /// A search reaches every mailbox, so archived mail is found from any view (final review, I6).
+    @Test func searchSpansEveryMailbox() throws {
+        let model = try fixtureModel()
+        let account = try #require(model.accounts.first)
+        let archive = Mailbox(id: UUID(), accountID: account.id, name: "Archive", role: .archive, providerID: "Archive", unreadCount: 0)
+        model.mailboxes.append(archive)
+        let index = try #require(model.messages.firstIndex { $0.id == FixtureIDs.lukaMessage })
+        model.messages[index].mailboxIDs = [archive.id]
+
+        let rows = MessageListModel.rows(.allInboxes, filter: .all, matching: [FixtureIDs.lukaMessage], model: model)
+
+        #expect(items(rows).map(\.id) == [FixtureIDs.lukaMessage])
+        #expect(!items(MessageListModel.rows(.allInboxes, filter: .all, model: model)).map(\.id).contains(FixtureIDs.lukaMessage),
+                "without a search the view is the inboxes")
+    }
+
     @Test func emptySearchShowsEverything() throws {
         let model = try fixtureModel()
         let all = MessageListModel.rows(.allInboxes, filter: .all, model: model)
