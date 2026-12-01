@@ -1,0 +1,210 @@
+import FermataCore
+import Foundation
+
+/// Keeps one account current (task 1.6). A pass lists the mailboxes, brings each one up to
+/// date in batches, removes messages no mailbox holds any more, then downloads bodies newest
+/// first. Passes run on start, every `pollInterval`, and when asked; a body asked for jumps the
+/// queue between batches.
+actor AccountWorker {
+    static let bodyBatch = 25
+
+    let accountID: Account.ID
+    private let backend: any MailBackend
+    private let store: MailStore
+    private let parseBody: BodyParser
+    private let clock: any Clock<Duration>
+    private let pollInterval: Duration
+
+    private var loop: Task<Void, Never>?
+    private var pollTimer: Task<Void, Never>?
+    private var passRequested = false
+    private var wake: CheckedContinuation<Void, Never>?
+    private var priority: [Message.ID] = []
+    /// Bodies that failed for good this launch; tried again after a restart.
+    private var skipped: Set<Message.ID> = []
+    private var backoff = Backoff()
+
+    init(accountID: Account.ID, backend: any MailBackend, store: MailStore, parseBody: @escaping BodyParser,
+         clock: any Clock<Duration>, pollInterval: Duration) {
+        self.accountID = accountID
+        self.backend = backend
+        self.store = store
+        self.parseBody = parseBody
+        self.clock = clock
+        self.pollInterval = pollInterval
+    }
+
+    func start() {
+        guard loop == nil else { return }
+        passRequested = true
+        loop = Task { await run() }
+    }
+
+    func stop() async {
+        loop?.cancel()
+        pollTimer?.cancel()
+        wake?.resume()
+        wake = nil
+        await loop?.value
+        loop = nil
+    }
+
+    /// Runs a pass as soon as the current step ends.
+    func requestPass() {
+        passRequested = true
+        wakeUp()
+    }
+
+    /// Downloads this message's body before the others.
+    func prioritise(_ message: Message.ID) {
+        priority.removeAll { $0 == message }
+        priority.insert(message, at: 0)
+        wakeUp()
+    }
+
+    /// One header pass and the body downloads after it. Throws what the backend throws, except
+    /// `cursorInvalid` (a full pass follows) and `permanent` (the mailbox or body is skipped).
+    func runPass() async throws {
+        let remote = try await backend.listMailboxes()
+        let mailboxes = try store.saveMailboxes(
+            remote.map { Mailbox(id: UUID(), accountID: accountID, name: $0.name, role: $0.role, providerID: $0.id.rawValue, unreadCount: 0) },
+            for: accountID)
+        var failure: String?
+        for mailbox in mailboxes {
+            do {
+                try await sync(mailbox)
+            } catch BackendError.permanent(let underlying) {
+                failure = failure ?? "\(mailbox.name): \(underlying)"
+            }
+        }
+        // Only after every mailbox was seen: a message moved to a mailbox that failed must not vanish.
+        if failure == nil {
+            try store.removeOrphanedMessages(account: accountID)
+        }
+        try store.setSyncStatus(failure.map { .failing(reason: $0) } ?? .ok, for: accountID)
+        try await downloadBodies()
+    }
+
+    // MARK: The loop
+
+    private func run() async {
+        while !Task.isCancelled {
+            do {
+                if passRequested {
+                    passRequested = false
+                    restartPollTimer()
+                    try await runPass()
+                    backoff.reset()
+                } else {
+                    try await downloadBodies()
+                }
+                await waitForWork()
+            } catch BackendError.needsSignIn {
+                // RF-3: keep the data, stop syncing until the user signs in again.
+                try? store.setSyncStatus(.needsSignIn, for: accountID)
+                pollTimer?.cancel()
+                return
+            } catch BackendError.rateLimited(let retryAfter) {
+                try? await clock.sleep(for: retryAfter)
+                passRequested = true
+            } catch {
+                if Task.isCancelled { return }
+                try? await clock.sleep(for: backoff.next())
+                passRequested = true
+            }
+        }
+    }
+
+    private func restartPollTimer() {
+        pollTimer?.cancel()
+        let clock = self.clock
+        let interval = pollInterval
+        pollTimer = Task { [weak self] in
+            guard (try? await clock.sleep(for: interval)) != nil else { return }
+            await self?.requestPass()
+        }
+    }
+
+    private func waitForWork() async {
+        guard !passRequested, priority.isEmpty, !Task.isCancelled else { return }
+        await withCheckedContinuation { wake = $0 }
+    }
+
+    private func wakeUp() {
+        wake?.resume()
+        wake = nil
+    }
+
+    // MARK: Mailboxes
+
+    private func sync(_ mailbox: Mailbox) async throws {
+        var position = try store.syncPosition(account: accountID, mailbox: mailbox.id)
+        if position.cursor == nil && position.fullPassGeneration == nil {
+            position.fullPassGeneration = try store.beginFullPass(account: accountID, mailbox: mailbox.id)
+        }
+        var resets = 0
+        while true {
+            try Task.checkCancellation()
+            let changes: MailChangeSet
+            do {
+                changes = try await backend.fetchChanges(
+                    in: RemoteMailbox.ID(rawValue: mailbox.providerID), since: position.cursor.map(SyncCursor.init(rawValue:)))
+            } catch BackendError.cursorInvalid {
+                // RF-2: rebuild the mailbox; a second reset in one pass is not progress.
+                resets += 1
+                guard resets == 1 else { throw BackendError.permanent(underlying: BackendError.cursorInvalid) }
+                position = SyncPosition(cursor: nil, fullPassGeneration: try store.beginFullPass(account: accountID, mailbox: mailbox.id))
+                continue
+            }
+            try store.apply(MailboxChanges(
+                accountID: accountID, mailboxID: mailbox.id, upserted: changes.upserted,
+                removedRemoteUIDs: changes.removedRemoteUIDs, cursor: changes.cursor.rawValue,
+                resyncGeneration: position.fullPassGeneration,
+                finishesResync: position.fullPassGeneration != nil && !changes.hasMore))
+            position.cursor = changes.cursor.rawValue
+            guard changes.hasMore else { return }
+        }
+    }
+
+    // MARK: Bodies
+
+    /// Downloads bodies in batches until none are left, or until a pass is due.
+    private func downloadBodies() async throws {
+        while !passRequested {
+            let batch = try nextBodyBatch()
+            guard !batch.isEmpty else { return }
+            for request in batch {
+                try Task.checkCancellation()
+                do {
+                    let raw = try await backend.fetchBody(of: RemoteMessage.ID(rawValue: request.remoteUID))
+                    let parsed = parseBody(raw)
+                    try store.saveBody(
+                        MessageBody(id: UUID(), messageID: request.messageID, plainText: parsed.plainText, sanitizedHTML: parsed.sanitizedHTML),
+                        attachments: parsed.attachments.map {
+                            Attachment(id: UUID(), messageID: request.messageID, filename: $0.filename, mimeType: $0.mimeType,
+                                       byteCount: $0.byteCount, localPath: nil)
+                        },
+                        snippet: parsed.snippet.isEmpty ? nil : parsed.snippet)
+                } catch BackendError.permanent {
+                    skipped.insert(request.messageID)
+                }
+            }
+        }
+    }
+
+    /// Asked-for bodies first, then the newest without one.
+    private func nextBodyBatch() throws -> [BodyRequest] {
+        var batch: [BodyRequest] = []
+        while batch.count < Self.bodyBatch, !priority.isEmpty {
+            let message = priority.removeFirst()
+            if let request = try store.bodyRequest(for: message) { batch.append(request) }
+        }
+        if batch.count < Self.bodyBatch {
+            let chosen = Set(batch.map(\.messageID))
+            let queued = try store.bodyQueue(account: accountID, limit: Self.bodyBatch + skipped.count + batch.count)
+                .filter { !skipped.contains($0.messageID) && !chosen.contains($0.messageID) }
+            batch += queued.prefix(Self.bodyBatch - batch.count)
+        }
+        return batch
+    }
+}

@@ -1,0 +1,296 @@
+import FermataCore
+import Foundation
+import Testing
+@testable import FermataSync
+
+/// Task 1.6: the read side of the sync engine, against a scripted backend and an in-memory store.
+struct SyncEngineTests {
+    static let now = Date(timeIntervalSince1970: 1_796_000_000)
+
+    let store: MailStore
+    let account: Account
+
+    init() throws {
+        store = MailStore(try AppDatabase.inMemory())
+        account = Self.account("Personal")
+        try store.save(account)
+    }
+
+    static func account(_ name: String) -> Account {
+        Account(id: UUID(), provider: .iCloud, serviceName: "iCloud", displayName: name,
+                address: "\(name.lowercased())@example.test", colorHex: "#F09A1A", syncsMail: true, syncsCalendar: false)
+    }
+
+    static func mail(_ uid: String, header: String?, daysAgo: Double = 0, subject: String = "Hello") -> IncomingMessage {
+        IncomingMessage(
+            remoteUID: uid, messageIDHeader: header, inReplyTo: nil, references: [], providerThreadID: nil,
+            from: EmailAddress(name: "Ana Novak", address: "ana@example.test"), to: [], cc: [], subject: subject,
+            snippet: "", date: now.addingTimeInterval(-daysAgo * 86_400), isRead: false, isFlagged: false,
+            listUnsubscribe: nil, listUnsubscribePost: nil, listID: nil, authentication: nil)
+    }
+
+    static func batch(_ messages: [IncomingMessage], removed: [String] = [], cursor: String, more: Bool = false)
+        -> Result<MailChangeSet, BackendError>
+    {
+        .success(MailChangeSet(upserted: messages, removedRemoteUIDs: removed, cursor: SyncCursor(rawValue: cursor), hasMore: more))
+    }
+
+    static let parse: BodyParser = { raw in
+        ParsedBody(plainText: String(decoding: raw.bytes, as: UTF8.self), sanitizedHTML: nil, snippet: "snippet", attachments: [])
+    }
+
+    func worker(_ backend: FakeMailBackend, for account: Account? = nil, clock: ManualClock = ManualClock()) -> AccountWorker {
+        AccountWorker(accountID: (account ?? self.account).id, backend: backend, store: store, parseBody: Self.parse,
+                      clock: clock, pollInterval: .seconds(300))
+    }
+
+    func mailbox(_ name: String) throws -> Mailbox {
+        try #require(try store.snapshot().mailboxes.first { $0.name == name && $0.accountID == account.id })
+    }
+
+    func messages(in name: String) throws -> [Message] {
+        let id = try mailbox(name).id
+        return try store.snapshot().messages.filter { $0.mailboxIDs.contains(id) }
+    }
+
+    // MARK: Header sync
+
+    @Test func firstSyncReachesAKnownStoreState() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX", "Archive"])
+        await backend.script("INBOX",
+            Self.batch([Self.mail("i1", header: "<i1>"), Self.mail("i2", header: "<i2>")], cursor: "i-a", more: true),
+            Self.batch([Self.mail("i3", header: "<i3>"), Self.mail("i4", header: "<i4>")], cursor: "i-b", more: true),
+            Self.batch([Self.mail("i5", header: "<i5>")], cursor: "i-c"))
+        await backend.script("Archive",
+            Self.batch([Self.mail("a1", header: "<a1>"), Self.mail("a2", header: "<a2>")], cursor: "a-a", more: true),
+            Self.batch([Self.mail("a3", header: "<a3>"), Self.mail("a4", header: "<a4>")], cursor: "a-b", more: true),
+            Self.batch([Self.mail("a5", header: "<a5>")], cursor: "a-c"))
+
+        try await worker(backend).runPass()
+
+        #expect(try messages(in: "INBOX").count == 5)
+        #expect(try messages(in: "Archive").count == 5)
+        #expect(await backend.fetchCalls.map(\.cursor) == [nil, "i-a", "i-b", nil, "a-a", "a-b"])
+        let inbox = try mailbox("INBOX")
+        #expect(try store.syncPosition(account: account.id, mailbox: inbox.id) == SyncPosition(cursor: "i-c", fullPassGeneration: nil))
+        #expect(try store.accounts().first?.syncStatus == .ok)
+    }
+
+    /// RF1-1: an interrupted first sync resumes from the last batch it saved.
+    @Test func interruptedFirstSyncResumesWithoutDuplicates() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        await backend.script("INBOX",
+            Self.batch([Self.mail("1", header: "<1>"), Self.mail("2", header: "<2>")], cursor: "c1", more: true),
+            Self.batch([Self.mail("3", header: "<3>"), Self.mail("4", header: "<4>")], cursor: "c2", more: true),
+            .failure(.transient(underlying: URLError(.networkConnectionLost))),
+            Self.batch([Self.mail("5", header: "<5>")], cursor: "c3"))
+        let worker = worker(backend)
+
+        await #expect(throws: BackendError.self) { try await worker.runPass() }
+        #expect(try messages(in: "INBOX").count == 4)
+        try await worker.runPass()
+
+        #expect(await backend.fetchCalls.map(\.cursor).last == "c2")
+        let headers = try messages(in: "INBOX").map(\.messageIDHeader).sorted()
+        #expect(headers == ["<1>", "<2>", "<3>", "<4>", "<5>"])
+    }
+
+    /// RF-2: a cursor reset rebuilds the mailbox; messages keep their rows and snoozes survive.
+    @Test func cursorResetRebuildsTheMailboxKeepingRowsAndSnoozes() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        await backend.script("INBOX",
+            Self.batch([Self.mail("1-1", header: "<a>"), Self.mail("1-2", header: "<b>"), Self.mail("1-3", header: "<c>")], cursor: "c1"),
+            .failure(.cursorInvalid),
+            Self.batch([Self.mail("2-1", header: "<a>")], cursor: "d1", more: true),
+            Self.batch([Self.mail("2-2", header: "<b>")], cursor: "d2"))
+        let worker = worker(backend)
+        try await worker.runPass()
+        let before = Dictionary(uniqueKeysWithValues: try messages(in: "INBOX").map { ($0.messageIDHeader, $0.id) })
+        let snooze = Snooze(id: UUID(), accountID: account.id, messageIDHeader: "<b>", until: Self.now, modifiedAt: Self.now)
+        try store.save(snooze)
+
+        try await worker.runPass()
+
+        let after = try messages(in: "INBOX")
+        #expect(after.count == 2)
+        for message in after {
+            #expect(before[message.messageIDHeader] == message.id, "\(message.messageIDHeader) kept its row")
+        }
+        #expect(try store.snapshot().messages.count == 2)
+        #expect(try store.snapshot().snoozes == [snooze])
+        #expect(await backend.fetchCalls.map(\.cursor) == [nil, "c1", nil, "d1"])
+    }
+
+    /// RF1-3: a message moved on another device keeps its row.
+    @Test func messageMovedElsewhereKeepsItsRow() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX", "Archive"])
+        await backend.script("INBOX", Self.batch([Self.mail("i-1", header: "<moved>")], cursor: "c1"),
+                             Self.batch([], removed: ["i-1"], cursor: "c2"))
+        await backend.script("Archive", Self.batch([], cursor: "a1"),
+                             Self.batch([Self.mail("a-7", header: "<moved>")], cursor: "a2"))
+        let worker = worker(backend)
+        try await worker.runPass()
+        let id = try #require(try messages(in: "INBOX").first).id
+
+        try await worker.runPass()
+
+        let all = try store.snapshot().messages
+        #expect(all.map(\.id) == [id])
+        #expect(all.first?.mailboxIDs == [try mailbox("Archive").id])
+    }
+
+    /// RF1-3: the same message in two mailboxes is one row with two memberships.
+    @Test func copyInTwoMailboxesIsOneMessage() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX", "Archive"])
+        await backend.script("INBOX", Self.batch([Self.mail("i-1", header: "<copy>")], cursor: "c1"))
+        await backend.script("Archive", Self.batch([Self.mail("a-1", header: "<copy>")], cursor: "a1"))
+
+        try await worker(backend).runPass()
+
+        let all = try store.snapshot().messages
+        #expect(all.count == 1)
+        #expect(Set(all.first?.mailboxIDs ?? []) == [try mailbox("INBOX").id, try mailbox("Archive").id])
+    }
+
+    @Test func messagesWithoutMessageIDStayDistinct() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        await backend.script("INBOX", Self.batch([Self.mail("i-1", header: nil), Self.mail("i-2", header: nil)], cursor: "c1"))
+
+        try await worker(backend).runPass()
+
+        #expect(try store.snapshot().messages.count == 2)
+    }
+
+    // MARK: Bodies
+
+    @Test func bodiesDownloadNewestFirstAfterHeaders() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        await backend.script("INBOX", Self.batch([
+            Self.mail("old", header: "<old>", daysAgo: 3), Self.mail("new", header: "<new>", daysAgo: 1),
+            Self.mail("mid", header: "<mid>", daysAgo: 2),
+        ], cursor: "c1"))
+
+        try await worker(backend).runPass()
+
+        #expect(await backend.bodyCalls == ["new", "mid", "old"])
+        let snapshot = try store.snapshot()
+        #expect(snapshot.bodies.count == 3)
+        #expect(snapshot.messages.allSatisfy { $0.snippet == "snippet" })
+    }
+
+    @Test func bodyDownloadResumesWhereItStopped() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        await backend.script("INBOX", Self.batch([
+            Self.mail("old", header: "<old>", daysAgo: 3), Self.mail("new", header: "<new>", daysAgo: 1),
+            Self.mail("mid", header: "<mid>", daysAgo: 2),
+        ], cursor: "c1"))
+        await backend.scriptBody("mid", .failure(.transient(underlying: URLError(.timedOut))))
+        let worker = worker(backend)
+
+        await #expect(throws: BackendError.self) { try await worker.runPass() }
+        #expect(try store.snapshot().bodies.count == 1)
+        try await worker.runPass()
+
+        #expect(await backend.bodyCalls == ["new", "mid", "mid", "old"])
+        #expect(try store.snapshot().bodies.count == 3)
+    }
+
+    @Test func requestedBodyGoesFirst() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        await backend.script("INBOX", Self.batch([
+            Self.mail("old", header: "<old>", daysAgo: 3), Self.mail("new", header: "<new>", daysAgo: 1),
+            Self.mail("mid", header: "<mid>", daysAgo: 2),
+        ], cursor: "c1"))
+        await backend.scriptBody("new", .failure(.transient(underlying: URLError(.timedOut))))
+        let worker = worker(backend)
+        await #expect(throws: BackendError.self) { try await worker.runPass() }
+        let oldest = try #require(try store.snapshot().messages.first { $0.messageIDHeader == "<old>" })
+
+        await worker.prioritise(oldest.id)
+        try await worker.runPass()
+
+        #expect(await backend.bodyCalls == ["new", "old", "new", "mid"])
+    }
+
+    @Test func aBodyThatFailsDoesNotStopTheRest() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        await backend.script("INBOX", Self.batch([
+            Self.mail("old", header: "<old>", daysAgo: 3), Self.mail("new", header: "<new>", daysAgo: 1),
+            Self.mail("mid", header: "<mid>", daysAgo: 2),
+        ], cursor: "c1"))
+        await backend.scriptBody("mid", .failure(.permanent(underlying: URLError(.cannotDecodeContentData))))
+
+        try await worker(backend).runPass()
+
+        #expect(await backend.bodyCalls == ["new", "mid", "old"])
+        let snapshot = try store.snapshot()
+        let mid = try #require(snapshot.messages.first { $0.messageIDHeader == "<mid>" })
+        #expect(snapshot.bodies.count == 2)
+        #expect(!snapshot.bodies.contains { $0.messageID == mid.id })
+    }
+
+    // MARK: The running engine
+
+    /// RF-3: an account that needs signing in keeps its data, and the others keep syncing.
+    @Test func needsSignInKeepsDataAndOtherAccountsSync() async throws {
+        let work = Self.account("Work")
+        try store.save(work)
+        let personalBackend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        await personalBackend.script("INBOX", Self.batch([Self.mail("p-1", header: "<p>")], cursor: "c1"))
+        await personalBackend.scriptList(.success(()), .failure(.needsSignIn))
+        let workBackend = FakeMailBackend(accountID: work.id, mailboxes: ["INBOX"])
+        await workBackend.script("INBOX", Self.batch([Self.mail("w-1", header: "<w>")], cursor: "c1"))
+        let clock = ManualClock()
+        let backends: [Account.ID: FakeMailBackend] = [account.id: personalBackend, work.id: workBackend]
+        let engine = SyncEngine(store: store, backend: { backends[$0.id] }, parseBody: Self.parse, clock: clock)
+        await engine.start()
+        let store = self.store
+        #expect(try await eventually("first passes") { try store.snapshot().messages.count == 2 })
+
+        #expect(try await eventually("both idle") { clock.hasSleeper(endingIn: .seconds(300)) })
+        clock.advance(by: .seconds(300))
+
+        let personal = account.id
+        #expect(try await eventually("needs sign-in") { try store.accounts().first { $0.id == personal }?.syncStatus == .needsSignIn })
+        #expect(try await eventually("work synced again") { await workBackend.listCalls == 2 })
+        #expect(try store.snapshot().messages.count == 2)
+        #expect(try store.accounts().first { $0.id == work.id }?.syncStatus == .ok)
+        await engine.stop()
+    }
+
+    @Test func transientErrorsBackOffWithoutNeedingSignIn() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        let lost = BackendError.transient(underlying: URLError(.notConnectedToInternet))
+        await backend.scriptList(.failure(lost), .failure(lost), .success(()))
+        let clock = ManualClock()
+        let engine = SyncEngine(store: store, backend: { _ in backend }, parseBody: Self.parse, clock: clock)
+        await engine.start()
+
+        #expect(try await eventually("backing off 1 s") { clock.hasSleeper(endingIn: .seconds(1)) })
+        #expect(await backend.listCalls == 1)
+        clock.advance(by: .seconds(1))
+        #expect(try await eventually("backing off 2 s") { clock.hasSleeper(endingIn: .seconds(2)) })
+        #expect(await backend.listCalls == 2)
+        clock.advance(by: .seconds(2))
+        #expect(try await eventually("third try") { await backend.listCalls == 3 })
+        #expect(try store.accounts().first?.syncStatus == .ok)
+        await engine.stop()
+    }
+
+    @Test func resyncMailboxStartsAFullPass() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        await backend.script("INBOX", Self.batch([Self.mail("1", header: "<1>")], cursor: "c1"),
+                             Self.batch([Self.mail("1", header: "<1>")], cursor: "c2"))
+        let clock = ManualClock()
+        let engine = SyncEngine(store: store, backend: { _ in backend }, parseBody: Self.parse, clock: clock)
+        await engine.start()
+        #expect(try await eventually("first pass") { await backend.fetchCalls.count == 1 })
+        let inbox = try mailbox("INBOX")
+
+        await engine.resync(mailbox: inbox.id)
+
+        #expect(try await eventually("second pass") { await backend.fetchCalls.count == 2 })
+        #expect(await backend.fetchCalls.map(\.cursor) == [nil, nil])
+        await engine.stop()
+    }
+}
