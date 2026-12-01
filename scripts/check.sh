@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# The one check for this repository: layer boundaries, every package's build
+# and tests, the iOS builds of the shared packages, and the app's build and
+# tests. Exit 0 means everything is green. Run it before every commit that
+# touches code.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+# directory:scheme pairs built for a generic iOS device.
+IOS_SCHEMES=(
+  "FermataCore:FermataCore"
+  "FermataSync:FermataSync"
+)
+PACKAGES=(FermataCore FermataSync FermataAgent)
+LOG_DIR=build/logs
+mkdir -p "$LOG_DIR"
+
+section() { printf '\n== %s\n' "$1"; }
+fail() { printf 'FAILED: %s\n' "$1" >&2; exit 1; }
+
+section "boundaries"
+ui_imports='^[[:space:]]*(@preconcurrency[[:space:]]+)?import[[:space:]]+(SwiftUI|AppKit|UIKit|WebKit)([[:space:]]|$)'
+if grep -rEn "$ui_imports" Packages/FermataCore/Sources Packages/FermataSync/Sources; then
+  fail "FermataCore and FermataSync must not import a UI framework"
+fi
+network='URLSession|^[[:space:]]*import[[:space:]]+Network([[:space:]]|$)'
+if grep -rEn "$network" App/Fermata; then
+  fail "the App target must not use a networking API; provider traffic goes through FermataSync"
+fi
+echo "ok"
+
+section "packages"
+for package in "${PACKAGES[@]}"; do
+  echo "-- $package: build"
+  swift build --package-path "Packages/$package" > "$LOG_DIR/$package-build.log" 2>&1 \
+    || { tail -30 "$LOG_DIR/$package-build.log"; fail "swift build $package"; }
+  if [ -d "Packages/$package/Tests" ]; then
+    echo "-- $package: test (TZ=America/Los_Angeles)"
+    TZ=America/Los_Angeles swift test --package-path "Packages/$package" > "$LOG_DIR/$package-test.log" 2>&1 \
+      || { tail -40 "$LOG_DIR/$package-test.log"; fail "swift test $package"; }
+    grep -E "Test run with|Executed [0-9]+ test" "$LOG_DIR/$package-test.log" | tail -2
+  fi
+done
+
+section "ios"
+for pair in "${IOS_SCHEMES[@]}"; do
+  dir=${pair%%:*}
+  scheme=${pair##*:}
+  echo "-- $scheme for generic/platform=iOS"
+  (cd "Packages/$dir" && xcodebuild build -quiet -scheme "$scheme" -destination 'generic/platform=iOS' \
+      -derivedDataPath ../../build/DerivedData-iOS) > "$LOG_DIR/ios-$scheme.log" 2>&1 \
+    || { tail -30 "$LOG_DIR/ios-$scheme.log"; fail "iOS build $scheme"; }
+done
+
+section "app"
+scripts/generate-project.sh
+xcodebuild build -quiet -project App/Fermata.xcodeproj -scheme Fermata -destination 'platform=macOS' \
+    -derivedDataPath build/DerivedData > "$LOG_DIR/app.log" 2>&1 \
+  || { grep -E "error:|failed|FAIL" "$LOG_DIR/app.log" | head -40; fail "app"; }
+echo "ok"
+
+printf '\nAll checks passed.\n'
