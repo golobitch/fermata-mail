@@ -74,6 +74,8 @@ struct SyncControllerTests {
         #expect(try store.syncPosition(account: account.id, mailbox: inbox.id).cursor == nil)
         #expect(try store.syncPosition(account: account.id, mailbox: inbox.id).fullPassGeneration != nil)
         #expect(try store.syncPosition(account: account.id, mailbox: archive.id).cursor == "cursor-1", "only the mailbox on screen")
+        model.navigator.screen = .mail(.folder(archive.id))
+        #expect(model.mailboxesToResync == [archive.id], "a folder row resyncs that folder")
         model.navigator.screen = .mail(.flagged)
         #expect(model.mailboxesToResync.isEmpty, "Flagged is a view, not a mailbox")
         try await test.controller.remove(account.id)

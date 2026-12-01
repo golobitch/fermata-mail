@@ -103,6 +103,20 @@ struct MessageListModelTests {
                 "without a search the view is the inboxes")
     }
 
+    /// A folder row lists that mailbox's messages, under the folder's name.
+    @Test func folderSelectionListsItsMessages() throws {
+        let model = try fixtureModel()
+        let account = try #require(model.accounts.first)
+        let archive = Mailbox(id: UUID(), accountID: account.id, name: "Archive", role: .archive, providerID: "Archive", unreadCount: 0)
+        model.mailboxes.append(archive)
+        let index = try #require(model.messages.firstIndex { $0.id == FixtureIDs.lukaMessage })
+        model.messages[index].mailboxIDs = [archive.id]
+
+        #expect(items(MessageListModel.rows(.folder(archive.id), filter: .all, model: model)).map(\.id) == [FixtureIDs.lukaMessage])
+        #expect(MessageListColumn.title(for: .folder(archive.id), model: model) == "Archive")
+        #expect(MessageListColumn.title(for: .folder(UUID()), model: model) == "Mailbox", "a folder that has gone")
+    }
+
     @Test func emptySearchShowsEverything() throws {
         let model = try fixtureModel()
         let all = MessageListModel.rows(.allInboxes, filter: .all, model: model)

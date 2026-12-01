@@ -7,6 +7,8 @@ nonisolated enum AppMode: Hashable, Sendable { case mail, calendar }
 nonisolated enum MailboxSelection: Hashable, Sendable {
     case allInboxes, today, flagged, snoozed, drafts, sent
     case account(Account.ID)
+    /// A folder row under an account (spec section 6).
+    case folder(Mailbox.ID)
 }
 
 /// What the main window shows.

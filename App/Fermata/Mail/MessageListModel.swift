@@ -76,6 +76,7 @@ enum MessageListModel {
             case .drafts: return !drafts.isDisjoint(with: message.mailboxIDs)
             case .sent: return !sent.isDisjoint(with: message.mailboxIDs)
             case .account(let id): return inInbox && message.accountID == id
+            case .folder(let id): return message.mailboxIDs.contains(id)
             }
         }
         .filter { message in

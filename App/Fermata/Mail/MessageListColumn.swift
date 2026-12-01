@@ -70,6 +70,10 @@ struct MessageListColumn: View {
     }
 
     private var title: String {
+        Self.title(for: selection, model: model)
+    }
+
+    static func title(for selection: MailboxSelection, model: AppModel) -> String {
         switch selection {
         case .allInboxes: "All Inboxes"
         case .today: "Today"
@@ -78,6 +82,7 @@ struct MessageListColumn: View {
         case .drafts: "Drafts"
         case .sent: "Sent"
         case .account(let id): model.account(id)?.displayName ?? "Inbox"
+        case .folder(let id): model.mailboxes.first { $0.id == id }?.name ?? "Mailbox"
         }
     }
 

@@ -76,6 +76,9 @@ struct MailSidebar: View {
             SidebarHeader("Accounts")
             ForEach(model.accounts) { account in
                 accountRow(account, unread: counts.unreadByAccount[account.id] ?? 0, isSelected: screen == .mail(.account(account.id)))
+                ForEach(SidebarFolders.folders(of: account.id, in: model.mailboxes)) { folder in
+                    folderRow(folder, isSelected: screen == .mail(.folder(folder.id)))
+                }
             }
 
             SidebarHeader("Smart mailboxes")
@@ -95,6 +98,16 @@ struct MailSidebar: View {
             SidebarRow(title: title, systemImage: icon, iconColor: Theme.accent, isSelected: model.navigator.screen == .mail(selection)) {
                 SidebarCount(count)
             }
+        }
+    }
+
+    /// Indented under its account, so the icon lines up with the account's name.
+    private func folderRow(_ folder: Mailbox, isSelected: Bool) -> some View {
+        LinkButton(link: .mailbox(.folder(folder.id))) {
+            SidebarRow(title: folder.name, systemImage: SidebarFolders.icon(for: folder), iconColor: Theme.secondary, isSelected: isSelected) {
+                SidebarCount(folder.unreadCount)
+            }
+            .padding(.leading, 11)
         }
     }
 

@@ -130,7 +130,7 @@ The mock is the layout reference. This table is the behaviour reference.
 
 | Screen | Must do |
 | --- | --- |
-| Mail | Sidebar (favourites, agents, accounts, smart mailboxes). Message list with filters. Reading pane. Today rail with agenda and "Found in your mail". Message list stays smooth at 100,000 rows. Body renders with scripts off and remote content blocked. Full keyboard control. |
+| Mail | Sidebar (favourites, agents, accounts, smart mailboxes). Under each account, its folders other than Inbox, Drafts and Sent: Archive, then the person's own folders A to Z, then Junk and Trash (decided by the owner, 2026-12-01). A search covers every folder. Message list with filters. Reading pane. Today rail with agenda and "Found in your mail". Message list stays smooth at 100,000 rows. Body renders with scripts off and remote content blocked. Full keyboard control. |
 | Calendar | Week, day, month. Calendars grouped by account, "On this Mac" first. Drag to create, move, resize. Overlaps share the column. Inspector with RSVP, people, link to the source thread, private notes. |
 | Compose | Own window. From picker, recipients with autocomplete from past mail, subject, rich text, attachments, free-times block, send with undo. Offered slots are held as tentative and released when one is picked. |
 | Accounts | Settings scene. Connected accounts with sync toggles and status. Provider grid shows only what is supported. |

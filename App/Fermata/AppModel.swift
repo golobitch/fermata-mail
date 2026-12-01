@@ -140,6 +140,7 @@ import Observation
         case .account(let id): (role, account) = (.inbox, id)
         case .drafts: role = .drafts
         case .sent: role = .sent
+        case .folder(let id): return mailboxes.contains { $0.id == id } ? [id] : []
         case .today, .flagged, .snoozed: return []
         }
         return mailboxes.filter { $0.role == role && (account == nil || $0.accountID == account) }.map(\.id)
