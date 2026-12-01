@@ -49,7 +49,6 @@ Unless marked otherwise, entries come from the phase 0 final review (2026-12-01)
 - **A body that keeps failing can hold up the rest.** Body downloads go newest first, so one message that fails with a transient or rate-limit error is retried first on every round. Cap the attempts per message. Likely home: 8.4.
 - **IMAP connections outlive their account.** `IMAPBackend` has no close, so after Remove or Sign in again the command connection stays open until iCloud drops it; `ResponseQueue.next` ignores cancellation, so stopping can wait for a response timeout. The IDLE watcher can also leak a session stopped during connect, and drops events that arrive between DONE and its OK. Likely home: 8.4.
 - **A message whose only part is an attachment is fetched whole and reads as unreadable.** A single-part 50 MB PDF downloads in full just to list it, and its body shows "Fermata couldn't read this message." Skip the fetch using BODYSTRUCTURE, and show an empty body with the attachment. Likely home: 2.x or 8.4.
-- **The date labels freeze at launch in store mode.** `AppModel.now` is the launch time, so after midnight Today and the date labels show the day before until a relaunch. Likely home: 1.x follow-up or 8.4.
 - **"0 unread across 1 accounts".** The message list subtitle doesn't make "account" singular.
 - **Search stops at 200 results without saying so** (`MailStore.search`).
 - **VACUUM would break search.** The search index shares `message`'s implicit rowid, which VACUUM may renumber. Never VACUUM, or give `message` an explicit integer key. Likely home: 8.4.

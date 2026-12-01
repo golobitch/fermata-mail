@@ -8,6 +8,8 @@ import SwiftUI
 struct FermataApp: App {
     @State private var model: AppModel
     @State private var feed: StoreFeed?
+    /// Store mode: keeps `model.now` on the right day (task 2.0c).
+    @State private var dayClock: DayClock?
 
     init() {
         let options = LaunchOptions()
@@ -23,6 +25,7 @@ struct FermataApp: App {
         _model = State(initialValue: model)
         if !options.usesFixtures {
             _feed = State(initialValue: Self.openStore(for: model))
+            _dayClock = State(initialValue: DayClock { [weak model] date in model?.now = date })
         }
         #if DEBUG
         DebugSnapshot.scheduleIfRequested()

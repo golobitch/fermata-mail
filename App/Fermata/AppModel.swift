@@ -6,7 +6,8 @@ import Observation
 /// Everything on screen in phase 0: in-memory copies of the fixture set, plus navigation.
 /// Phase 1 replaces the arrays with store observation.
 @Observable final class AppModel {
-    let now: Date
+    /// The fixture instant, or in store mode the real time, moved on by `DayClock` (task 2.0c).
+    var now: Date { didSet { listRevision += 1 } }
     /// Gregorian, Monday first, the fixture zone, British English. Every date label uses it.
     let calendar: Calendar
     let screens: ScreenFixtures
@@ -59,7 +60,8 @@ import Observation
         calendar.timeZone = fixtures.timeZone
         calendar.locale = Locale(identifier: "en_GB")
         self.calendar = calendar
-        self.now = now ?? fixtures.now
+        let start = now ?? fixtures.now
+        self.now = start
         screens = fixtures.screens
         accounts = fixtures.accounts
         fixtureAccounts = fixtures.accounts
@@ -79,7 +81,7 @@ import Observation
         senderRules = fixtures.senderRules
         agentClients = fixtures.agentClients
         agentActivity = fixtures.agentActivity
-        calendarNavigation = CalendarNavigation(anchor: self.now)
+        calendarNavigation = CalendarNavigation(anchor: start)
 
         if syntheticMessageCount > 0,
             let account = fixtures.accounts.first,
