@@ -2,13 +2,13 @@
   "accounts": [
     { "id": "00000001-0000-0000-0000-000000000001", "provider": "google", "serviceName": "Google Workspace", "displayName": "Work",
       "address": "you@work.example", "colorHex": "#3B6FE0", "syncsMail": true, "syncsCalendar": true,
-      "agentRead": true, "agentQueue": true, "lastSyncedAt": "2026-11-30T09:50:00+01:00" },
+      "agentRead": true, "agentQueue": true, "lastSyncedAt": "2026-11-30T09:50:00+01:00", "syncStatus": { "ok": {} } },
     { "id": "00000001-0000-0000-0000-000000000002", "provider": "iCloud", "serviceName": "iCloud", "displayName": "Personal",
       "address": "you@personal.example", "colorHex": "#F09A1A", "syncsMail": true, "syncsCalendar": true,
-      "agentRead": true, "agentQueue": true, "lastSyncedAt": "2026-11-30T09:50:00+01:00" },
+      "agentRead": true, "agentQueue": true, "lastSyncedAt": "2026-11-30T09:50:00+01:00", "syncStatus": { "ok": {} } },
     { "id": "00000001-0000-0000-0000-000000000003", "provider": "standards", "serviceName": "Fastmail", "displayName": "Side project",
       "address": "you@sideproject.example", "colorHex": "#5B2A86", "syncsMail": true, "syncsCalendar": true,
-      "agentRead": false, "agentQueue": false, "lastSyncedAt": "2026-11-30T09:48:00+01:00" }
+      "agentRead": false, "agentQueue": false, "lastSyncedAt": "2026-11-30T09:48:00+01:00", "syncStatus": { "ok": {} } }
   ],
   "mailboxes": [
     { "id": "00000002-0000-0000-0000-000000000001", "accountID": "00000001-0000-0000-0000-000000000001", "name": "Inbox", "role": "inbox", "providerID": "INBOX", "unreadCount": 7 },

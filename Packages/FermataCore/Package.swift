@@ -8,14 +8,20 @@ let package = Package(
         .library(name: "FermataCore", targets: ["FermataCore"]),
         .library(name: "FermataFixtures", targets: ["FermataFixtures"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/groue/GRDB.swift", exact: "7.12.1"),
+    ],
     targets: [
-        .target(name: "FermataCore"),
+        .target(name: "FermataCore", dependencies: [.product(name: "GRDB", package: "GRDB.swift")]),
         .target(
             name: "FermataFixtures",
             dependencies: ["FermataCore"],
             resources: [.process("Resources")]
         ),
-        .testTarget(name: "FermataCoreTests", dependencies: ["FermataCore"]),
+        .testTarget(
+            name: "FermataCoreTests",
+            dependencies: ["FermataCore", .product(name: "GRDB", package: "GRDB.swift")]
+        ),
         .testTarget(name: "FermataFixturesTests", dependencies: ["FermataCore", "FermataFixtures"]),
     ],
     swiftLanguageModes: [.v6]

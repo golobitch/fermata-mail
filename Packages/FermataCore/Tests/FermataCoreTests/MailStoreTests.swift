@@ -1,0 +1,119 @@
+import Foundation
+import GRDB
+import Testing
+@testable import FermataCore
+
+/// Task 1.1: one row per table survives a round trip, and an account takes its data with it.
+struct MailStoreTests {
+    /// Whole seconds: GRDB stores dates to the millisecond.
+    static let now = Date(timeIntervalSince1970: 1_796_000_000)
+
+    static func account(_ name: String = "Personal") -> Account {
+        Account(id: UUID(), provider: .iCloud, serviceName: "iCloud", displayName: name, address: "\(name.lowercased())@example.test",
+                colorHex: "#F09A1A", syncsMail: true, syncsCalendar: false)
+    }
+
+    static func inbox(_ account: Account) -> Mailbox {
+        Mailbox(id: UUID(), accountID: account.id, name: "INBOX", role: .inbox, providerID: "INBOX", unreadCount: 0)
+    }
+
+    static func incoming(_ uid: String, header: String) -> IncomingMessage {
+        IncomingMessage(
+            remoteUID: uid, messageIDHeader: header, inReplyTo: nil, references: ["<root@example.test>"],
+            providerThreadID: nil,
+            from: EmailAddress(name: "Ana Novak", address: "ana@example.test"),
+            to: [EmailAddress(name: nil, address: "you@example.test"), EmailAddress(name: "Luka", address: "luka@example.test")],
+            cc: [], subject: "Q1 roadmap review", snippet: "", date: now, isRead: false, isFlagged: true,
+            listUnsubscribe: "<https://lists.example.test/u>", listUnsubscribePost: "List-Unsubscribe=One-Click",
+            listID: "<news.example.test>", authentication: .pass)
+    }
+
+    static func changes(_ account: Account, _ mailbox: Mailbox, _ upserted: [IncomingMessage], cursor: String) -> MailboxChanges {
+        MailboxChanges(accountID: account.id, mailboxID: mailbox.id, upserted: upserted, removedRemoteUIDs: [],
+                       cursor: cursor, resyncGeneration: nil, finishesResync: false)
+    }
+
+    @Test func roundTripsOneRowPerTable() throws {
+        let store = MailStore(try AppDatabase.inMemory())
+        let account = Self.account()
+        let inbox = Self.inbox(account)
+        try store.save(account)
+        try store.saveMailboxes([inbox], for: account.id)
+        try store.apply(Self.changes(account, inbox, [Self.incoming("1700000000-42-INBOX", header: "<one@example.test>")], cursor: "c1"))
+
+        let message = try #require(try store.snapshot().messages.first)
+        let body = MessageBody(id: UUID(), messageID: message.id, plainText: "Hello", sanitizedHTML: "<p>Hello</p>")
+        let attachment = Attachment(id: UUID(), messageID: message.id, filename: "Poročilo.pdf", mimeType: "application/pdf",
+                                    byteCount: 1024, localPath: nil)
+        let snooze = Snooze(id: UUID(), accountID: account.id, messageIDHeader: "<one@example.test>",
+                            until: Self.now.addingTimeInterval(3600), modifiedAt: Self.now)
+        try store.saveBody(body, attachments: [attachment], snippet: "Hello")
+        try store.save(snooze)
+
+        let snapshot = try store.snapshot()
+        #expect(snapshot.accounts == [account])
+        #expect(snapshot.mailboxes == [inbox])
+        let saved = try #require(snapshot.messages.first)
+        #expect(snapshot.messages.count == 1)
+        #expect(saved.accountID == account.id)
+        #expect(saved.mailboxIDs == [inbox.id])
+        #expect(saved.messageIDHeader == "<one@example.test>")
+        #expect(saved.from == EmailAddress(name: "Ana Novak", address: "ana@example.test"))
+        #expect(saved.to.count == 2)
+        #expect(saved.subject == "Q1 roadmap review")
+        #expect(saved.snippet == "Hello")
+        #expect(saved.date == Self.now)
+        #expect(!saved.isRead && saved.isFlagged)
+        #expect(saved.listUnsubscribePost == "List-Unsubscribe=One-Click")
+        #expect(saved.listID == "<news.example.test>")
+        #expect(saved.authentication == .pass)
+        let thread = try #require(snapshot.threads.first)
+        #expect(snapshot.threads.count == 1)
+        #expect(thread.id == saved.threadID)
+        #expect(thread.subject == "Q1 roadmap review")
+        #expect(snapshot.bodies == [body])
+        #expect(snapshot.attachments == [attachment])
+        #expect(snapshot.snoozes == [snooze])
+        #expect(try store.syncState(account: account.id, mailbox: inbox.id)?.cursor == "c1")
+    }
+
+    @Test func deletingAnAccountRemovesEverythingItOwns() throws {
+        let database = try AppDatabase.inMemory()
+        let store = MailStore(database)
+        var kept: Account?
+        for (index, name) in ["Personal", "Work"].enumerated() {
+            let account = Self.account(name)
+            let inbox = Self.inbox(account)
+            try store.save(account)
+            try store.saveMailboxes([inbox], for: account.id)
+            try store.apply(Self.changes(account, inbox, [Self.incoming("1-\(index)-INBOX", header: "<\(name)@example.test>")], cursor: "c"))
+            let message = try #require(try store.snapshot().messages.first { $0.accountID == account.id })
+            try store.saveBody(MessageBody(id: UUID(), messageID: message.id, plainText: "x", sanitizedHTML: nil),
+                               attachments: [Attachment(id: UUID(), messageID: message.id, filename: "a", mimeType: "text/plain", byteCount: 1, localPath: nil)])
+            try store.save(Snooze(id: UUID(), accountID: account.id, messageIDHeader: "<\(name)@example.test>", until: Self.now, modifiedAt: Self.now))
+            if name == "Work" { kept = account }
+        }
+        let removed = try #require(try store.snapshot().accounts.first { $0.displayName == "Personal" })
+
+        try store.deleteAccount(removed.id)
+
+        let snapshot = try store.snapshot()
+        #expect(snapshot.accounts.map(\.id) == [kept?.id])
+        #expect(snapshot.mailboxes.allSatisfy { $0.accountID == kept?.id } && snapshot.mailboxes.count == 1)
+        #expect(snapshot.threads.count == 1 && snapshot.messages.count == 1 && snapshot.bodies.count == 1)
+        #expect(snapshot.attachments.count == 1 && snapshot.snoozes.count == 1)
+        let leftovers = try database.writer.read { db in
+            try ["message_mailbox", "message_reference", "sync_state"].map { try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \($0)") ?? -1 }
+        }
+        #expect(leftovers == [1, 1, 1])
+    }
+
+    @Test func snapshotsReportAWrite() async throws {
+        let store = MailStore(try AppDatabase.inMemory())
+        var updates = store.snapshots().makeAsyncIterator()
+        #expect(try await updates.next()?.accounts.isEmpty == true)
+        let account = Self.account()
+        try store.save(account)
+        #expect(try await updates.next()?.accounts == [account])
+    }
+}

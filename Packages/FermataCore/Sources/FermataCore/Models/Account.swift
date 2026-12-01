@@ -7,6 +7,13 @@ public struct Account: Codable, Sendable, Hashable, Identifiable {
         case google, iCloud, standards
     }
 
+    /// Whether the account syncs. `.needsSignIn` keeps its data until the user signs in again (RF-3).
+    public enum SyncStatus: Codable, Sendable, Hashable {
+        case ok
+        case needsSignIn
+        case failing(reason: String)
+    }
+
     public let id: UUID
     public var provider: Provider
     /// The service as the user knows it: "Google Workspace", "iCloud", "Fastmail".
@@ -22,11 +29,13 @@ public struct Account: Codable, Sendable, Hashable, Identifiable {
     /// Agents may queue changes for this account. Off for every new account (spec section 8).
     public var agentQueue: Bool
     public var lastSyncedAt: Date?
+    public var syncStatus: SyncStatus
 
     public init(
         id: UUID, provider: Provider, serviceName: String, displayName: String, address: String,
         colorHex: String, syncsMail: Bool, syncsCalendar: Bool,
-        agentRead: Bool = false, agentQueue: Bool = false, lastSyncedAt: Date? = nil
+        agentRead: Bool = false, agentQueue: Bool = false, lastSyncedAt: Date? = nil,
+        syncStatus: SyncStatus = .ok
     ) {
         self.id = id
         self.provider = provider
@@ -39,5 +48,6 @@ public struct Account: Codable, Sendable, Hashable, Identifiable {
         self.agentRead = agentRead
         self.agentQueue = agentQueue
         self.lastSyncedAt = lastSyncedAt
+        self.syncStatus = syncStatus
     }
 }

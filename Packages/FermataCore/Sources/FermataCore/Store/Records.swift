@@ -1,0 +1,279 @@
+import Foundation
+import GRDB
+
+// Rows as the database holds them, and their conversion to the public models. Only the store
+// uses these; everything outside FermataCore sees the models.
+
+struct AccountRecord: Codable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "account"
+    var id: UUID
+    var provider: Account.Provider
+    var serviceName: String
+    var displayName: String
+    var address: String
+    var colorHex: String
+    var syncsMail: Bool
+    var syncsCalendar: Bool
+    var agentRead: Bool
+    var agentQueue: Bool
+    var lastSyncedAt: Date?
+    var syncStatus: Account.SyncStatus
+
+    enum CodingKeys: String, CodingKey {
+        case id, provider, address
+        case serviceName = "service_name", displayName = "display_name", colorHex = "color_hex"
+        case syncsMail = "syncs_mail", syncsCalendar = "syncs_calendar"
+        case agentRead = "agent_read", agentQueue = "agent_queue"
+        case lastSyncedAt = "last_synced_at", syncStatus = "sync_status"
+    }
+
+    init(_ account: Account) {
+        id = account.id
+        provider = account.provider
+        serviceName = account.serviceName
+        displayName = account.displayName
+        address = account.address
+        colorHex = account.colorHex
+        syncsMail = account.syncsMail
+        syncsCalendar = account.syncsCalendar
+        agentRead = account.agentRead
+        agentQueue = account.agentQueue
+        lastSyncedAt = account.lastSyncedAt
+        syncStatus = account.syncStatus
+    }
+
+    var model: Account {
+        Account(
+            id: id, provider: provider, serviceName: serviceName, displayName: displayName, address: address,
+            colorHex: colorHex, syncsMail: syncsMail, syncsCalendar: syncsCalendar, agentRead: agentRead,
+            agentQueue: agentQueue, lastSyncedAt: lastSyncedAt, syncStatus: syncStatus)
+    }
+}
+
+struct MailboxRecord: Codable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "mailbox"
+    var id: UUID
+    var accountID: UUID
+    var name: String
+    var role: Mailbox.Role?
+    var providerID: String
+    var unreadCount: Int
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, role
+        case accountID = "account_id", providerID = "provider_id", unreadCount = "unread_count"
+    }
+
+    init(_ mailbox: Mailbox) {
+        id = mailbox.id
+        accountID = mailbox.accountID
+        name = mailbox.name
+        role = mailbox.role
+        providerID = mailbox.providerID
+        unreadCount = mailbox.unreadCount
+    }
+
+    var model: Mailbox {
+        Mailbox(id: id, accountID: accountID, name: name, role: role, providerID: providerID, unreadCount: unreadCount)
+    }
+}
+
+struct ThreadRecord: Codable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "thread"
+    var id: UUID
+    var accountID: UUID
+    var providerID: String?
+    var subject: String
+    var lastMessageAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case id, subject
+        case accountID = "account_id", providerID = "provider_id", lastMessageAt = "last_message_at"
+    }
+
+    var model: MailThread {
+        MailThread(id: id, accountID: accountID, providerID: providerID, subject: subject, lastMessageAt: lastMessageAt)
+    }
+}
+
+struct MessageRecord: Codable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "message"
+    var id: UUID
+    var accountID: UUID
+    var threadID: UUID
+    var providerID: String
+    /// `nil` when the message has no Message-ID header; the model shows it as "".
+    var messageIDHeader: String?
+    var fromAddress: EmailAddress
+    var toAddresses: [EmailAddress]
+    var ccAddresses: [EmailAddress]
+    var subject: String
+    var snippet: String
+    var date: Date
+    var isRead: Bool
+    var isFlagged: Bool
+    var listUnsubscribe: String?
+    var listUnsubscribePost: String?
+    var listID: String?
+    var authentication: Message.AuthenticationResult?
+
+    enum CodingKeys: String, CodingKey {
+        case id, subject, snippet, date, authentication
+        case accountID = "account_id", threadID = "thread_id", providerID = "provider_id"
+        case messageIDHeader = "message_id_header", fromAddress = "from_address"
+        case toAddresses = "to_addresses", ccAddresses = "cc_addresses"
+        case isRead = "is_read", isFlagged = "is_flagged"
+        case listUnsubscribe = "list_unsubscribe", listUnsubscribePost = "list_unsubscribe_post", listID = "list_id"
+    }
+
+    init(id: UUID, accountID: UUID, threadID: UUID, incoming: IncomingMessage) {
+        self.id = id
+        self.accountID = accountID
+        self.threadID = threadID
+        providerID = incoming.remoteUID
+        messageIDHeader = incoming.messageIDHeader
+        fromAddress = incoming.from
+        toAddresses = incoming.to
+        ccAddresses = incoming.cc
+        subject = incoming.subject
+        snippet = incoming.snippet
+        date = incoming.date
+        isRead = incoming.isRead
+        isFlagged = incoming.isFlagged
+        listUnsubscribe = incoming.listUnsubscribe
+        listUnsubscribePost = incoming.listUnsubscribePost
+        listID = incoming.listID
+        authentication = incoming.authentication
+    }
+
+    func model(mailboxIDs: [UUID]) -> Message {
+        Message(
+            id: id, accountID: accountID, threadID: threadID, mailboxIDs: mailboxIDs, providerID: providerID,
+            messageIDHeader: messageIDHeader ?? "", from: fromAddress, to: toAddresses, cc: ccAddresses,
+            subject: subject, snippet: snippet, date: date, isRead: isRead, isFlagged: isFlagged,
+            listUnsubscribe: listUnsubscribe, listUnsubscribePost: listUnsubscribePost, listID: listID,
+            authentication: authentication)
+    }
+}
+
+struct MessageMailboxRecord: Codable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "message_mailbox"
+    var messageID: UUID
+    var mailboxID: UUID
+    var remoteUID: String
+    var resyncGeneration: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case messageID = "message_id", mailboxID = "mailbox_id", remoteUID = "remote_uid", resyncGeneration = "resync_generation"
+    }
+}
+
+struct MessageReferenceRecord: Codable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "message_reference"
+    var messageID: UUID
+    var header: String
+
+    enum CodingKeys: String, CodingKey {
+        case header
+        case messageID = "message_id"
+    }
+}
+
+struct MessageBodyRecord: Codable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "message_body"
+    var id: UUID
+    var messageID: UUID
+    var plainText: String?
+    var sanitizedHTML: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case messageID = "message_id", plainText = "plain_text", sanitizedHTML = "sanitized_html"
+    }
+
+    init(_ body: MessageBody) {
+        id = body.id
+        messageID = body.messageID
+        plainText = body.plainText
+        sanitizedHTML = body.sanitizedHTML
+    }
+
+    var model: MessageBody {
+        MessageBody(id: id, messageID: messageID, plainText: plainText, sanitizedHTML: sanitizedHTML)
+    }
+}
+
+struct AttachmentRecord: Codable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "attachment"
+    var id: UUID
+    var messageID: UUID
+    var filename: String
+    var mimeType: String
+    var byteCount: Int
+    var localPath: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, filename
+        case messageID = "message_id", mimeType = "mime_type", byteCount = "byte_count", localPath = "local_path"
+    }
+
+    init(_ attachment: Attachment) {
+        id = attachment.id
+        messageID = attachment.messageID
+        filename = attachment.filename
+        mimeType = attachment.mimeType
+        byteCount = attachment.byteCount
+        localPath = attachment.localPath
+    }
+
+    var model: Attachment {
+        Attachment(id: id, messageID: messageID, filename: filename, mimeType: mimeType, byteCount: byteCount, localPath: localPath)
+    }
+}
+
+struct SyncStateRecord: Codable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "sync_state"
+    var id: UUID
+    var accountID: UUID
+    var mailboxID: UUID?
+    var calendarID: UUID?
+    var cursor: String
+    var resyncGeneration: Int
+    var updatedAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case id, cursor
+        case accountID = "account_id", mailboxID = "mailbox_id", calendarID = "calendar_id"
+        case resyncGeneration = "resync_generation", updatedAt = "updated_at"
+    }
+
+    var model: SyncState {
+        SyncState(id: id, accountID: accountID, mailboxID: mailboxID, calendarID: calendarID, cursor: cursor, updatedAt: updatedAt)
+    }
+}
+
+struct SnoozeRecord: Codable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "snooze"
+    var id: UUID
+    var accountID: UUID
+    var messageIDHeader: String
+    var until: Date
+    var modifiedAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case id, until
+        case accountID = "account_id", messageIDHeader = "message_id_header", modifiedAt = "modified_at"
+    }
+
+    init(_ snooze: Snooze) {
+        id = snooze.id
+        accountID = snooze.accountID
+        messageIDHeader = snooze.messageIDHeader
+        until = snooze.until
+        modifiedAt = snooze.modifiedAt
+    }
+
+    var model: Snooze {
+        Snooze(id: id, accountID: accountID, messageIDHeader: messageIDHeader, until: until, modifiedAt: modifiedAt)
+    }
+}
