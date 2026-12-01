@@ -852,6 +852,33 @@ struct AgentRight: Equatable { let label: String; let allowed: Bool }
 - [ ] Record the outcome under "Done-when result" below, and get the owner's sign-off before phase 1 starts.
 - [ ] Commit. `git commit -m "docs(plans): record phase 0 done-when result"`
 
+## Execution notes
+
+Implemented 2026-12-01 on branch `phase-0-shell`. All eight tasks passed `scripts/check.sh`; a fresh-context review of the whole branch found no critical issues and four important ones, all fixed with a failing test first (49 app test functions, package tests green).
+
+**Decisions taken during execution** (deviations from this plan, with what each costs if wrong):
+
+- **Compose editor on TextKit 1.** A TextKit 2 `NSTextAttachmentViewProvider` never had `loadView` called in this `NSTextView`, even with a registered file type, so the free-times block is an `NSTextAttachmentCell` whose SwiftUI view the editor places over the attachment after each layout pass. Task 2.5 must revisit this before rich text (first check whether something silently drops the view to TextKit 1).
+- **Window sizes.** The main window's minimum is 1100 x 700 below the title band (1100 x 732 overall). Settings measures its title band and subtracts it, so it is exactly 1000 x 740 / 800.
+- **Agents pane spacing** is tighter than the mock (12 and 3 pt instead of 16 and 6): the spec's read tier has seven tools to the mock's five, and a scroll view drew a line under the title band.
+- **Manual checks not done by the executor**, for lack of accessibility and screen-recording access: physical clicks on the 17 links, slot clicks in Compose, dragging the 100,000-row list, and the resize to 1100 x 700. Covered instead by `NavigatorTests`, model tests, a Debug-only `-snapshot <name>` / `-snapshotSize WxH` launch option that writes each window to a PNG in the sandbox's tmp folder, and a runtime probe (at 100,000 messages the list does not rebuild on selection; a selection settles in 41 to 78 ms).
+- **Small API differences from the plan:** structs instead of tuples (`TodayRailModel`, `EventInspectorModel`, `SweepModel`), `InviteCardModel.window`, `DayColumn.allDay` with colours (`allDayTitles` for titles), `PlacedEvent.startMinute`/`endMinute` (clock time), `AppModel.calendarNavigation` and `listRevision`, `MessageListCache`, `ApprovalReviewPane.swift` as the view's file name, an `.other` review case, and `Message.AuthenticationResult.noResult` instead of `.none`.
+- **Housekeeping:** generated `Info.plist` and entitlements are gitignored with the project; Debug builds also carry Xcode's `get-task-allow`; `check.sh` uses POSIX character classes; four fixture JSON files were generated once by a script and committed as JSON; one local commit was amended before anything was pushed.
+
+**Deferred from the final review** (minor; owner decides):
+
+- List and queue columns lack `.layoutPriority(1)`, so they shrink with the reading pane between 1100 and 1139 pt. The plan's own minimums (420 + 280 + 256 + 220) exceed the 1100 window minimum; the reading pane uses 280.
+- Mail sidebar and Today rail have no scroll view: a fourth account or a busy day overflows at the minimum height.
+- `Text("\(n)")` uses the host locale's digits; no `.environment(\.locale)` at scene roots. The "Week 49" test cannot catch a week-numbering leak (add 28 Dec 2026).
+- `check.sh`'s import check misses `public import`, `@_exported import` and `import struct SwiftUI.Color`.
+- The "awaiting approval" predicate is written twice (`SidebarCounts`, `ApprovalsModel`).
+- Bindings capture array indexes into `AppModel`; private notes do not bump `Event.modifiedAt`.
+- Identity taken from display strings in a few views (`Theme.accountColour(named:)`, `id: \.title`, `id: \.self`, `id: \.address`).
+- A very long account label can squeeze the sender to zero width in a list row.
+- `lastUsed` parses `AppFormat.relative`'s text; the MCP server control is a checkbox, not a switch.
+- Before phase 1 persists anything: label `OutboxAction.Kind.upsertEvent`'s payload (it encodes as `_0`), and give `Message.snoozedUntil` a modified-at.
+- Small items: "to " with no recipients, whitespace-only subjects, CRLF bodies, day labels without a year, `%012d` with `Int`, `fatalError` in `init?(coder:)`, launch options active in Release, `MiniMonth.Cell ==` ignoring `date`.
+
 ## Done-when result
 
 Not run yet.
