@@ -18,6 +18,7 @@ DerivedData/
 App/Fermata.xcodeproj/
 App/Fermata/Info.plist
 App/Fermata/Fermata.entitlements
+App/Fermata/Fermata.debug.entitlements
 
 # Local build output (scripts/check.sh)
 build/

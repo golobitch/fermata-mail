@@ -42,6 +42,9 @@ targets:
       properties:
         CFBundleDisplayName: Fermata
         LSApplicationCategoryType: public.app-category.productivity
+    # Debug builds sign with Fermata.debug.entitlements instead: these plus a sandbox exception
+    # for the `-snapshot` folder. XcodeGen sets one entitlements file for every configuration, so
+    # scripts/generate-project.sh writes that copy and points the Debug configuration at it.
     entitlements:
       path: Fermata/Fermata.entitlements
       properties:
