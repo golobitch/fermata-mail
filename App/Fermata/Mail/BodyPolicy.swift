@@ -57,6 +57,50 @@ enum BodyPolicy {
     /// puts first. DNS prefetching is off as well, so a link's host isn't looked up.
     static func document(for html: String, remote: RemoteContent = .blocked, imageSchemes: [String] = ["https"]) -> String {
         "<meta http-equiv=\"Content-Security-Policy\" content=\"\(contentSecurityPolicy(remote, imageSchemes: imageSchemes))\">"
-            + "<meta http-equiv=\"x-dns-prefetch-control\" content=\"off\">" + html
+            + "<meta http-equiv=\"x-dns-prefetch-control\" content=\"off\">"
+            + (remote == .blocked ? placeholderStyle + withoutRemoteImages(html) : html)
+    }
+
+    /// Task 2.7b: a blocked image never draws as a broken one. An image that states a width
+    /// and a height of at least 2 px becomes a light box of that size holding its alt text;
+    /// any other (a tracking pixel, an unsized banner) goes. Images carried in the message
+    /// (`data:`) stay. The sanitiser has already written every attribute in double quotes.
+    static func withoutRemoteImages(_ html: String) -> String {
+        var result = ""
+        var rest = html[...]
+        while let tag = rest.range(of: #"<img\b[^>]*>"#, options: [.regularExpression, .caseInsensitive]) {
+            result += rest[..<tag.lowerBound]
+            let element = String(rest[tag])
+            rest = rest[tag.upperBound...]
+            let attributes = imageAttributes(element)
+            if attributes["src"]?.lowercased().hasPrefix("data:") == true {
+                result += element
+                continue
+            }
+            guard let width = attributes["width"].flatMap(pixels), let height = attributes["height"].flatMap(pixels),
+                width >= 2, height >= 2
+            else { continue }
+            result += "<span class=\"fermata-placeholder\" style=\"width:\(width)px;height:\(height)px\">\(attributes["alt"] ?? "")</span>"
+        }
+        return result + rest
+    }
+
+    private static let placeholderStyle = """
+        <style>.fermata-placeholder{display:inline-block;box-sizing:border-box;overflow:hidden;vertical-align:middle;\
+        background:#F2F2F4;border:1px solid #E2E2E6;border-radius:3px;color:#8A8A8E;font:12px -apple-system,sans-serif;\
+        padding:2px 4px}</style>
+        """
+
+    private static func imageAttributes(_ element: String) -> [String: String] {
+        var attributes: [String: String] = [:]
+        for match in element.matches(of: /([A-Za-z][\w:-]*)="([^"]*)"/) {
+            attributes[String(match.1).lowercased()] = String(match.2)
+        }
+        return attributes
+    }
+
+    /// "120" or "120px" as whole pixels; percentages and other units don't count.
+    private static func pixels(_ value: String) -> Int? {
+        Int(value.trimmingCharacters(in: .whitespaces).replacing("px", with: ""))
     }
 }
