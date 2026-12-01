@@ -146,6 +146,20 @@ public struct MailStore: Sendable {
         }
     }
 
+    // MARK: Search
+
+    /// Messages matching `text` in subject, sender or body, best match first, then newest.
+    /// Works offline; finds body words only in bodies already downloaded.
+    public func search(_ text: String, limit: Int = 200) throws -> [Message.ID] {
+        guard let pattern = SearchIndex.matchExpression(for: text) else { return [] }
+        return try writer.read { db in
+            try UUID.fetchAll(db, sql: """
+                SELECT message.id FROM message_search JOIN message ON message.rowid = message_search.rowid
+                WHERE message_search MATCH ? ORDER BY bm25(message_search), message.date DESC LIMIT ?
+                """, arguments: [pattern, limit])
+        }
+    }
+
     // MARK: Reading
 
     public func snapshot() throws -> MailSnapshot {

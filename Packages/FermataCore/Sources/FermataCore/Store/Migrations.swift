@@ -5,7 +5,43 @@ extension AppDatabase {
     static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("v1", migrate: createMailTables)
+        migrator.registerMigration("v1-search", migrate: createSearchIndex)
         return migrator
+    }
+
+    /// Task 1.7: full-text search over subject, sender and body. Each row shares its rowid with
+    /// its message; triggers keep it current through every write path, cascades included.
+    private static func createSearchIndex(_ db: Database) throws {
+        try db.create(virtualTable: "message_search", using: FTS5()) { t in
+            t.tokenizer = .unicode61(diacritics: .remove)
+            t.column("subject")
+            t.column("sender")
+            t.column("body")
+        }
+        let sender = { (row: String) in
+            "coalesce(json_extract(\(row).from_address, '$.name'), '') || ' ' || coalesce(json_extract(\(row).from_address, '$.address'), '')"
+        }
+        try db.execute(sql: """
+            INSERT INTO message_search (rowid, subject, sender, body)
+                SELECT message.rowid, message.subject, \(sender("message")), coalesce(message_body.plain_text, '')
+                FROM message LEFT JOIN message_body ON message_body.message_id = message.id;
+            CREATE TRIGGER message_search_insert AFTER INSERT ON message BEGIN
+                INSERT INTO message_search (rowid, subject, sender, body) VALUES (new.rowid, new.subject, \(sender("new")), '');
+            END;
+            CREATE TRIGGER message_search_update AFTER UPDATE OF subject, from_address ON message BEGIN
+                UPDATE message_search SET subject = new.subject, sender = \(sender("new")) WHERE rowid = new.rowid;
+            END;
+            CREATE TRIGGER message_search_delete AFTER DELETE ON message BEGIN
+                DELETE FROM message_search WHERE rowid = old.rowid;
+            END;
+            CREATE TRIGGER message_search_body_insert AFTER INSERT ON message_body BEGIN
+                UPDATE message_search SET body = coalesce(new.plain_text, '')
+                    WHERE rowid = (SELECT rowid FROM message WHERE id = new.message_id);
+            END;
+            CREATE TRIGGER message_search_body_delete AFTER DELETE ON message_body BEGIN
+                UPDATE message_search SET body = '' WHERE rowid = (SELECT rowid FROM message WHERE id = old.message_id);
+            END;
+            """)
     }
 
     /// Task 1.1: accounts, mail and sync state. UUIDs are 16-byte blobs; JSON columns hold
