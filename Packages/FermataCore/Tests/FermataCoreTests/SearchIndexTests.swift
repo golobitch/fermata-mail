@@ -77,9 +77,36 @@ struct SearchIndexTests {
         #expect(rows == 0)
     }
 
-    /// RF1-4: whatever the person types is searched literally, never parsed as FTS5 syntax.
+    /// RF1-4's subjects: each holds one search text below, as written.
+    static let literalSubjects: [String: String] = [
+        "AND": "Meeting AND lunch",
+        "OR x": "Tea OR x coffee",
+        "NOT x": "Do NOT x-ray it",
+        "a-b": "Plan a-b",
+        "(x": "Draft (x version",
+        "subject:x": "subject:x review",
+        #""unclosed"#: #"Say "unclosed quote"#,
+    ]
+
+    /// RF1-4: whatever the person types is searched literally, never parsed as FTS5 syntax: each
+    /// text finds the message whose subject contains it (task 2.0e). Text with no letter or
+    /// digit finds nothing (a phase 1 ruling). Nothing raises an error.
     @Test(arguments: [#"""#, "AND", "OR x", "NOT x", "a-b", "*", "(x", "subject:x", #""unclosed"#])
     func queryOperatorsAreTakenLiterally(_ text: String) throws {
-        _ = try store.search(text)
+        let inbox = try #require(try store.snapshot().mailboxes.first)
+        try store.apply(MailboxChanges(
+            accountID: account.id, mailboxID: inbox.id,
+            upserted: Self.literalSubjects.values.enumerated().map {
+                Self.message("lit-\($0.offset)", subject: $0.element, from: "Lit Eral", "lit@example.test", daysAgo: 4)
+            },
+            removedRemoteUIDs: [], cursor: "c2", resyncGeneration: nil, finishesResync: false))
+
+        let found = try subjects(text)
+
+        if let subject = Self.literalSubjects[text] {
+            #expect(found.contains(subject))
+        } else {
+            #expect(found.isEmpty)
+        }
     }
 }

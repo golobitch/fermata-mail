@@ -60,6 +60,5 @@ Unless marked otherwise, entries come from the phase 0 final review (2026-12-01)
 
 ## Tests and docs
 
-- **Two Review Focus tests assert less than their names say.** RF1-4's test checks only that search doesn't throw, not that syntax is matched literally; the RF1-3 tests don't check that the snooze is kept.
 - **`ManualClock.sleep` can hang a test** if cancellation lands before the sleeper is stored.
 - **`PLAN.md` drift.** Task 1.0b still describes `Message.snoozedUntil` and a "stamps the time" proof, and `IMAPCursor`, `IMAPMessageRef`, `MailboxRoles` and `IMAPErrors` live in `IMAPConnector.swift`, not the files the plan lists.

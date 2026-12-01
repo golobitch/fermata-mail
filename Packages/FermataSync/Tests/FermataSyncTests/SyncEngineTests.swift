@@ -131,12 +131,18 @@ struct SyncEngineTests {
         let worker = worker(backend)
         try await worker.runPass()
         let id = try #require(try messages(in: "INBOX").first).id
+        try store.save(Self.snooze("<moved>", account: account))
 
         try await worker.runPass()
 
         let all = try store.snapshot().messages
         #expect(all.map(\.id) == [id])
         #expect(all.first?.mailboxIDs == [try mailbox("Archive").id])
+        #expect(try store.snapshot().snoozes.map(\.messageIDHeader) == [all.first?.messageIDHeader], "its snooze is kept (task 2.0e)")
+    }
+
+    static func snooze(_ header: String, account: Account) -> Snooze {
+        Snooze(id: UUID(), accountID: account.id, messageIDHeader: header, until: now.addingTimeInterval(3_600), modifiedAt: now)
     }
 
     /// RF1-3: the same message in two mailboxes is one row with two memberships.
@@ -144,12 +150,14 @@ struct SyncEngineTests {
         let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX", "Archive"])
         await backend.script("INBOX", Self.batch([Self.mail("i-1", header: "<copy>")], cursor: "c1"))
         await backend.script("Archive", Self.batch([Self.mail("a-1", header: "<copy>")], cursor: "a1"))
+        try store.save(Self.snooze("<copy>", account: account))
 
         try await worker(backend).runPass()
 
         let all = try store.snapshot().messages
         #expect(all.count == 1)
         #expect(Set(all.first?.mailboxIDs ?? []) == [try mailbox("INBOX").id, try mailbox("Archive").id])
+        #expect(try store.snapshot().snoozes.map(\.messageIDHeader) == [all.first?.messageIDHeader], "its snooze is kept (task 2.0e)")
     }
 
     @Test func messagesWithoutMessageIDStayDistinct() async throws {
