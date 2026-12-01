@@ -23,6 +23,8 @@ struct MailScreen: View {
                 }
             }
             .frame(minWidth: 280, maxWidth: .infinity)
+            Rectangle().fill(Theme.hairline).frame(width: 1)
+            TodayRail(rail: TodayRailModel(model: model))
         }
     }
 }
