@@ -56,6 +56,7 @@ struct MessageListColumn: View {
             MessageList(rows: built.rows, version: built.version, navigator: model.navigator)
                 .padding(.horizontal, 8)
                 .padding(.bottom, 12)
+            OutboxNoticeBar()
         }
         .task(id: SearchKey(text: search, revision: model.listRevision)) {
             let text = search.trimmingCharacters(in: .whitespacesAndNewlines)

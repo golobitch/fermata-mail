@@ -77,4 +77,19 @@ final class SyncController {
     func loadBody(of message: Message.ID) async {
         await engine.loadBody(of: message)
     }
+
+    /// Task 2.2: queues the person's action and wakes the account's runner. The next snapshot
+    /// already shows its effect. A database that refuses the write leaves the screen unchanged.
+    func perform(_ kind: OutboxAction.Kind, account: Account.ID) {
+        let now = Date()
+        let action = OutboxAction(id: UUID(), accountID: account, kind: kind, origin: .user, needsApproval: false,
+                                  approvedAt: nil, state: .queued, createdAt: now, modifiedAt: now)
+        guard (try? store.enqueue(action)) != nil else { return }
+        let engine = engine
+        Task { await engine.outboxChanged(account: account) }
+    }
+
+    func dismissFailure(_ id: OutboxAction.ID) {
+        try? store.dismissFailed(id)
+    }
 }

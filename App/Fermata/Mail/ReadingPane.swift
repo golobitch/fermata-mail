@@ -3,6 +3,7 @@ import SwiftUI
 
 /// The reading pane (Main.dc.html, main section): toolbar, header, invite card, body, quick reply.
 struct ReadingPane: View {
+    @Environment(AppModel.self) private var model
     let pane: ReadingPaneModel
     @State private var reply = ""
 
@@ -49,10 +50,10 @@ struct ReadingPane: View {
 
     private var toolbar: some View {
         HStack(spacing: 4) {
-            ToolbarIcon(label: "Archive", systemImage: "archivebox")
-            ToolbarIcon(label: "Delete", systemImage: "trash")
+            ToolbarIcon(label: "Archive", systemImage: "archivebox") { MailActions(model: model).archiveSelection() }
+            ToolbarIcon(label: "Delete", systemImage: "trash") { MailActions(model: model).deleteSelection() }
             ToolbarIcon(label: "Snooze", systemImage: "clock")
-            ToolbarIcon(label: "Flag", systemImage: "flag")
+            ToolbarIcon(label: "Flag", systemImage: "flag") { MailActions(model: model).toggleFlag() }
             Spacer()
             ToolbarIcon(label: "Reply", systemImage: "arrowshape.turn.up.left")
             ToolbarIcon(label: "Forward", systemImage: "arrowshape.turn.up.right")

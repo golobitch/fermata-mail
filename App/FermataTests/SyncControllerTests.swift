@@ -17,6 +17,8 @@ struct SyncControllerTests {
             throw BackendError.needsSignIn
         }
         func fetchBody(of message: RemoteMessage.ID) async throws -> RawMessage { throw BackendError.needsSignIn }
+        func apply(_ action: MailAction) async throws { throw BackendError.needsSignIn }
+        func send(_ message: OutgoingMessage) async throws -> RemoteMessage.ID { throw BackendError.needsSignIn }
     }
 
     @Test func removingAnAccountLeavesNothingBehind() async throws {

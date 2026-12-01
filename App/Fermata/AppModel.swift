@@ -29,6 +29,9 @@ import Observation
     var attendees: [Attendee]
     var suggestions: [Suggestion] { didSet { listRevision += 1 } }
     var outbox: [OutboxAction]
+    /// Store mode: outbox actions that failed for good, for the notice (task 2.2). The fixture
+    /// `outbox` above stays for the Needs approval screen until phase 7.
+    var failedActions: [OutboxAction] = []
     var syncStates: [SyncState]
     var subscriptions: [ListSubscription]
     var senderRules: [SenderRule]
@@ -115,6 +118,7 @@ import Observation
         bodiedMessageIDs = snapshot.bodiedMessageIDs
         attachments = snapshot.attachments
         snoozes = snapshot.snoozes
+        failedActions = snapshot.failedActions
     }
 
     /// The message's body: from the fixtures, or in store mode read from the store once the
