@@ -1,0 +1,66 @@
+import FermataCore
+import Foundation
+
+/// The reading pane for one message (Main.dc.html, main section).
+struct ReadingPaneModel {
+    let messageID: Message.ID
+    let subject: String
+    let senderName: String
+    let initials: String
+    let recipientsLine: String
+    let dateLabel: String
+    let paragraphs: [String]
+    let replyPlaceholder: String
+    let sendingFrom: String
+    let invite: InviteCardModel?
+
+    init?(messageID: Message.ID, model: AppModel) {
+        guard let message = model.messages.first(where: { $0.id == messageID }) else { return nil }
+        let calendar = model.calendar
+        let account = model.account(message.accountID)
+        self.messageID = messageID
+        subject = message.subject.isEmpty ? "(No subject)" : message.subject
+        senderName = message.from.name ?? message.from.address
+        initials = Self.initials(of: senderName)
+
+        let ownAddress = account?.address
+        let others = (message.to + message.cc).filter { $0.address != ownAddress }.map { $0.name ?? $0.address }
+        let includesMe = (message.to + message.cc).contains { $0.address == ownAddress }
+        var names = includesMe ? ["you"] : []
+        names += others.prefix(includesMe ? 2 : 3)
+        let rest = others.count - (names.count - (includesMe ? 1 : 0))
+        let listed = names.joined(separator: ", ")
+        recipientsLine = rest > 0 ? "to \(listed) and \(rest) more" : "to \(listed)"
+
+        let day = calendar.startOfDay(for: message.date)
+        let today = calendar.startOfDay(for: model.now)
+        let time = AppFormat.time(message.date, calendar)
+        if day == today {
+            dateLabel = "Today, \(time)"
+        } else if calendar.date(byAdding: .day, value: 1, to: day) == today {
+            dateLabel = "Yesterday, \(time)"
+        } else {
+            dateLabel = "\(AppFormat.shortDay(message.date, calendar)), \(time)"
+        }
+
+        let text = model.bodies.first { $0.messageID == messageID }?.plainText
+        paragraphs = text.map { Self.paragraphs(of: $0) } ?? [message.snippet]
+
+        let firstName = senderName.split(separator: " ").first.map(String.init) ?? senderName
+        replyPlaceholder = "Reply to \(firstName)…"
+        sendingFrom = "Sending from \(account?.displayName ?? "")"
+        invite = InviteCardModel(messageID: messageID, model: model)
+    }
+
+    /// Paragraphs are separated by a blank line.
+    static func paragraphs(of text: String) -> [String] {
+        text.components(separatedBy: "\n\n")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    static func initials(of name: String) -> String {
+        let letters = name.split(separator: " ").prefix(2).compactMap(\.first)
+        return letters.isEmpty ? "?" : String(letters).uppercased()
+    }
+}

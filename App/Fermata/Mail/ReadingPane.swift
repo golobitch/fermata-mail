@@ -1,0 +1,117 @@
+import FermataCore
+import SwiftUI
+
+/// The reading pane (Main.dc.html, main section): toolbar, header, invite card, body, quick reply.
+struct ReadingPane: View {
+    let pane: ReadingPaneModel
+    @State private var reply = ""
+
+    var body: some View {
+        VStack(spacing: 0) {
+            toolbar
+            Rectangle().fill(Theme.hairline).frame(height: 1)
+            VStack(alignment: .leading, spacing: 18) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        header
+                        if let card = pane.invite { InviteCard(card: card) }
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(Array(pane.paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                                Text(paragraph)
+                                    .font(.system(size: 14))
+                                    .lineSpacing(7)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .frame(maxWidth: 620, alignment: .leading)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .scrollIndicators(.automatic)
+                quickReply
+            }
+            .padding(.top, 24)
+            .padding(.horizontal, 32)
+            .padding(.bottom, 20)
+        }
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 4) {
+            ToolbarIcon(label: "Archive", systemImage: "archivebox")
+            ToolbarIcon(label: "Delete", systemImage: "trash")
+            ToolbarIcon(label: "Snooze", systemImage: "clock")
+            ToolbarIcon(label: "Flag", systemImage: "flag")
+            Spacer()
+            ToolbarIcon(label: "Reply", systemImage: "arrowshape.turn.up.left")
+            ToolbarIcon(label: "Forward", systemImage: "arrowshape.turn.up.right")
+            ToolbarIcon(label: "More actions", systemImage: "ellipsis")
+        }
+        .padding(.horizontal, 16)
+        .frame(height: Theme.headerHeight)
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(pane.subject).font(Theme.messageTitle).kerning(-0.2)
+            HStack(spacing: 10) {
+                Text(pane.initials)
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(width: 36, height: 36)
+                    .background(Color(hex: "#E4E4EA"), in: Circle())
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(pane.senderName).font(.system(size: 13, weight: .semibold))
+                    Text(pane.recipientsLine).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                }
+                Spacer()
+                Text(pane.dateLabel).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+            }
+        }
+    }
+
+    private var quickReply: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField(pane.replyPlaceholder, text: $reply, axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.system(size: 14))
+                .lineLimit(2, reservesSpace: true)
+            HStack(spacing: 8) {
+                Button {} label: {
+                    Text("Insert my free times")
+                        .font(.system(size: 12))
+                        .padding(.horizontal, 10)
+                        .frame(height: 26)
+                        .background(.white, in: RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.control))
+                }
+                .buttonStyle(.plain)
+                Text(pane.sendingFrom).font(Theme.label).foregroundStyle(Theme.secondary)
+                Spacer()
+                AccentButton(title: "Send") {}
+            }
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.control))
+    }
+}
+
+/// A 32 x 28 toolbar icon button.
+struct ToolbarIcon: View {
+    let label: String
+    let systemImage: String
+    var action: () -> Void = {}
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 15))
+                .foregroundStyle(Theme.toolbarIcon)
+                .frame(width: 32, height: 28)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}

@@ -14,7 +14,15 @@ struct MailScreen: View {
             MessageListColumn(selection: selection, filter: $filter)
                 .frame(minWidth: 280, idealWidth: 330, maxWidth: 330)
             Rectangle().fill(Theme.hairline).frame(width: 1)
-            Color.white.frame(minWidth: 280, maxWidth: .infinity)
+            Group {
+                if let id = model.navigator.selectedMessageID, let pane = ReadingPaneModel(messageID: id, model: model) {
+                    ReadingPane(pane: pane).id(id)
+                } else {
+                    Text("No message selected").font(Theme.body).foregroundStyle(Theme.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .frame(minWidth: 280, maxWidth: .infinity)
         }
     }
 }
