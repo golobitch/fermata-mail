@@ -6,7 +6,10 @@ enum OutboxFailure: Error {
     case noArchive, noTrash, noMailbox, notSupported
 
     static func reason(for error: any Error) -> String {
-        switch error as? OutboxFailure {
+        if case .tooLarge(let limit, let service) = error as? SMTPError {
+            return "This message is larger than \(service) accepts (\(limit / 1_048_576) MB)."
+        }
+        return switch error as? OutboxFailure {
         case .noArchive: "This account has no Archive mailbox."
         case .noTrash: "This account has no Trash mailbox."
         case .noMailbox: "That mailbox is no longer on the server."

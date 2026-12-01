@@ -433,83 +433,12 @@ extension Clock where Duration == Swift.Duration {
     }
 }
 
-/// Responses from the channel, read one at a time with a deadline on the injected clock.
-final class ResponseQueue: Sendable {
-    private struct State {
-        var buffered: [Response] = []
-        var ended: IMAPSessionError?
-        var waiter: CheckedContinuation<Response, any Error>?
-        var timer: Task<Void, Never>?
-        var waiterID = 0
-    }
+/// IMAP's responses, in order, with a timeout on the session's clock.
+typealias ResponseQueue = ReplyQueue<Response>
 
-    private let state = NIOLockedValueBox(State())
-    private let clock: any Clock<Duration>
-
-    init(clock: any Clock<Duration>) {
-        self.clock = clock
-    }
-
-    func push(_ response: Response) {
-        let waiter = state.withLockedValue { state in
-            guard state.waiter != nil else {
-                state.buffered.append(response)
-                return nil as CheckedContinuation<Response, any Error>?
-            }
-            return Self.takeWaiter(&state)
-        }
-        waiter?.resume(returning: response)
-    }
-
-    func end(_ error: IMAPSessionError) {
-        let waiter = state.withLockedValue { state in
-            if state.ended == nil { state.ended = error }
-            return Self.takeWaiter(&state)
-        }
-        waiter?.resume(throwing: error)
-    }
-
-    /// The waiting reader, with its timer stopped.
-    private static func takeWaiter(_ state: inout State) -> CheckedContinuation<Response, any Error>? {
-        state.timer?.cancel()
-        state.timer = nil
-        defer { state.waiter = nil }
-        return state.waiter
-    }
-
-    func next(timeout: Duration) async throws -> Response {
-        let clock = self.clock
-        return try await withCheckedThrowingContinuation { continuation in
-            let (immediate, id): (Result<Response, any Error>?, Int) = state.withLockedValue { state in
-                if !state.buffered.isEmpty { return (.success(state.buffered.removeFirst()), 0) }
-                if let ended = state.ended { return (.failure(ended), 0) }
-                state.waiterID += 1
-                state.waiter = continuation
-                return (nil, state.waiterID)
-            }
-            if let immediate {
-                continuation.resume(with: immediate)
-                return
-            }
-            let timer = Task { [weak self] in
-                do { try await clock.sleep(for: timeout) } catch { return }
-                self?.expire(id)
-            }
-            let stale = state.withLockedValue { state in
-                guard state.waiterID == id, state.waiter != nil else { return true }
-                state.timer = timer
-                return false
-            }
-            if stale { timer.cancel() }
-        }
-    }
-
-    private func expire(_ id: Int) {
-        let waiter = state.withLockedValue { state in
-            guard state.waiterID == id, state.waiter != nil else { return nil as CheckedContinuation<Response, any Error>? }
-            return Self.takeWaiter(&state)
-        }
-        waiter?.resume(throwing: IMAPSessionError.timeout)
+extension ReplyQueue where Element == Response {
+    convenience init(clock: any Clock<Duration>) {
+        self.init(clock: clock, timeout: IMAPSessionError.timeout)
     }
 }
 
@@ -528,7 +457,7 @@ final class ResponseForwarder: ChannelInboundHandler {
     }
 
     func channelInactive(context: ChannelHandlerContext) {
-        queue.end(.connectionClosed)
+        queue.end(IMAPSessionError.connectionClosed)
         context.fireChannelInactive()
     }
 
@@ -538,9 +467,9 @@ final class ResponseForwarder: ChannelInboundHandler {
     func errorCaught(context: ChannelHandlerContext, error: any Error) {
         let isTransport = error is NWError || error is ChannelError || error is IOError
         if let secure = SecureConnectionError.from(error) {
-            queue.end(.secureConnection(secure))
+            queue.end(IMAPSessionError.secureConnection(secure))
         } else {
-            queue.end(isTransport ? .connectionClosed : .unexpected(String(describing: type(of: error))))
+            queue.end(isTransport ? IMAPSessionError.connectionClosed : IMAPSessionError.unexpected(String(describing: type(of: error))))
         }
         context.close(promise: nil)
     }
