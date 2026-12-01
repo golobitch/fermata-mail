@@ -24,7 +24,8 @@ nonisolated final class FreeTimesAttachment: NSTextAttachment {
 /// Reserves the block's size in the layout. The editor's coordinator places the hosted block
 /// over the attachment after each layout pass (ComposeEditor.Coordinator.placeBlocks).
 final class FreeTimesAttachmentCell: NSTextAttachmentCell {
-    private let freeTimes: FreeTimesModel
+    /// The slots the block offers; the HTML writer reads them (task 2.5a).
+    let freeTimes: FreeTimesModel
     private(set) var host: NSView?
     /// The block's height for the last width asked; layout asks often, measuring is costly.
     nonisolated(unsafe) private var measured: (width: CGFloat, height: CGFloat)?

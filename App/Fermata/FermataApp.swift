@@ -81,6 +81,9 @@ struct FermataApp: App {
         .windowResizability(.contentMinSize)
         .defaultSize(width: 1440, height: 940)
         .commands {
+            // Task 2.5a: Bold, Italic and Underline, plus lists and links, for the compose editor.
+            TextFormattingCommands()
+            EditorFormatCommands()
             CommandMenu("Mailbox") {
                 Button("Resync This Mailbox") { Task { await model.resyncCurrentMailbox() } }
                     .disabled(model.mailboxesToResync.isEmpty)

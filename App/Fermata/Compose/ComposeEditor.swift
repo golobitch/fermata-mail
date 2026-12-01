@@ -26,6 +26,9 @@ struct ComposeEditor: NSViewRepresentable {
         coordinator.textView = textView
         textView.isRichText = true
         textView.allowsUndo = true
+        // Task 2.5a: a typed web address becomes a link; nothing else is detected.
+        textView.isAutomaticLinkDetectionEnabled = true
+        textView.isAutomaticDataDetectionEnabled = false
         textView.drawsBackground = false
         textView.textContainerInset = NSSize(width: 16, height: 18)
         textView.isVerticallyResizable = true
