@@ -1,10 +1,18 @@
 /// Takes active content out of message HTML (task 1.4). Removed with their content: script,
 /// iframe, object, noembed, noframes. Removed as tags (their text stays): form, base, link,
-/// embed, and meta with http-equiv. Every `on…` attribute and `javascript:` or `vbscript:` URL
-/// goes. Inline styles and remote image addresses stay: the viewer (task 1.8) blocks every load.
+/// embed, noscript, and meta with http-equiv. Every `on…` attribute and `javascript:` or
+/// `vbscript:` URL goes. Inline styles and remote image addresses stay: the viewer (task 1.8)
+/// blocks every load.
+///
+/// Raw text (task 2.0d): a browser ends style, textarea, title and xmp at their first end tag,
+/// whatever comes before it, so their content is copied to that point as text, with every "<"
+/// written as "&lt;" (inside SVG or MathML a style element would otherwise hold markup).
+/// Everything after plaintext is text. Whether noscript holds markup depends on the browser's
+/// scripting flag, so its tags go and its content is sanitised as markup, which is safe either way.
 public enum HTMLSanitizer {
     private static let droppedWithContent: Set<String> = ["script", "iframe", "object", "noembed", "noframes"]
-    private static let droppedTags: Set<String> = ["form", "base", "link", "embed"]
+    private static let droppedTags: Set<String> = ["form", "base", "link", "embed", "noscript"]
+    private static let rawText: Set<String> = ["style", "textarea", "title", "xmp"]
     private static let urlAttributes: Set<String> = ["href", "src", "action", "formaction", "background", "xlink:href", "poster", "data"]
 
     public static func sanitize(_ html: String) -> String {
@@ -38,9 +46,33 @@ public enum HTMLSanitizer {
             }
             if droppedTags.contains(tag.name) { continue }
             if tag.name == "meta", tag.attributes.contains(where: { $0.name == "http-equiv" }) { continue }
+            if tag.name == "plaintext" {
+                guard !tag.isClosing else { continue }
+                output += html[index...].replacing("&", with: "&amp;").replacing("<", with: "&lt;")
+                return output
+            }
             output += tag.serialised(keeping: isSafe)
+            if rawText.contains(tag.name), !tag.isClosing {
+                let end = endTag(of: tag.name, in: html, from: index) ?? html.endIndex
+                output += html[index..<end].replacing("<", with: "&lt;")
+                index = end
+            }
         }
         return output
+    }
+
+    /// Where a raw-text element's content ends: its first end tag that is followed by
+    /// whitespace, "/" or ">", as the HTML parsing standard has it.
+    private static func endTag(of name: String, in html: String, from start: String.Index) -> String.Index? {
+        let delimiters: Set<Unicode.Scalar> = ["\t", "\n", "\u{0C}", "\r", " ", "/", ">"]
+        var from = start
+        while let found = html[from...].range(of: "</\(name)", options: .caseInsensitive) {
+            if found.upperBound < html.endIndex, let next = html[found.upperBound].unicodeScalars.first, delimiters.contains(next) {
+                return found.lowerBound
+            }
+            from = found.upperBound
+        }
+        return nil
     }
 
     private static func isSafe(_ attribute: Tag.Attribute) -> Bool {

@@ -56,7 +56,6 @@ Unless marked otherwise, entries come from the phase 0 final review (2026-12-01)
 ## Message bodies
 
 - **The CSP meta can land in the body.** If anything comes before `<head>`, WebKit ignores the meta; the rule list still blocks every load, but the CSP is then not a second lock. Put the meta at the very start of the document. Likely home: 2.7.
-- **The sanitiser doesn't model raw-text elements.** `<style><a title="</style><img onerror=…>">` comes out as a real `<img onerror>`. Harmless only while scripts are off and loads blocked; settle it before the allow list (2.7) loosens anything.
 - **DNS prefetching is unverified.** Whether WebKit resolves link hostnames in a message body (a tracking signal) hasn't been tested. Add a test with the body view. Likely home: 2.7.
 
 ## Tests and docs

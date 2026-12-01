@@ -57,4 +57,49 @@ struct HTMLSanitizerTests {
         #expect(!result.contains("<!--"))
         #expect(result.contains("<b>bold"))
     }
+
+    // MARK: Raw-text elements (task 2.0d)
+
+    /// A browser ends these at their first end tag, whatever comes before it, so a "tag" that
+    /// seems to hide the end tag in an attribute is really text, and what follows is live.
+    @Test(arguments: ["style", "textarea", "title", "xmp", "script", "iframe", "noembed", "noframes"])
+    func rawTextEndsAtItsEndTag(_ element: String) {
+        let result = clean("<\(element)><a title=\"</\(element)><img src=x onerror=alert(1)>\">")
+        #expect(!result.lowercased().contains("onerror"))
+        #expect(!result.contains("alert("))
+    }
+
+    /// In SVG and MathML a style element holds markup, so its text keeps no "<" for a browser to read.
+    @Test func keptStyleTextHasNoMarkup() {
+        let result = clean("<svg><style><img src=x onerror=alert(1)></style></svg><style>p{color:red}</style>")
+        for kept in result.ranges(of: /<style>(.*?)<\/style>/.dotMatchesNewlines()) {
+            #expect(!result[kept].dropFirst("<style>".count).dropLast("</style>".count).contains("<"))
+        }
+        #expect(!result.lowercased().contains("<img"))
+        #expect(result.contains("<style>p{color:red}</style>"))
+    }
+
+    @Test func endTagMatchIsCaseInsensitive() {
+        #expect(!clean("<STYLE>x</sTyLe><img onerror=y>").lowercased().contains("onerror"))
+    }
+
+    @Test func endTagNeedsADelimiter() {
+        let result = clean("<style>a</stylex><img src=x onerror=y></style>")
+        #expect(!result.lowercased().contains("<img"), "</stylex> does not end the style, so the img is text")
+    }
+
+    @Test func plaintextRunsToTheEnd() {
+        let result = clean("<p>a</p><plaintext><img src=x onerror=y></p>")
+        #expect(!result.lowercased().contains("<img"))
+        #expect(result.hasPrefix("<p>a</p>"))
+    }
+
+    /// Whether noscript holds markup depends on the browser's scripting flag, so its tags go and
+    /// its content is sanitised as markup, which is safe either way.
+    @Test func noscriptContentIsSanitisedAsMarkup() {
+        let result = clean("<noscript><img src=x onerror=alert(1)></noscript><noscript><a title=\"</noscript><img onerror=y>\">x</a>")
+        #expect(!result.lowercased().contains("<noscript"))
+        #expect(!result.contains("alert("))
+        #expect(result.contains("<img src=\"x\">"))
+    }
 }
