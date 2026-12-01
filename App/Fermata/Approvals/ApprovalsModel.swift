@@ -68,7 +68,7 @@ struct ApprovalReview: Equatable {
     }
 
     var pendingCount: Int {
-        model.outbox.filter { $0.needsApproval && $0.approvedAt == nil }.count
+        model.outbox.filter(\.isAwaitingApproval).count
     }
 
     func approve(_ id: OutboxAction.ID) {

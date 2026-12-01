@@ -19,7 +19,6 @@ Unless marked otherwise, entries come from the phase 0 final review (2026-12-01)
 
 ## State and identity
 
-- **The "awaiting approval" test is written twice**, in `SidebarCounts` and `ApprovalsModel`. Likely home: 2.1 (outbox).
 - **Bindings capture array indexes.** Views bind to `AppModel` through array indexes, and editing private notes doesn't update `Event.modifiedAt`. Likely home: 4.7 (Calendar on the store).
 - **Identity taken from display strings.** Examples: `Theme.accountColour(named:)`, `id: \.title`, `id: \.self` and `id: \.address`. Likely home: the phase that wires each screen to the store.
 - **`lastUsed` parses formatted text.** It reads `AppFormat.relative`'s output instead of a date. Likely home: 7.9.

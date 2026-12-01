@@ -60,7 +60,7 @@ public struct MailStore: Sendable {
         self.database = database
     }
 
-    private var writer: any DatabaseWriter { database.writer }
+    var writer: any DatabaseWriter { database.writer }
 
     // MARK: Accounts
 

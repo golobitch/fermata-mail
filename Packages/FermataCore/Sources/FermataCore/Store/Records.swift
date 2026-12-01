@@ -277,3 +277,64 @@ struct SnoozeRecord: Codable, FetchableRecord, PersistableRecord {
         Snooze(id: id, accountID: accountID, messageIDHeader: messageIDHeader, until: until, modifiedAt: modifiedAt)
     }
 }
+
+/// Task 2.1: one queued action. `state` is "queued", "running", "done" or "failed", with
+/// `failure_reason` beside it, so the queue can be filtered in SQL.
+struct OutboxRecord: Codable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "outbox"
+    var id: UUID
+    var accountID: UUID
+    var position: Int64
+    var kind: OutboxAction.Kind
+    var origin: OutboxAction.Origin
+    var needsApproval: Bool
+    var approvedAt: Date?
+    var state: String
+    var failureReason: String?
+    var notBefore: Date?
+    var attempts: Int
+    var createdAt: Date
+    var modifiedAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case id, position, kind, origin, state, attempts
+        case accountID = "account_id", needsApproval = "needs_approval", approvedAt = "approved_at"
+        case failureReason = "failure_reason", notBefore = "not_before", createdAt = "created_at", modifiedAt = "modified_at"
+    }
+
+    static func state(_ state: OutboxAction.State) -> (name: String, reason: String?) {
+        switch state {
+        case .queued: ("queued", nil)
+        case .running: ("running", nil)
+        case .done: ("done", nil)
+        case .failed(let reason): ("failed", reason)
+        }
+    }
+
+    init(_ action: OutboxAction, position: Int64) {
+        id = action.id
+        accountID = action.accountID
+        self.position = position
+        kind = action.kind
+        origin = action.origin
+        needsApproval = action.needsApproval
+        approvedAt = action.approvedAt
+        (state, failureReason) = Self.state(action.state)
+        notBefore = action.notBefore
+        attempts = action.attempts
+        createdAt = action.createdAt
+        modifiedAt = action.modifiedAt
+    }
+
+    var model: OutboxAction {
+        let actionState: OutboxAction.State = switch state {
+        case "running": .running
+        case "done": .done
+        case "failed": .failed(reason: failureReason ?? "")
+        default: .queued
+        }
+        return OutboxAction(id: id, accountID: accountID, kind: kind, origin: origin, needsApproval: needsApproval,
+                            approvedAt: approvedAt, state: actionState, createdAt: createdAt, modifiedAt: modifiedAt,
+                            notBefore: notBefore, attempts: attempts)
+    }
+}

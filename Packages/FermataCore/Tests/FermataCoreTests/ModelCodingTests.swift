@@ -17,6 +17,9 @@ struct ModelCodingTests {
         .rsvp(eventID: UUID(), response: .tentative),
         .upsertEvent(event: draft, calendarID: UUID()),
         .unsubscribe(subscriptionIDs: [UUID()], alsoArchive: true),
+        .markRead(messageIDs: [UUID()], isRead: false),
+        .move(messageIDs: [UUID()], toMailboxID: UUID()),
+        .saveDraft(draftID: UUID()),
     ]
 
     @Test func outboxActionRoundTripsEveryKindAndOrigin() throws {

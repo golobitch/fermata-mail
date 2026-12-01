@@ -10,7 +10,28 @@ extension AppDatabase {
             // Task 1.6: a full pass survives an interruption, so its generation is still applied on resume.
             try db.alter(table: "sync_state") { t in t.add(column: "in_full_pass", .boolean).notNull().defaults(to: false) }
         }
+        migrator.registerMigration("v2-outbox", migrate: createOutbox)
         return migrator
+    }
+
+    /// Task 2.1: queued actions, replayed in `position` order per account. The state is plain
+    /// text so the queue can be filtered in SQL; kind and origin are JSON.
+    private static func createOutbox(_ db: Database) throws {
+        try db.create(table: "outbox") { t in
+            t.primaryKey("id", .blob)
+            t.column("account_id", .blob).notNull().indexed().references("account", onDelete: .cascade)
+            t.column("position", .integer).notNull().indexed()
+            t.column("kind", .text).notNull()
+            t.column("origin", .text).notNull()
+            t.column("needs_approval", .boolean).notNull()
+            t.column("approved_at", .datetime)
+            t.column("state", .text).notNull()
+            t.column("failure_reason", .text)
+            t.column("not_before", .datetime)
+            t.column("attempts", .integer).notNull().defaults(to: 0)
+            t.column("created_at", .datetime).notNull()
+            t.column("modified_at", .datetime).notNull()
+        }
     }
 
     /// Task 1.7: full-text search over subject, sender and body. Each row shares its rowid with

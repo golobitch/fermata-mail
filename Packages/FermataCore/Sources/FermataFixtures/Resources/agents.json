@@ -106,6 +106,7 @@
     }
    },
    "needsApproval": true,
+   "attempts": 0,
    "approvedAt": null,
    "state": {
     "queued": {}
@@ -134,6 +135,7 @@
     }
    },
    "needsApproval": true,
+   "attempts": 0,
    "approvedAt": null,
    "state": {
     "queued": {}
@@ -170,6 +172,7 @@
     }
    },
    "needsApproval": true,
+   "attempts": 0,
    "approvedAt": null,
    "state": {
     "queued": {}

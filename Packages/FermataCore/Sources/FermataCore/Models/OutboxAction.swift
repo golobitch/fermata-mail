@@ -12,6 +12,10 @@ public struct OutboxAction: Codable, Sendable, Hashable, Identifiable {
         case rsvp(eventID: UUID, response: InviteResponse)
         case upsertEvent(event: EventDraft, calendarID: UUID)
         case unsubscribe(subscriptionIDs: [UUID], alsoArchive: Bool)
+        /// Task 2.1: read state, a move to another mailbox, and a draft saved to the server.
+        case markRead(messageIDs: [UUID], isRead: Bool)
+        case move(messageIDs: [UUID], toMailboxID: UUID)
+        case saveDraft(draftID: UUID)
     }
 
     public enum Origin: Codable, Sendable, Hashable {
@@ -33,10 +37,17 @@ public struct OutboxAction: Codable, Sendable, Hashable, Identifiable {
     public var state: State
     public var createdAt: Date
     public var modifiedAt: Date
+    /// Not run before this time: undo send holds a send for 10 s (task 2.4).
+    public var notBefore: Date?
+    /// Tries that ended in a transient error (task 2.2).
+    public var attempts: Int
+
+    /// Queued by an agent and not yet approved in the app (spec section 8).
+    public var isAwaitingApproval: Bool { needsApproval && approvedAt == nil }
 
     public init(
         id: UUID, accountID: UUID, kind: Kind, origin: Origin, needsApproval: Bool,
-        approvedAt: Date?, state: State, createdAt: Date, modifiedAt: Date
+        approvedAt: Date?, state: State, createdAt: Date, modifiedAt: Date, notBefore: Date? = nil, attempts: Int = 0
     ) {
         self.id = id
         self.accountID = accountID
@@ -47,5 +58,7 @@ public struct OutboxAction: Codable, Sendable, Hashable, Identifiable {
         self.state = state
         self.createdAt = createdAt
         self.modifiedAt = modifiedAt
+        self.notBefore = notBefore
+        self.attempts = attempts
     }
 }

@@ -25,7 +25,7 @@ struct SidebarCounts: Equatable {
         flagged = inInbox.filter(\.isFlagged).count
         drafts = model.messages.filter { !draftIDs.isDisjoint(with: $0.mailboxIDs) }.count
         subscriptions = model.subscriptions.count
-        needsApproval = model.outbox.filter { $0.needsApproval && $0.approvedAt == nil }.count
+        needsApproval = model.outbox.filter(\.isAwaitingApproval).count
 
         let count = model.accounts.count
         let noun = count == 1 ? "account" : "accounts"
