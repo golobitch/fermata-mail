@@ -45,6 +45,41 @@ struct MailActions {
         setRead(true, [id])
     }
 
+    // MARK: Compose (task 2.5b)
+
+    /// A reply to the selected message, saved as a draft; its ID, for the Compose window.
+    func startReply(all: Bool) -> Draft.ID? {
+        guard let controller = model.syncController, let id = selection.first, let message = message(id),
+            let account = model.accounts.first(where: { $0.id == message.accountID })
+        else { return nil }
+        return open(ReplyBuilder.reply(
+            to: message, body: model.body(of: id), references: controller.references(of: id), all: all, from: account.address,
+            ownAddresses: Set(model.accounts.map(\.address)), calendar: model.calendar))
+    }
+
+    func startForward() -> Draft.ID? {
+        guard let id = selection.first, let message = message(id),
+            let account = model.accounts.first(where: { $0.id == message.accountID })
+        else { return nil }
+        return open(ReplyBuilder.forward(message, body: model.body(of: id), from: account.address, calendar: model.calendar))
+    }
+
+    /// From the selected message's account, else the account on screen, else the first.
+    func startNewMessage() -> Draft.ID? {
+        guard model.syncController != nil else { return nil }
+        let onScreen: Account.ID? = if case .mail(.account(let id)) = model.navigator.screen { id } else { nil }
+        let preferred = selection.first.flatMap { message($0)?.accountID } ?? onScreen
+        guard let account = model.accounts.first(where: { $0.id == preferred }) ?? model.accounts.first else { return nil }
+        return open(ReplyBuilder.new(account: account))
+    }
+
+    private func open(_ start: ReplyBuilder.Start) -> Draft.ID? {
+        guard let controller = model.syncController else { return nil }
+        controller.saveDraft(start.draft)
+        model.composeTexts[start.draft.id] = start.text
+        return start.draft.id
+    }
+
     /// Clears the failure the notice shows.
     func dismissFailure() {
         guard let action = model.failedActions.first else { return }

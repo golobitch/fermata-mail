@@ -6,7 +6,7 @@ import SwiftUI
 struct ComposeEditor: NSViewRepresentable {
     let compose: ComposeModel
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> Coordinator { Coordinator(compose: compose) }
 
     func makeNSView(context: Context) -> NSScrollView {
         let textView = Self.makeTextView(compose: compose, coordinator: context.coordinator)
@@ -48,6 +48,11 @@ struct ComposeEditor: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSTextViewDelegate, @preconcurrency NSLayoutManagerDelegate {
         weak var textView: NSTextView?
+        let compose: ComposeModel?
+
+        init(compose: ComposeModel? = nil) {
+            self.compose = compose
+        }
 
         /// Places each hosted block over its attachment once layout is done, so the block
         /// moves with the text even when its attachment is outside the area being drawn.
@@ -70,9 +75,11 @@ struct ComposeEditor: NSViewRepresentable {
             }
         }
 
-        /// Drops the hosted block when the user deletes its attachment.
+        /// Drops the hosted block when the user deletes its attachment, and hands the text to
+        /// the draft (task 2.5b).
         func textDidChange(_ notification: Notification) {
-            guard let storage = (notification.object as? NSTextView)?.textStorage else { return }
+            guard let textView = notification.object as? NSTextView, let storage = textView.textStorage else { return }
+            compose?.textChanged(textView.attributedString())
             var present = Set<ObjectIdentifier>()
             storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, _, _ in
                 if let attachment = value as? FreeTimesAttachment { present.insert(ObjectIdentifier(attachment)) }
@@ -92,8 +99,10 @@ struct ComposeEditor: NSViewRepresentable {
         return [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor(hex: "#1D1D1F"), .paragraphStyle: paragraph]
     }
 
-    /// The paragraphs before the block, the free-times block, then the rest.
+    /// The paragraphs before the block, the free-times block, then the rest; a store draft
+    /// opens with its own text (task 2.5b).
     static func body(for compose: ComposeModel) -> NSAttributedString {
+        if let text = compose.initialText { return text }
         let body = NSMutableAttributedString()
         let before = compose.paragraphsBefore.joined(separator: "\n")
         body.append(NSAttributedString(string: before + "\n", attributes: bodyAttributes))

@@ -90,8 +90,9 @@ struct FermataApp: App {
             }
         }
 
-        WindowGroup("Compose", id: WindowID.compose) {
-            ComposeWindow()
+        // Task 2.5b: one window per draft; without a draft ID it shows the fixture draft.
+        WindowGroup("Compose", id: WindowID.compose, for: UUID.self) { $draftID in
+            ComposeWindow(draftID: draftID)
                 .environment(model)
                 .preferredColorScheme(.light)
         }

@@ -1,9 +1,12 @@
 import FermataCore
 import SwiftUI
 
-/// The Compose window, 760 x 700 (Compose.dc.html). Phase 0 opens the fixture draft.
+/// The Compose window, 760 x 700 (Compose.dc.html). In store mode it edits the draft it was
+/// opened with (task 2.5b); in fixture mode, phase 0's fixture draft.
 struct ComposeWindow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let draftID: UUID?
     @State private var compose: ComposeModel?
 
     var body: some View {
@@ -15,8 +18,9 @@ struct ComposeWindow: View {
             }
         }
         .onAppear {
-            if compose == nil { compose = ComposeModel(draftID: model.screens.composeDraftID, model: model) }
+            if compose == nil { compose = ComposeModel.open(draftID: draftID, model: model) }
         }
+        .onDisappear { compose?.close() }
         .frame(minWidth: 600, minHeight: 500)
         .ignoresSafeArea()
     }
@@ -30,16 +34,21 @@ struct ComposeWindow: View {
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
                 Spacer()
-                LinkButton(link: .closeCompose) {
-                    Text("Discard").font(Theme.body).foregroundStyle(Theme.toolbarIcon).padding(.horizontal, 10).frame(height: 28)
-                }
-                LinkButton(link: .closeCompose) {
-                    Label("Send", systemImage: "paperplane")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .frame(height: 28)
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 7))
+                if compose.isStoreDraft {
+                    Button {
+                        compose.discard()
+                        dismiss()
+                    } label: { discardLabel }
+                    .buttonStyle(.plain)
+                    Button {
+                        compose.send()
+                        dismiss()
+                    } label: { sendLabel }
+                    .buttonStyle(.plain)
+                    .keyboardShortcut("d", modifiers: [.command, .shift])
+                } else {
+                    LinkButton(link: .closeCompose) { discardLabel }
+                    LinkButton(link: .closeCompose) { sendLabel }
                 }
             }
             .padding(.leading, 16)
@@ -67,6 +76,19 @@ struct ComposeWindow: View {
         }
         .foregroundStyle(Theme.text)
         .background(.white)
+    }
+
+    private var discardLabel: some View {
+        Text("Discard").font(Theme.body).foregroundStyle(Theme.toolbarIcon).padding(.horizontal, 10).frame(height: 28)
+    }
+
+    private var sendLabel: some View {
+        Label("Send", systemImage: "paperplane")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14)
+            .frame(height: 28)
+            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 7))
     }
 
     private func footerTool(_ title: String, _ icon: String, isOn: Bool) -> some View {

@@ -32,6 +32,15 @@ import Observation
     /// Store mode: outbox actions that failed for good, for the notice (task 2.2). The fixture
     /// `outbox` above stays for the Needs approval screen until phase 7.
     var failedActions: [OutboxAction] = []
+    /// Task 2.5b: the send waiting out its undo window, for the Sending banner.
+    struct PendingSend: Equatable {
+        let actionID: OutboxAction.ID
+        let draftID: Draft.ID
+        let until: Date
+    }
+    var pendingSend: PendingSend?
+    /// The editor text a new draft opens with (a reply's marked quote), until its window takes it.
+    var composeTexts: [Draft.ID: NSAttributedString] = [:]
     var syncStates: [SyncState]
     var subscriptions: [ListSubscription]
     var senderRules: [SenderRule]

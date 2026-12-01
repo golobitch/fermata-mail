@@ -6,6 +6,14 @@ enum OutboxNotice {
     /// "Couldn't archive “Subject”: reason", for the first failure; `nil` when there is none.
     static func text(for model: AppModel) -> String? {
         guard let action = model.failedActions.first, case .failed(let reason) = action.state else { return nil }
+        if case .send(let draftID) = action.kind {
+            let subject = model.syncController?.draft(draftID)?.subject ?? ""
+            return "Couldn't send “\(subject.isEmpty ? "(No subject)" : subject)”: \(reason)"
+        }
+        switch action.kind {
+        case .saveDraft, .deleteDraft: return "Couldn't update Drafts on the server: \(reason)"
+        default: break
+        }
         let (verb, ids): (String, [Message.ID]) = switch action.kind {
         case .archive(let ids): ("archive", ids)
         case .delete(let ids): ("delete", ids)
@@ -13,7 +21,7 @@ enum OutboxNotice {
         case .markRead(let ids, let read): (read ? "mark as read" : "mark as unread", ids)
         case .move(let ids, _): ("move", ids)
         case .snooze(let ids, _): ("snooze", ids)
-        case .send, .saveDraft, .rsvp, .upsertEvent, .unsubscribe: ("complete", [])
+        case .send, .saveDraft, .deleteDraft, .rsvp, .upsertEvent, .unsubscribe: ("complete", [])
         }
         let what: String
         if ids.count == 1, let message = model.messages.first(where: { $0.id == ids[0] }) {

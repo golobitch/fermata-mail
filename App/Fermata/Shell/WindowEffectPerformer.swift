@@ -6,11 +6,17 @@ struct WindowEffectPerformer {
     let openWindow: OpenWindowAction
     let openSettings: OpenSettingsAction
     let dismissWindow: DismissWindowAction
+    /// In store mode New Message starts a real draft (task 2.5b).
+    var model: AppModel? = nil
 
     func perform(_ effect: WindowEffect?) {
         switch effect {
         case .openCompose:
-            openWindow(id: WindowID.compose)
+            if let model, let draftID = MailActions(model: model).startNewMessage() {
+                openWindow(id: WindowID.compose, value: draftID)
+            } else {
+                openWindow(id: WindowID.compose)
+            }
         case .openSettings:
             openSettings()
         case .closeSettingsAndShowMain:
@@ -42,7 +48,7 @@ struct LinkButton<Label: View>: View {
 
     var body: some View {
         Button {
-            WindowEffectPerformer(openWindow: openWindow, openSettings: openSettings, dismissWindow: dismissWindow)
+            WindowEffectPerformer(openWindow: openWindow, openSettings: openSettings, dismissWindow: dismissWindow, model: model)
                 .perform(model.navigator.follow(link))
         } label: {
             label().contentShape(Rectangle())

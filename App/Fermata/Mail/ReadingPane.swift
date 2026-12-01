@@ -4,6 +4,7 @@ import SwiftUI
 /// The reading pane (Main.dc.html, main section): toolbar, header, invite card, body, quick reply.
 struct ReadingPane: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
     let pane: ReadingPaneModel
     @State private var reply = ""
 
@@ -48,6 +49,11 @@ struct ReadingPane: View {
         }
     }
 
+    /// Opens a draft that a toolbar action started (task 2.5b).
+    private func compose(_ draftID: Draft.ID?) {
+        if let draftID { openWindow(id: WindowID.compose, value: draftID) }
+    }
+
     private var toolbar: some View {
         HStack(spacing: 4) {
             ToolbarIcon(label: "Archive", systemImage: "archivebox") { MailActions(model: model).archiveSelection() }
@@ -55,9 +61,19 @@ struct ReadingPane: View {
             SnoozeMenu()
             ToolbarIcon(label: "Flag", systemImage: "flag") { MailActions(model: model).toggleFlag() }
             Spacer()
-            ToolbarIcon(label: "Reply", systemImage: "arrowshape.turn.up.left")
-            ToolbarIcon(label: "Forward", systemImage: "arrowshape.turn.up.right")
-            ToolbarIcon(label: "More actions", systemImage: "ellipsis")
+            ToolbarIcon(label: "Reply", systemImage: "arrowshape.turn.up.left") { compose(MailActions(model: model).startReply(all: false)) }
+            ToolbarIcon(label: "Forward", systemImage: "arrowshape.turn.up.right") { compose(MailActions(model: model).startForward()) }
+            Menu {
+                Button("Reply All") { compose(MailActions(model: model).startReply(all: true)) }
+                Button("Mark as Read or Unread") { MailActions(model: model).toggleRead() }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 15)).foregroundStyle(Theme.toolbarIcon)
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("More actions")
+            .accessibilityLabel("More actions")
         }
         .padding(.horizontal, 16)
         .frame(height: Theme.headerHeight)

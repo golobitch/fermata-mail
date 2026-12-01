@@ -81,12 +81,50 @@ final class SyncController {
     /// Task 2.2: queues the person's action and wakes the account's runner. The next snapshot
     /// already shows its effect. A database that refuses the write leaves the screen unchanged.
     func perform(_ kind: OutboxAction.Kind, account: Account.ID) {
+        enqueue(kind, account: account, notBefore: nil)
+    }
+
+    @discardableResult
+    private func enqueue(_ kind: OutboxAction.Kind, account: Account.ID, notBefore: Date?) -> OutboxAction.ID? {
         let now = Date()
         let action = OutboxAction(id: UUID(), accountID: account, kind: kind, origin: .user, needsApproval: false,
-                                  approvedAt: nil, state: .queued, createdAt: now, modifiedAt: now)
-        guard (try? store.enqueue(action)) != nil else { return }
+                                  approvedAt: nil, state: .queued, createdAt: now, modifiedAt: now, notBefore: notBefore)
+        guard (try? store.enqueue(action)) != nil else { return nil }
         let engine = engine
         Task { await engine.outboxChanged(account: account) }
+        return action.id
+    }
+
+    // MARK: Drafts (task 2.5b)
+
+    func saveDraft(_ draft: Draft) {
+        try? store.save(draft)
+    }
+
+    func queueDraftSave(_ id: Draft.ID, account: Account.ID) {
+        perform(.saveDraft(draftID: id), account: account)
+    }
+
+    /// Held for the undo window (task 2.4), then sent.
+    func send(draftID: Draft.ID, account: Account.ID) -> OutboxAction.ID? {
+        enqueue(.send(draftID: draftID), account: account, notBefore: Date().addingTimeInterval(Policy.undoSendWindow / .seconds(1)))
+    }
+
+    func cancel(_ id: OutboxAction.ID) -> Bool {
+        (try? store.cancel(id)) ?? false
+    }
+
+    func discardDraft(_ id: Draft.ID, messageIDHeader: String, account: Account.ID) {
+        try? store.deleteDraft(id)
+        perform(.deleteDraft(messageIDHeader: messageIDHeader), account: account)
+    }
+
+    func references(of message: Message.ID) -> [String] {
+        (try? store.references(of: message)) ?? []
+    }
+
+    func draft(_ id: Draft.ID) -> Draft? {
+        try? store.draft(id)
     }
 
     /// Task 2.4: snoozes live only in the store (answer 2).

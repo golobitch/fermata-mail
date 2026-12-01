@@ -21,6 +21,7 @@ struct MainWindow: View {
         }
         .background(Theme.content)
         .foregroundStyle(Theme.text)
+        .overlay(alignment: .bottom) { SendBanner() }
         .frame(minWidth: 1100, minHeight: 700)
         .ignoresSafeArea()
         .background(WindowAccessor { window in applyLaunchScreen(window) })
