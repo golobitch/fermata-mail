@@ -166,22 +166,24 @@ public struct OutboxAction: Codable, Sendable, Identifiable {
 
 **Goal:** Real mail on screen from a real account, offline-capable.
 
-**Step plan:** [`docs/plans/phase-1-store-icloud.md`](docs/plans/phase-1-store-icloud.md) (draft; task 1.3's decision comes first)
+**Step plan:** [`docs/plans/phase-1-store-icloud.md`](docs/plans/phase-1-store-icloud.md)
 
-- [ ] **1.0a Name the event payload in a queued action.** `OutboxAction.Kind.upsertEvent` encodes its associated values as `_0` and `calendarID`; give the event a label so stored JSON has named keys. Proof: an encoding test asserts the keys. Carried from the phase 0 review; must land before any outbox action is persisted.
-- [ ] **1.0b Snooze gets a modified-at.** `Message.snoozedUntil` is Fermata-only state (spec section 5) with no modified-at of its own; give it one, so v2 can sync it through CloudKit. Proof: a test asserts that setting or clearing a snooze stamps the time. Carried from the phase 0 review; must land before task 1.1 fixes the schema.
-- [ ] **1.1 Database and migrations.** GRDB setup, schema for `account`, `mailbox`, `thread`, `message`, `message_body`, `attachment`, `sync_state`. Proof: migration test creates the schema from empty and round-trips one row per table; a schema test asserts every Fermata-only table has a UUID primary key and a modified-at column.
-- [ ] **1.2 Keychain wrapper.** `Keychain.set/get/delete(account:kind:)`. The app signs with the owner's developer team and uses the data-protection keychain. Proof: unit test against a test keychain service name; an app test round-trips through the data-protection keychain.
+- [x] **1.0a Name the event payload in a queued action.** `OutboxAction.Kind.upsertEvent` encodes its associated values as `_0` and `calendarID`; give the event a label so stored JSON has named keys. Proof: an encoding test asserts the keys. Carried from the phase 0 review; must land before any outbox action is persisted.
+- [x] **1.0b Snooze gets a modified-at.** `Message.snoozedUntil` is Fermata-only state (spec section 5) with no modified-at of its own; give it one, so v2 can sync it through CloudKit. Proof: a test asserts that setting or clearing a snooze stamps the time. Carried from the phase 0 review; must land before task 1.1 fixes the schema.
+- [x] **1.1 Database and migrations.** GRDB setup, schema for `account`, `mailbox`, `thread`, `message`, `message_body`, `attachment`, `sync_state`. Proof: migration test creates the schema from empty and round-trips one row per table; a schema test asserts every Fermata-only table has a UUID primary key and a modified-at column.
+- [x] **1.2 Keychain wrapper.** `Keychain.set/get/delete(account:kind:)`. The app signs with the owner's developer team and uses the data-protection keychain. Proof: unit test against a test keychain service name; an app test round-trips through the data-protection keychain.
 - [x] **1.3 IMAP library decision.** Spike `swift-nio-imap` against the iCloud account: login, LIST, FETCH headers, IDLE. Write the outcome into `docs/plans/phase-1-*.md`. This is the one task whose output is a decision. **Decided 2026-12-01:** swift-nio-imap 0.5.0 with our own session; the record is in the phase 1 plan.
-- [ ] **1.4 MIME parsing.** Headers, multipart, charsets, attachments, the four list headers. Proof: fixture `.eml` tests, including **RF-4** (unknown charset, missing boundary, 50 MB attachment, deep nesting all yield a message with a fallback body and no crash).
-- [ ] **1.5 `IMAPBackend` read path.** `listMailboxes`, `fetchChanges`, `fetchBody` against recorded transcripts. Proof: transcript tests, including **RF-2** (a `UIDVALIDITY` change triggers a full mailbox resync with no duplicate rows and snooze state kept).
-- [ ] **1.6 Sync engine, read side.** `SyncEngine` with one `AccountWorker` per account, writes change sets to the store, threads IMAP mail by headers. Proof: engine test with a fake backend reaches a known store state; a failing account does not stop another (**RF-3**: `needsSignIn` marks the account and keeps its data).
-- [ ] **1.7 Search.** FTS5 index over subject, sender, body text. Proof: query tests.
-- [ ] **1.8 Wire the Mail screen to the store.** Replace fixtures with store observation. HTML rendering in a web view with scripts off and remote content blocked. Proof: a test page with a script and a remote image renders neither.
-- [ ] **1.9 Add iCloud account flow.** Accounts settings: email plus app-specific password, stored in Keychain, first sync with progress. A "resync this mailbox" command.
+- [x] **1.4 MIME parsing.** Headers, multipart, charsets, attachments, the four list headers. Proof: fixture `.eml` tests, including **RF-4** (unknown charset, missing boundary, 50 MB attachment, deep nesting all yield a message with a fallback body and no crash).
+- [x] **1.5 `IMAPBackend` read path.** `listMailboxes`, `fetchChanges`, `fetchBody` against recorded transcripts. Proof: transcript tests, including **RF-2** (a `UIDVALIDITY` change triggers a full mailbox resync with no duplicate rows and snooze state kept).
+- [x] **1.6 Sync engine, read side.** `SyncEngine` with one `AccountWorker` per account, writes change sets to the store, threads IMAP mail by headers. Proof: engine test with a fake backend reaches a known store state; a failing account does not stop another (**RF-3**: `needsSignIn` marks the account and keeps its data).
+- [x] **1.7 Search.** FTS5 index over subject, sender, body text. Proof: query tests.
+- [x] **1.8 Wire the Mail screen to the store.** Replace fixtures with store observation. HTML rendering in a web view with scripts off and remote content blocked. Proof: a test page with a script and a remote image renders neither.
+- [x] **1.9 Add iCloud account flow.** Accounts settings: email plus app-specific password, stored in Keychain, first sync with progress. A "resync this mailbox" command.
 - [ ] **1.10 Ask both Workspace admins** whether the OAuth client will be allowed. Not code; blocks phase 3.
 
 **Done when:** the whole iCloud mailbox is synced, survives a restart, and search finds an old message with the network off.
+
+**Status:** passed and signed off by the owner on 2026-12-01 (see the step plan's "Done-when result"). Task 1.10 carries over; it blocks phase 3.
 
 ## Phase 2: Mail actions and Compose
 
