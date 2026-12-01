@@ -11,8 +11,10 @@ options:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    CODE_SIGN_IDENTITY: "-"
-    CODE_SIGN_STYLE: Manual
+    # Signed with the owner's team, so the data-protection keychain works (task 1.2).
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: Apple Development
+    DEVELOPMENT_TEAM: 4Q272JMW8P
     ENABLE_HARDENED_RUNTIME: YES
     MACOSX_DEPLOYMENT_TARGET: "27.0"
 packages:
@@ -44,6 +46,8 @@ targets:
       path: Fermata/Fermata.entitlements
       properties:
         com.apple.security.app-sandbox: true
+        keychain-access-groups:
+          - $(AppIdentifierPrefix)com.fermata-mail.Fermata
     dependencies:
       - package: FermataCore
         product: FermataCore
@@ -67,6 +71,7 @@ targets:
         product: FermataCore
       - package: FermataCore
         product: FermataFixtures
+      - package: FermataSync
 schemes:
   Fermata:
     build:

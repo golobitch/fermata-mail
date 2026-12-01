@@ -57,7 +57,8 @@ section "app"
 scripts/generate-project.sh
 result="$LOG_DIR/app.xcresult"
 rm -rf "$result"
-xcodebuild test -quiet -project App/Fermata.xcodeproj -scheme Fermata -destination 'platform=macOS' \
+# The app is signed with the owner's team (task 1.2); this lets Xcode renew its development profile.
+xcodebuild test -quiet -allowProvisioningUpdates -project App/Fermata.xcodeproj -scheme Fermata -destination 'platform=macOS' \
     -derivedDataPath build/DerivedData -resultBundlePath "$result" > "$LOG_DIR/app.log" 2>&1 \
   || { grep -E "error:|failed|FAIL|✘" "$LOG_DIR/app.log" | head -40; fail "app"; }
 xcrun xcresulttool get test-results summary --path "$result" \
