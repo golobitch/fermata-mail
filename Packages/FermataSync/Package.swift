@@ -6,6 +6,9 @@ let package = Package(
     platforms: [.macOS(.v27), .iOS(.v27)],
     products: [.library(name: "FermataSync", targets: ["FermataSync"])],
     dependencies: [.package(path: "../FermataCore")],
-    targets: [.target(name: "FermataSync", dependencies: ["FermataCore"])],
+    targets: [
+        .target(name: "FermataSync", dependencies: ["FermataCore"]),
+        .testTarget(name: "FermataSyncTests", dependencies: ["FermataSync", "FermataCore"]),
+    ],
     swiftLanguageModes: [.v6]
 )
