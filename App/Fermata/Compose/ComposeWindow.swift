@@ -1,26 +1,84 @@
+import FermataCore
 import SwiftUI
 
-/// Placeholder until task 0.6: the header with Discard and Send.
+/// The Compose window, 760 x 700 (Compose.dc.html). Phase 0 opens the fixture draft.
 struct ComposeWindow: View {
+    @Environment(AppModel.self) private var model
+    @State private var compose: ComposeModel?
+
     var body: some View {
+        Group {
+            if let compose {
+                content(compose)
+            } else {
+                Color.white
+            }
+        }
+        .onAppear {
+            if compose == nil { compose = ComposeModel(draftID: model.screens.composeDraftID, model: model) }
+        }
+        .frame(minWidth: 600, minHeight: 500)
+        .ignoresSafeArea()
+    }
+
+    private func content(_ compose: ComposeModel) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
+                Color.clear.frame(width: 64)
                 Spacer()
-                Text("New message").font(.system(size: 13, weight: .semibold))
+                Text(compose.subject.isEmpty ? "New message" : compose.subject)
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
                 Spacer()
-                LinkButton(link: .closeCompose) { Text("Discard").padding(.horizontal, 10) }
                 LinkButton(link: .closeCompose) {
-                    Text("Send").font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
-                        .padding(.horizontal, 14).frame(height: 28)
+                    Text("Discard").font(Theme.body).foregroundStyle(Theme.toolbarIcon).padding(.horizontal, 10).frame(height: 28)
+                }
+                LinkButton(link: .closeCompose) {
+                    Label("Send", systemImage: "paperplane")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .frame(height: 28)
                         .background(Theme.accent, in: RoundedRectangle(cornerRadius: 7))
                 }
             }
-            .padding(.horizontal, 16)
+            .padding(.leading, 16)
+            .padding(.trailing, 14)
             .frame(height: Theme.headerHeight)
             .background(Theme.rail)
-            Spacer()
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+
+            ComposeFields(compose: compose)
+            ComposeEditor(compose: compose)
+                .padding(.horizontal, 4)
+                .frame(maxHeight: .infinity)
+
+            HStack(spacing: 6) {
+                footerTool("Attach", "paperclip", isOn: false)
+                footerTool("Free times", "calendar", isOn: true)
+                footerTool("Signature", "signature", isOn: false)
+                Spacer()
+                Text(compose.footerNote).font(Theme.label).foregroundStyle(Theme.secondary)
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, 14)
+            .background(Theme.rail)
+            .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         }
-        .ignoresSafeArea()
-        .frame(minWidth: 600, minHeight: 500)
+        .foregroundStyle(Theme.text)
+        .background(.white)
+    }
+
+    private func footerTool(_ title: String, _ icon: String, isOn: Bool) -> some View {
+        Button {} label: {
+            Label(title, systemImage: icon)
+                .font(Theme.body)
+                .foregroundStyle(Theme.text)
+                .padding(.horizontal, 10)
+                .frame(height: 28)
+                .background(isOn ? Color(hex: "#E4E4EA") : .white, in: RoundedRectangle(cornerRadius: 7))
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(isOn ? Theme.dashed : Theme.control))
+        }
+        .buttonStyle(.plain)
     }
 }
