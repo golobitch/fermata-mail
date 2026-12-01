@@ -69,6 +69,16 @@ extension MailStore {
         try update(id) { $0.attempts += 1 }
     }
 
+    /// The earliest time after `now` that a held action falls due (undo send, task 2.4).
+    public func nextDue(account: Account.ID, after now: Date) throws -> Date? {
+        try writer.read { db in
+            try Date.fetchOne(db, OutboxRecord
+                .filter(Column("account_id") == account && Column("state") == "queued" && Column("not_before") > now)
+                .filter(Column("needs_approval") == false || Column("approved_at") != nil)
+                .select(min(Column("not_before"))))
+        }
+    }
+
     /// Removes a queued action (undo send); `false` once it has started or finished.
     public func cancel(_ id: OutboxAction.ID) throws -> Bool {
         try writer.write { db in

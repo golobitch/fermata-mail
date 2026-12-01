@@ -3,7 +3,7 @@ import Foundation
 
 /// Why an action can't be done, in words for the failure notice (task 2.2).
 enum OutboxFailure: Error {
-    case noArchive, noTrash, noMailbox, notSupported
+    case noArchive, noTrash, noMailbox, notSupported, draftGone, attachmentUnreadable
 
     static func reason(for error: any Error) -> String {
         if case .tooLarge(let limit, let service) = error as? SMTPError {
@@ -16,6 +16,8 @@ enum OutboxFailure: Error {
         case .noArchive: "This account has no Archive mailbox."
         case .noTrash: "This account has no Trash mailbox."
         case .noMailbox: "That mailbox is no longer on the server."
+        case .draftGone: "This draft is no longer there."
+        case .attachmentUnreadable: "An attachment can't be read any more."
         case .notSupported: "Fermata can't do this yet."
         case nil: "The server refused the change."
         }
@@ -35,6 +37,8 @@ actor OutboxRunner {
     private var loop: Task<Void, Never>?
     private var waiter: CheckedContinuation<Void, Never>?
     private var woken = false
+    /// Wakes the loop when a held action falls due (undo send, task 2.4).
+    private var dueTimer: Task<Void, Never>?
 
     init(accountID: Account.ID, store: MailStore, backend: any MailBackend, clock: any Clock<Duration>,
          now: @escaping @Sendable () -> Date = Date.init, onDone: @escaping @Sendable (OutboxAction) async -> Void = { _ in }) {
@@ -54,6 +58,7 @@ actor OutboxRunner {
 
     func stop() async {
         loop?.cancel()
+        dueTimer?.cancel()
         resumeWaiter()
         await loop?.value
         loop = nil
@@ -112,12 +117,23 @@ actor OutboxRunner {
         }
     }
 
+    /// Until `wake()`, or until the next held action falls due.
     private func waitForWork() async {
         guard !woken, !Task.isCancelled else {
             woken = false
             return
         }
+        if let due = try? store.nextDue(account: accountID, after: now()) {
+            let delay = Duration.milliseconds(Int64((max(0, due.timeIntervalSince(now())) * 1000).rounded()))
+            let clock = self.clock
+            dueTimer = Task { [weak self] in
+                guard (try? await clock.sleep(for: delay)) != nil else { return }
+                await self?.wake()
+            }
+        }
         await withCheckedContinuation { waiter = $0 }
+        dueTimer?.cancel()
+        dueTimer = nil
         woken = false
     }
 
@@ -146,9 +162,32 @@ actor OutboxRunner {
         case .markRead(let ids, let read):
             let copies = try copies(of: ids) { _ in true }
             if !copies.isEmpty { try await backend.apply(.setSeen(read, copies)) }
-        case .send, .saveDraft, .snooze, .rsvp, .upsertEvent, .unsubscribe:
+        case .send(let draftID):
+            guard let draft = try store.draft(draftID) else { throw OutboxFailure.draftGone }
+            let message = try outgoing(draft)
+            _ = try await backend.send(message)
+            // Its copy in Drafts goes too; if that fails, only a stale draft is left behind.
+            try? await backend.apply(.deleteDraft(messageIDHeader: draft.messageIDHeader))
+        case .saveDraft(let draftID):
+            // Sent or deleted since it was queued: nothing to save.
+            guard let draft = try store.draft(draftID) else { return }
+            try await backend.apply(.saveDraft(try outgoing(draft).bytes, messageIDHeader: draft.messageIDHeader))
+        case .snooze, .rsvp, .upsertEvent, .unsubscribe:
             throw OutboxFailure.notSupported
         }
+    }
+
+    /// The draft as a message from the account's address, with its files read from disk.
+    private func outgoing(_ draft: Draft) throws -> OutgoingMessage {
+        let address = try store.accounts().first { $0.id == accountID }?.address ?? ""
+        let from = EmailAddress(name: nil, address: address)
+        var files: [DraftAttachment.ID: Data] = [:]
+        for attachment in draft.attachments {
+            guard let data = try? Data(contentsOf: URL(filePath: attachment.localPath)) else { throw OutboxFailure.attachmentUnreadable }
+            files[attachment.id] = data
+        }
+        return OutgoingMessage(messageIDHeader: draft.messageIDHeader, from: from, recipients: draft.to + draft.cc + draft.bcc,
+                               bytes: MIMEBuilder.build(draft, from: from, date: now(), attachments: files))
     }
 
     private func copies(of messages: [Message.ID], where include: (MessageCopy) -> Bool) throws -> [RemoteMessage.ID] {

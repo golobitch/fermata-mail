@@ -11,6 +11,24 @@ extension AppDatabase {
             try db.alter(table: "sync_state") { t in t.add(column: "in_full_pass", .boolean).notNull().defaults(to: false) }
         }
         migrator.registerMigration("v2-outbox", migrate: createOutbox)
+        migrator.registerMigration("v2-draft") { db in
+            // Task 2.4: what Compose edits; addresses, attachments and references are JSON.
+            try db.create(table: "draft") { t in
+                t.primaryKey("id", .blob)
+                t.column("account_id", .blob).notNull().indexed().references("account", onDelete: .cascade)
+                t.column("message_id_header", .text).notNull()
+                t.column("to_addresses", .text).notNull()
+                t.column("cc_addresses", .text).notNull()
+                t.column("bcc_addresses", .text).notNull()
+                t.column("subject", .text).notNull()
+                t.column("html", .text).notNull()
+                t.column("plain_text", .text).notNull()
+                t.column("attachments", .text).notNull()
+                t.column("in_reply_to", .text)
+                t.column("references", .text).notNull()
+                t.column("modified_at", .datetime).notNull()
+            }
+        }
         return migrator
     }
 

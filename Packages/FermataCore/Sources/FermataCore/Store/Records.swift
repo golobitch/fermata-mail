@@ -338,3 +338,49 @@ struct OutboxRecord: Codable, FetchableRecord, PersistableRecord {
                             notBefore: notBefore, attempts: attempts)
     }
 }
+
+/// Task 2.4: a draft. Address lists, attachments and references are JSON.
+struct DraftRecord: Codable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "draft"
+    var id: UUID
+    var accountID: UUID
+    var messageIDHeader: String
+    var to: [EmailAddress]
+    var cc: [EmailAddress]
+    var bcc: [EmailAddress]
+    var subject: String
+    var html: String
+    var plainText: String
+    var attachments: [DraftAttachment]
+    var inReplyTo: String?
+    var references: [String]
+    var modifiedAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case id, subject, html, attachments, references
+        case accountID = "account_id", messageIDHeader = "message_id_header", to = "to_addresses", cc = "cc_addresses"
+        case bcc = "bcc_addresses", plainText = "plain_text", inReplyTo = "in_reply_to", modifiedAt = "modified_at"
+    }
+
+    init(_ draft: Draft) {
+        id = draft.id
+        accountID = draft.accountID
+        messageIDHeader = draft.messageIDHeader
+        to = draft.to
+        cc = draft.cc
+        bcc = draft.bcc
+        subject = draft.subject
+        html = draft.html
+        plainText = draft.plainText
+        attachments = draft.attachments
+        inReplyTo = draft.inReplyTo
+        references = draft.references
+        modifiedAt = draft.modifiedAt
+    }
+
+    var model: Draft {
+        Draft(id: id, accountID: accountID, messageIDHeader: messageIDHeader, to: to, cc: cc, bcc: bcc, subject: subject,
+              html: html, plainText: plainText, attachments: attachments, inReplyTo: inReplyTo, references: references,
+              modifiedAt: modifiedAt)
+    }
+}

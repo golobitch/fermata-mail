@@ -72,7 +72,10 @@ enum OutboxOverlay {
             try MessageRecord.filter(ids.contains(Column("id"))).updateAll(db, Column("is_flagged").set(to: flagged))
         case .markRead(let ids, let read):
             try MessageRecord.filter(ids.contains(Column("id"))).updateAll(db, Column("is_read").set(to: read))
-        case .send, .snooze, .rsvp, .upsertEvent, .unsubscribe, .saveDraft:
+        case .send(let draftID):
+            // Task 2.4: once sent, the draft is gone.
+            _ = try DraftRecord.deleteOne(db, key: draftID)
+        case .snooze, .rsvp, .upsertEvent, .unsubscribe, .saveDraft:
             break
         }
     }
