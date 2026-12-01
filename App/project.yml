@@ -46,6 +46,9 @@ targets:
       path: Fermata/Fermata.entitlements
       properties:
         com.apple.security.app-sandbox: true
+        # WebKit's helper processes need it to show any page, local HTML included (task 1.8).
+        # Message bodies still load nothing: BodyPolicy blocks every request.
+        com.apple.security.network.client: true
         keychain-access-groups:
           - $(AppIdentifierPrefix)com.fermata-mail.Fermata
     dependencies:
@@ -89,3 +92,5 @@ schemes:
         TZ: America/Los_Angeles
       commandLineArguments:
         "-AppleLocale en_US": true
+        # The test host runs on fixtures and never opens the real mail database (task 1.8).
+        "-fixtures": true
