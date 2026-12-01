@@ -51,3 +51,36 @@ targets:
         product: FermataFixtures
       - package: FermataSync
       - package: FermataAgent
+  FermataTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: FermataTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.fermata-mail.FermataTests
+        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: Fermata
+      - package: FermataCore
+        product: FermataCore
+      - package: FermataCore
+        product: FermataFixtures
+schemes:
+  Fermata:
+    build:
+      targets:
+        Fermata: all
+        FermataTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - FermataTests
+      # RF0-1: any date label that leaks the host's zone or locale fails the tests.
+      environmentVariables:
+        TZ: America/Los_Angeles
+      commandLineArguments:
+        "-AppleLocale en_US": true

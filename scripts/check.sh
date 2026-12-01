@@ -55,9 +55,12 @@ done
 
 section "app"
 scripts/generate-project.sh
-xcodebuild build -quiet -project App/Fermata.xcodeproj -scheme Fermata -destination 'platform=macOS' \
-    -derivedDataPath build/DerivedData > "$LOG_DIR/app.log" 2>&1 \
-  || { grep -E "error:|failed|FAIL" "$LOG_DIR/app.log" | head -40; fail "app"; }
-echo "ok"
+result="$LOG_DIR/app.xcresult"
+rm -rf "$result"
+xcodebuild test -quiet -project App/Fermata.xcodeproj -scheme Fermata -destination 'platform=macOS' \
+    -derivedDataPath build/DerivedData -resultBundlePath "$result" > "$LOG_DIR/app.log" 2>&1 \
+  || { grep -E "error:|failed|FAIL|✘" "$LOG_DIR/app.log" | head -40; fail "app"; }
+xcrun xcresulttool get test-results summary --path "$result" \
+  | grep -E '"(result|passedTests|failedTests|skippedTests)"' | tail -4 | tr -d ' ,'
 
 printf '\nAll checks passed.\n'
