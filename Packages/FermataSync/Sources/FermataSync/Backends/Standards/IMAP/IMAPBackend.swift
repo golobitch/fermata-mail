@@ -2,29 +2,39 @@ import FermataCore
 import Foundation
 import NIOIMAP
 
-/// The read path of iCloud and other IMAP accounts (task 1.5): mailboxes, changes in batches,
-/// bodies, and new mail through IDLE. One connection for commands, one more for IDLE. The
-/// password is read at each sign-in and never kept.
+/// iCloud and other IMAP accounts. The read path (task 1.5): mailboxes, changes in batches,
+/// bodies, and new mail through IDLE. The write path (task 2.3): flags, moves, drafts, and
+/// sending over SMTP with the copy in Sent. One connection for commands, one more for IDLE,
+/// one per message sent. The password is read at each sign-in and never kept.
 public actor IMAPBackend: MailBackend, MailPushing {
     static let batchSize = 200
     /// Messages up to this size are fetched whole; larger ones fetch their text parts only.
     static let wholeBodyLimit = 1 << 20
+    /// After a send, how long to look for the server's own copy in Sent before appending one
+    /// (plan call 6): five checks a second apart.
+    static let sentCopyChecks = 5
+    static let sentCopyInterval: Duration = .seconds(1)
 
     public nonisolated let accountID: Account.ID
     private let server: IMAPServerSettings
     private let password: @Sendable () throws -> String
     private let connector: IMAPConnector
+    private let smtp: SMTPServerSettings?
+    private let smtpConnector: SMTPConnector
     private let clock: any Clock<Duration>
     private var session: IMAPSession?
     /// UIDVALIDITY of the mailbox the session has selected, for body fetches that skip SELECT.
     private var selectedValidity: UInt32?
 
     public init(accountID: Account.ID, server: IMAPServerSettings, password: @escaping @Sendable () throws -> String,
-                connector: IMAPConnector = .network, clock: any Clock<Duration> = ContinuousClock()) {
+                connector: IMAPConnector = .network, smtp: SMTPServerSettings? = nil, smtpConnector: SMTPConnector = .network,
+                clock: any Clock<Duration> = ContinuousClock()) {
         self.accountID = accountID
         self.server = server
         self.password = password
         self.connector = connector
+        self.smtp = smtp
+        self.smtpConnector = smtpConnector
         self.clock = clock
     }
 
@@ -73,13 +83,40 @@ public actor IMAPBackend: MailBackend, MailPushing {
         }
     }
 
-    /// The write path arrives in task 2.3; until then every action fails with a reason.
     public func apply(_ action: MailAction) async throws {
-        throw BackendError.permanent(underlying: IMAPWriteNotBuilt())
+        try await perform { session in
+            switch action {
+            case .setSeen(let seen, let copies): try await setFlag(.seen, seen, copies, session)
+            case .setFlagged(let flagged, let copies): try await setFlag(.flagged, flagged, copies, session)
+            case .move(let copies, let destination): try await move(copies, to: destination.rawValue, session)
+            case .saveDraft(let bytes, let header): try await saveDraft(bytes, messageIDHeader: header, session)
+            case .deleteDraft(let header): try await removeCopies(of: header, in: try await mailbox(.drafts, session), keepingNewest: false, session)
+            }
+        }
     }
 
+    /// RF-1: a message whose Message-ID is already in Sent is not sent again. After the SMTP
+    /// server accepts it, the server's own copy is looked for; without one, a copy is appended.
     public func send(_ message: OutgoingMessage) async throws -> RemoteMessage.ID {
-        throw BackendError.permanent(underlying: IMAPWriteNotBuilt())
+        guard let smtp else { throw BackendError.permanent(underlying: IMAPWriteError.noSMTP) }
+        let sent = try await perform { session in try await mailbox(.sent, session) }
+        if let copy = try await perform({ session in try await copy(of: message.messageIDHeader, in: sent, session) }) {
+            return copy
+        }
+        try await SMTPSending.send(message, server: smtp, password: try password(), connector: smtpConnector, clock: clock)
+        for _ in 0..<Self.sentCopyChecks {
+            try await clock.sleep(for: Self.sentCopyInterval)
+            if let copy = try await perform({ session in try await copy(of: message.messageIDHeader, in: sent, session) }) {
+                return copy
+            }
+        }
+        return try await perform { session in
+            try await session.append(message.bytes, to: sent, flags: [.seen])
+            guard let copy = try await copy(of: message.messageIDHeader, in: sent, session) else {
+                throw BackendError.transient(underlying: IMAPWriteError.sentCopyMissing)
+            }
+            return copy
+        }
     }
 
     public func fetchBody(of message: RemoteMessage.ID) async throws -> RawMessage {
@@ -137,6 +174,95 @@ public actor IMAPBackend: MailBackend, MailPushing {
             }
             throw IMAPErrors.map(error)
         }
+    }
+
+    // MARK: Writing (task 2.3)
+
+    /// Runs `work` on each source mailbox's UIDs with that mailbox selected. A UID from before
+    /// a UIDVALIDITY change may name another message now, so it is left alone.
+    private func forEachMailbox(_ copies: [RemoteMessage.ID], _ session: IMAPSession,
+                                _ work: (String, [UInt32]) async throws -> Void) async throws {
+        var order: [String] = []
+        var groups: [String: [IMAPMessageRef]] = [:]
+        for copy in copies {
+            guard let ref = IMAPMessageRef(copy.rawValue) else { continue }
+            if groups[ref.mailbox] == nil { order.append(ref.mailbox) }
+            groups[ref.mailbox, default: []].append(ref)
+        }
+        for mailbox in order {
+            guard let status = try await session.select(mailbox) else { continue }
+            selectedValidity = status.uidValidity
+            let uids = (groups[mailbox] ?? []).filter { $0.uidValidity == status.uidValidity }.map(\.uid)
+            if !uids.isEmpty { try await work(mailbox, uids) }
+        }
+    }
+
+    private func setFlag(_ flag: Flag, _ on: Bool, _ copies: [RemoteMessage.ID], _ session: IMAPSession) async throws {
+        try await forEachMailbox(copies, session) { _, uids in try await session.uidStore(uids, add: on, flags: [flag]) }
+    }
+
+    /// Plan call 4. With MOVE, one command. Without it (iCloud): the copy is made only where
+    /// the destination lacks the Message-ID, then just these UIDs are expunged, so a replay
+    /// leaves one copy (RF2-2), and a message already gone is done (RF2-4).
+    private func move(_ copies: [RemoteMessage.ID], to destination: String, _ session: IMAPSession) async throws {
+        let canMove = await session.capabilities.contains("MOVE")
+        try await forEachMailbox(copies, session) { source, uids in
+            if canMove {
+                try await session.uidMove(uids, to: destination)
+                return
+            }
+            let present = try await session.fetchHeaders(uids: uids)
+            guard !present.isEmpty else { return }
+            let sourceValidity = selectedValidity
+            selectedValidity = try await session.select(destination)?.uidValidity
+            var missing: [UInt32] = []
+            for fetched in present {
+                if let messageID = HeaderParser.parse(fetched.header).messageID,
+                    try await !session.uidSearch(header: "Message-ID", value: messageID).isEmpty
+                {
+                    continue
+                }
+                missing.append(fetched.uid)
+            }
+            guard let status = try await session.select(source), status.uidValidity == sourceValidity else { return }
+            selectedValidity = status.uidValidity
+            if !missing.isEmpty { try await session.uidCopy(missing, to: destination) }
+            let moved = present.map(\.uid)
+            try await session.uidStore(moved, add: true, flags: [.deleted])
+            try await session.uidExpunge(moved)
+        }
+    }
+
+    /// Appends the new version, then removes older copies with the same Message-ID.
+    private func saveDraft(_ bytes: Data, messageIDHeader: String, _ session: IMAPSession) async throws {
+        let drafts = try await mailbox(.drafts, session)
+        try await session.append(bytes, to: drafts, flags: [.draft, .seen])
+        try await removeCopies(of: messageIDHeader, in: drafts, keepingNewest: true, session)
+    }
+
+    private func removeCopies(of messageIDHeader: String, in mailbox: String, keepingNewest: Bool, _ session: IMAPSession) async throws {
+        guard let status = try await session.select(mailbox) else { return }
+        selectedValidity = status.uidValidity
+        var uids = try await session.uidSearch(header: "Message-ID", value: messageIDHeader).sorted()
+        if keepingNewest { uids = Array(uids.dropLast()) }
+        guard !uids.isEmpty else { return }
+        try await session.uidStore(uids, add: true, flags: [.deleted])
+        try await session.uidExpunge(uids)
+    }
+
+    /// The newest copy of the Message-ID in the mailbox, if there is one.
+    private func copy(of messageIDHeader: String, in mailbox: String, _ session: IMAPSession) async throws -> RemoteMessage.ID? {
+        guard let status = try await session.select(mailbox) else { return nil }
+        selectedValidity = status.uidValidity
+        guard let uid = try await session.uidSearch(header: "Message-ID", value: messageIDHeader).max() else { return nil }
+        return RemoteMessage.ID(rawValue: IMAPMessageRef(mailbox: mailbox, uidValidity: status.uidValidity, uid: uid).rawValue)
+    }
+
+    private func mailbox(_ role: Mailbox.Role, _ session: IMAPSession) async throws -> String {
+        guard let found = try await session.list().first(where: { MailboxRoles.role(of: $0) == role }) else {
+            throw BackendError.permanent(underlying: IMAPWriteError.noMailbox(role))
+        }
+        return found.rawName
     }
 
     // MARK: Changes
@@ -226,5 +352,9 @@ public actor IMAPBackend: MailBackend, MailPushing {
     }
 }
 
-/// Task 2.2 placeholder: the IMAP write path is task 2.3.
-struct IMAPWriteNotBuilt: Error {}
+/// Why a write couldn't start (task 2.3).
+enum IMAPWriteError: Error {
+    case noMailbox(Mailbox.Role)
+    case noSMTP
+    case sentCopyMissing
+}

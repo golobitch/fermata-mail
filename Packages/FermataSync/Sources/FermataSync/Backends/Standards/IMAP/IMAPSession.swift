@@ -167,6 +167,12 @@ actor IMAPSession {
         let key = SearchKey.uid(.set(MessageIdentifierSetNonEmpty(set: range)!))
         let extended = capabilities.contains("ESEARCH")
         let responses = try await run(.uidSearch(key: key, returnOptions: extended ? [.all] : []))
+        // "n:*" always matches the last message, even below n.
+        return Self.searchedUIDs(responses).filter { $0 >= from }
+    }
+
+    /// The UIDs in a SEARCH or ESEARCH answer.
+    private static func searchedUIDs(_ responses: [Response]) -> [UInt32] {
         var found: [UInt32] = []
         for response in responses {
             switch response {
@@ -182,8 +188,53 @@ actor IMAPSession {
                 break
             }
         }
-        // "n:*" always matches the last message, even below n.
-        return found.filter { $0 >= from }
+        return found
+    }
+
+    // MARK: Writing (task 2.3)
+
+    /// UIDs in the selected mailbox whose header `name` contains `value` (a Message-ID).
+    func uidSearch(header name: String, value: String) async throws -> [UInt32] {
+        let extended = capabilities.contains("ESEARCH")
+        let responses = try await run(.uidSearch(key: .header(name, ByteBuffer(string: value)), returnOptions: extended ? [.all] : []))
+        return Self.searchedUIDs(responses)
+    }
+
+    /// Adds or removes flags without asking for the new flag list back.
+    func uidStore(_ uids: [UInt32], add: Bool, flags: [Flag]) async throws {
+        guard let set = Self.uidSet(uids) else { return }
+        let change: StoreFlags = add ? .add(silent: true, list: flags) : .remove(silent: true, list: flags)
+        _ = try await run(.uidStore(.set(set), [], .flags(change)))
+    }
+
+    func uidCopy(_ uids: [UInt32], to mailbox: String) async throws {
+        guard let set = Self.uidSet(uids) else { return }
+        _ = try await run(.uidCopy(.set(set), Self.mailboxName(mailbox)))
+    }
+
+    func uidMove(_ uids: [UInt32], to mailbox: String) async throws {
+        guard let set = Self.uidSet(uids) else { return }
+        _ = try await run(.uidMove(.set(set), Self.mailboxName(mailbox)))
+    }
+
+    /// Expunges just these UIDs (UIDPLUS), never other messages someone marked deleted.
+    func uidExpunge(_ uids: [UInt32]) async throws {
+        guard let set = Self.uidSet(uids) else { return }
+        _ = try await run(.uidExpunge(.set(set)))
+    }
+
+    func append(_ message: Data, to mailbox: String, flags: [Flag]) async throws {
+        let tag = makeTag()
+        try await send(.append(.start(tag: tag, appendingTo: Self.mailboxName(mailbox))))
+        try await send(.append(.beginMessage(message: AppendMessage(options: AppendOptions(flagList: flags), data: AppendData(byteCount: message.count)))))
+        try await send(.append(.messageBytes(ByteBuffer(bytes: message))))
+        try await send(.append(.endMessage))
+        try await send(.append(.finish))
+        _ = try await awaitTagged(tag, timeout: Self.responseTimeout)
+    }
+
+    private static func mailboxName(_ rawName: String) -> MailboxName {
+        rawName.uppercased() == "INBOX" ? .inbox : MailboxName(ByteBuffer(string: rawName))
     }
 
     struct HeaderFetch: Sendable {

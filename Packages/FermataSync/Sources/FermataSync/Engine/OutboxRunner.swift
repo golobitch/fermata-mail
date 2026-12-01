@@ -9,6 +9,9 @@ enum OutboxFailure: Error {
         if case .tooLarge(let limit, let service) = error as? SMTPError {
             return "This message is larger than \(service) accepts (\(limit / 1_048_576) MB)."
         }
+        if case .noMailbox(let role) = error as? IMAPWriteError, let name = [Mailbox.Role.drafts: "Drafts", .sent: "Sent"][role] {
+            return "This account has no \(name) mailbox."
+        }
         return switch error as? OutboxFailure {
         case .noArchive: "This account has no Archive mailbox."
         case .noTrash: "This account has no Trash mailbox."

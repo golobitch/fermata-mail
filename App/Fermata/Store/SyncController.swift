@@ -27,7 +27,7 @@ final class SyncController {
             return IMAPBackend(accountID: id, server: .iCloud(address: account.address), password: {
                 guard let password = try keychain.get(account: id, kind: .appPassword) else { throw BackendError.needsSignIn }
                 return password
-            })
+            }, smtp: .iCloud(address: account.address))
         }
     }
 

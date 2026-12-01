@@ -19,12 +19,17 @@ enum ReplayStep: Sendable {
     case transportError
     /// TLS fails with this status, as Network.framework reports an untrusted certificate.
     case tlsFailure(OSStatus)
+    /// The literal the client sends after the server's "+", sized by the "{n}" that ends its
+    /// last command line (APPEND, task 2.3), then the CRLF that ends the command.
+    case literal
 }
 
 /// Plays the server side of a script on a socket-free `NIOAsyncTestingChannel`.
 actor ReplayServer {
     private(set) var clientLines: [String] = []
     private(set) var unscripted: [String] = []
+    /// Each literal the client sent, as its lines.
+    private(set) var literals: [[String]] = []
     private let channel: NIOAsyncTestingChannel
     private var pending = ""
     private var lines: [String] = []
@@ -62,6 +67,8 @@ actor ReplayServer {
             case .tlsFailure(let status):
                 channel.pipeline.fireErrorCaught(NWError.tls(status))
                 return
+            case .literal:
+                try await readLiteral()
             }
         }
     }
@@ -82,6 +89,21 @@ actor ReplayServer {
             unscripted.append(line)
             try await send("\(tag) OK unscripted command accepted\r\n")
         }
+    }
+
+    private func readLiteral() async throws {
+        guard let last = clientLines.last, let open = last.lastIndex(of: "{"),
+            let size = Int(last[last.index(after: open)...].prefix { $0.isNumber })
+        else { throw IMAPTestError.noLiteral }
+        var lines: [String] = []
+        var count = 0
+        while count < size {
+            let line = try await nextLine()
+            lines.append(line)
+            count += line.utf8.count + 2
+        }
+        literals.append(lines)
+        if count == size { _ = try await nextLine() }
     }
 
     private func send(_ text: String) async throws {
@@ -155,4 +177,5 @@ final class ReplayConnections: Sendable {
 
 enum IMAPTestError: Error {
     case noMoreConnections
+    case noLiteral
 }
