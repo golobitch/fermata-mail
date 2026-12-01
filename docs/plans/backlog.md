@@ -42,3 +42,7 @@ Unless marked otherwise, entries come from the phase 0 final review (2026-12-01)
 - **Debug snapshots can't be read from outside the app.** Since the app is signed with the team (task 1.2), macOS protects its data container, so `-snapshot` PNGs written to the container's `tmp` are unreadable from a shell. Fix: a Debug-only entitlement for the Downloads folder, with snapshots written there. (Found in task 1.8, 2026-12-01.)
 - **Debug launch options work in Release.** `-screen` and `-syntheticMessages` are read in Release builds too.
 - **`MiniMonth.Cell ==` ignores `date`.**
+
+## Sync
+
+- **IMAP servers without QRESYNC report no removals between full passes.** `IMAPBackend` learns of deleted messages only from VANISHED, so on a server with CONDSTORE alone, or neither, a message deleted elsewhere stays until the next full pass. iCloud has QRESYNC, so phase 1 is unaffected. Fix: compare the UID list (`UID SEARCH ALL`) with the store's for such servers. Likely home: 8.4. (Found in task 1.5, 2026-12-01.)
