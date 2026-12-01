@@ -245,10 +245,41 @@ struct IMAPBackendTests {
         #expect(raw.bytes == Data(message.utf8))
     }
 
+    /// The message left the server (moved or deleted on another device) before its body came:
+    /// no body, rather than an empty one (final review, I2).
+    @Test func goneMessageHasNoBody() async throws {
+        let structure = "* 7 FETCH (UID 7 RFC822.SIZE 2048 BODYSTRUCTURE \(Self.plainStructure))\r\n"
+        let scripts: [[ReplayStep]] = [
+            [.client("FETCH"), .server("<tag> OK FETCH completed\r\n")],
+            [.client("FETCH"), .server(structure), .server("<tag> OK FETCH completed\r\n"),
+             .client("FETCH"), .server("<tag> OK FETCH completed\r\n")],
+        ]
+        for script in scripts {
+            let connections = ReplayConnections(IMAPScript.signIn + IMAPScript.select(next: 8, exists: 6) + script)
+            do {
+                let raw = try await backend(connections).fetchBody(of: RemoteMessage.ID(rawValue: "\(Self.validity)-7-INBOX"))
+                Issue.record("expected no body, got \(raw.bytes.count) bytes")
+            } catch let error as BackendError {
+                guard case .permanent = error else { Issue.record("got \(error)"); continue }
+            }
+        }
+    }
+
     // MARK: Errors
 
     @Test func byeIsTransient() async throws {
         let connections = ReplayConnections(IMAPScript.signIn + [.client("LIST"), .server("* BYE Server going down\r\n"), .close])
+        do {
+            _ = try await backend(connections).listMailboxes()
+            Issue.record("expected transient")
+        } catch let error as BackendError {
+            guard case .transient = error else { Issue.record("got \(error)"); return }
+        }
+    }
+
+    /// Network.framework reports a dropped connection as an error before it closes (final review, I3).
+    @Test func droppedConnectionIsTransient() async throws {
+        let connections = ReplayConnections(IMAPScript.signIn + [.client("LIST"), .transportError])
         do {
             _ = try await backend(connections).listMailboxes()
             Issue.record("expected transient")

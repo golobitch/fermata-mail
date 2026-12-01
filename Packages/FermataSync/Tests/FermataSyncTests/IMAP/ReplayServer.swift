@@ -1,5 +1,6 @@
 import FermataSync
 import Foundation
+import Network
 import NIOCore
 import NIOEmbedded
 import Synchronization
@@ -14,6 +15,8 @@ enum ReplayStep: Sendable {
     /// The server stops answering until the connection closes (a dead connection).
     case silence
     case close
+    /// The network fails under the connection, as Network.framework reports a reset.
+    case transportError
 }
 
 /// Plays the server side of a script on a socket-free `NIOAsyncTestingChannel`.
@@ -50,6 +53,9 @@ actor ReplayServer {
                 return
             case .close:
                 try await channel.close()
+                return
+            case .transportError:
+                channel.pipeline.fireErrorCaught(NWError.posix(.ECONNRESET))
                 return
             }
         }

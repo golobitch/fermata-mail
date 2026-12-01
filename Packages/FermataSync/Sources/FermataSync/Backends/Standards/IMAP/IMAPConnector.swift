@@ -181,7 +181,7 @@ enum IMAPErrors {
             return .rateLimited(retryAfter: .seconds(60))
         case .serverClosed, .connectionClosed, .timeout:
             return .transient(underlying: session)
-        case .commandFailed, .unexpected:
+        case .commandFailed, .unexpected, .noSuchMessage:
             return .permanent(underlying: session)
         }
     }
@@ -189,7 +189,7 @@ enum IMAPErrors {
     /// Whether the connection is no longer usable after this error.
     static func dropsConnection(_ error: any Error) -> Bool {
         switch error as? IMAPSessionError {
-        case .commandFailed: false
+        case .commandFailed, .noSuchMessage: false
         default: !(error is BackendError)
         }
     }

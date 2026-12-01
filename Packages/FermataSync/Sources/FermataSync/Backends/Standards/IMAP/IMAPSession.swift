@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import NIOConcurrencyHelpers
 import NIOCore
 import NIOIMAP
@@ -15,6 +16,8 @@ enum IMAPSessionError: Error, Equatable {
     case commandFailed(code: String?, text: String)
     /// Something the session couldn't read, such as a parse error.
     case unexpected(String)
+    /// The server returned nothing for the UID: the message was moved or deleted.
+    case noSuchMessage
 }
 
 /// One IMAP connection (task 1.5; from the task 1.3 spike, candidate A). swift-nio-imap parses
@@ -223,16 +226,18 @@ actor IMAPSession {
         return (updates, gone)
     }
 
-    /// RFC822.SIZE and BODYSTRUCTURE of one message.
+    /// RFC822.SIZE and BODYSTRUCTURE of one message; throws `noSuchMessage` when it is gone.
     func structure(of uid: UInt32) async throws -> (size: Int?, structure: BodyStructure?) {
-        guard let set = Self.uidSet([uid]) else { return (nil, nil) }
-        let fetch = Self.fetches(in: try await run(.uidFetch(.set(set), [.uid, .rfc822Size, .bodyStructure(extensions: true)], []))).first
-        return (fetch?.size, fetch?.structure)
+        guard let set = Self.uidSet([uid]) else { throw IMAPSessionError.noSuchMessage }
+        let fetches = Self.fetches(in: try await run(.uidFetch(.set(set), [.uid, .rfc822Size, .bodyStructure(extensions: true)], [])))
+        guard let fetch = fetches.first(where: { $0.uid == uid }) ?? fetches.first else { throw IMAPSessionError.noSuchMessage }
+        return (fetch.size, fetch.structure)
     }
 
-    /// The bytes of each section of one message, in order.
+    /// The bytes of each section of one message, in order; throws `noSuchMessage` when the
+    /// server sends none of them back (the message is gone).
     func sections(_ sections: [SectionSpecifier], of uid: UInt32) async throws -> [Data] {
-        guard let set = Self.uidSet([uid]) else { return [] }
+        guard let set = Self.uidSet([uid]) else { throw IMAPSessionError.noSuchMessage }
         let attributes = sections.map { FetchAttribute.bodySection(peek: true, $0, nil) }
         let responses = try await run(.uidFetch(.set(set), [.uid] + attributes, []))
         var collected: [SectionSpecifier: Data] = [:]
@@ -251,6 +256,7 @@ actor IMAPSession {
                 break
             }
         }
+        guard sections.contains(where: { collected[$0] != nil }) else { throw IMAPSessionError.noSuchMessage }
         return sections.map { collected[$0] ?? Data() }
     }
 
@@ -524,8 +530,12 @@ final class ResponseForwarder: ChannelInboundHandler {
         context.fireChannelInactive()
     }
 
+    /// A transport failure (Network.framework reports a reset before closing) is a dropped
+    /// connection, which the next pass retries; anything else, such as a reply the parser
+    /// rejects, is unexpected. Only the error's type is kept, never its contents.
     func errorCaught(context: ChannelHandlerContext, error: any Error) {
-        queue.end(.unexpected(String(describing: type(of: error))))
+        let isTransport = error is NWError || error is ChannelError || error is IOError
+        queue.end(isTransport ? .connectionClosed : .unexpected(String(describing: type(of: error))))
         context.close(promise: nil)
     }
 }

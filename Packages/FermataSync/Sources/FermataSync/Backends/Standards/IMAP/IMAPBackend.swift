@@ -85,7 +85,7 @@ public actor IMAPBackend: MailBackend, MailPushing {
             }
             let (size, structure) = try await session.structure(of: ref.uid)
             guard let structure, case .multipart = structure, (size ?? 0) > Self.wholeBodyLimit else {
-                return RawMessage(bytes: try await session.sections([SectionSpecifier()], of: ref.uid).first ?? Data())
+                return RawMessage(bytes: try await session.sections([SectionSpecifier()], of: ref.uid)[0])
             }
             return try await textParts(of: ref.uid, structure: structure, session: session)
         }

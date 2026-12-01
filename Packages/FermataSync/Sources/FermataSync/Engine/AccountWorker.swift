@@ -24,8 +24,9 @@ actor AccountWorker {
     /// Mailboxes to rebuild at the start of their next sync ("Resync This Mailbox").
     private var resyncRequested: Set<Mailbox.ID> = []
     /// Bodies that failed for good this launch; tried again after a restart.
-    /// Bodies that failed for good this launch; tried again after a restart.
-    private var skipped: Set<Message.ID> = []
+    /// Remote copies whose body failed for good. Keyed by copy, not message: a message moved
+    /// on another device is fetched again from its new mailbox.
+    private var skipped: Set<String> = []
     private var backoff = Backoff()
 
     init(accountID: Account.ID, backend: any MailBackend, store: MailStore, parseBody: @escaping BodyParser,
@@ -208,7 +209,7 @@ actor AccountWorker {
                         },
                         snippet: parsed.snippet.isEmpty ? nil : parsed.snippet)
                 } catch BackendError.permanent {
-                    skipped.insert(request.messageID)
+                    skipped.insert(request.remoteUID)
                 }
             }
         }
@@ -224,7 +225,7 @@ actor AccountWorker {
         if batch.count < Self.bodyBatch {
             let chosen = Set(batch.map(\.messageID))
             let queued = try store.bodyQueue(account: accountID, limit: Self.bodyBatch + skipped.count + batch.count)
-                .filter { !skipped.contains($0.messageID) && !chosen.contains($0.messageID) }
+                .filter { !skipped.contains($0.remoteUID) && !chosen.contains($0.messageID) }
             batch += queued.prefix(Self.bodyBatch - batch.count)
         }
         return batch

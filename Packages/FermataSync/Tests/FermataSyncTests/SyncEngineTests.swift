@@ -229,6 +229,24 @@ struct SyncEngineTests {
         #expect(!snapshot.bodies.contains { $0.messageID == mid.id })
     }
 
+    /// A body asked for after the message moved on another device: that copy is skipped, and
+    /// the copy in its new mailbox is fetched on the next pass (final review, I2).
+    @Test func movedMessageBodyIsFetchedFromItsNewMailbox() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX", "Archive"])
+        await backend.script("INBOX", Self.batch([Self.mail("i-1", header: "<moved>")], cursor: "c1"),
+                             Self.batch([], removed: ["i-1"], cursor: "c2"))
+        await backend.script("Archive", Self.batch([], cursor: "a1"), Self.batch([Self.mail("a-1", header: "<moved>")], cursor: "a2"))
+        await backend.scriptBody("i-1", .failure(.permanent(underlying: URLError(.fileDoesNotExist))))
+        let worker = worker(backend)
+
+        try await worker.runPass()
+        try await worker.runPass()
+
+        #expect(await backend.bodyCalls == ["i-1", "a-1"])
+        #expect(try store.snapshot().messages.count == 1)
+        #expect(try store.bodyQueue(account: account.id, limit: 10).isEmpty, "the moved message has its body")
+    }
+
     // MARK: The running engine
 
     /// RF-3: an account that needs signing in keeps its data, and the others keep syncing.
