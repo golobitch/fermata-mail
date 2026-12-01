@@ -9,8 +9,21 @@ struct ComposeEditor: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeNSView(context: Context) -> NSScrollView {
+        let textView = Self.makeTextView(compose: compose, coordinator: context.coordinator)
+        let scroll = NSScrollView()
+        scroll.documentView = textView
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.drawsBackground = false
+        return scroll
+    }
+
+    /// The configured text view holding the draft's body and its free-times block.
+    static func makeTextView(compose: ComposeModel, coordinator: Coordinator) -> NSTextView {
         let textView = NSTextView(usingTextLayoutManager: false)
-        textView.delegate = context.coordinator
+        textView.delegate = coordinator
+        textView.layoutManager?.delegate = coordinator
+        coordinator.textView = textView
         textView.isRichText = true
         textView.allowsUndo = true
         textView.drawsBackground = false
@@ -22,21 +35,38 @@ struct ComposeEditor: NSViewRepresentable {
         textView.typingAttributes = Self.bodyAttributes
         let body = Self.body(for: compose)
         body.enumerateAttribute(.attachment, in: NSRange(location: 0, length: body.length)) { value, _, _ in
-            if let attachment = value as? FreeTimesAttachment { context.coordinator.attachments.append(attachment) }
+            if let attachment = value as? FreeTimesAttachment { coordinator.attachments.append(attachment) }
         }
         textView.textStorage?.setAttributedString(body)
-
-        let scroll = NSScrollView()
-        scroll.documentView = textView
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.drawsBackground = false
-        return scroll
+        return textView
     }
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {}
 
-    final class Coordinator: NSObject, NSTextViewDelegate {
+    final class Coordinator: NSObject, NSTextViewDelegate, @preconcurrency NSLayoutManagerDelegate {
+        weak var textView: NSTextView?
+
+        /// Places each hosted block over its attachment once layout is done, so the block
+        /// moves with the text even when its attachment is outside the area being drawn.
+        func layoutManager(_ layoutManager: NSLayoutManager, didCompleteLayoutFor textContainer: NSTextContainer?, atEnd layoutFinishedFlag: Bool) {
+            placeBlocks()
+        }
+
+        func placeBlocks() {
+            guard let textView, let storage = textView.textStorage, let layout = textView.layoutManager,
+                let container = textView.textContainer
+            else { return }
+            let origin = textView.textContainerOrigin
+            storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+                guard let attachment = value as? FreeTimesAttachment else { return }
+                let glyphs = layout.glyphRange(forCharacterRange: NSRange(location: range.location, length: 1), actualCharacterRange: nil)
+                let frame = layout.boundingRect(forGlyphRange: glyphs, in: container).offsetBy(dx: origin.x, dy: origin.y)
+                let host = attachment.cell.hostedView()
+                if host.superview !== textView { textView.addSubview(host) }
+                if host.frame != frame { host.frame = frame }
+            }
+        }
+
         /// Drops the hosted block when the user deletes its attachment.
         func textDidChange(_ notification: Notification) {
             guard let storage = (notification.object as? NSTextView)?.textStorage else { return }
