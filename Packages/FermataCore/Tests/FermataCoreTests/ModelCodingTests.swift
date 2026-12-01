@@ -50,6 +50,14 @@ struct ModelCodingTests {
         #expect(try JSONDecoder().decode(OutboxAction.self, from: data) == action)
     }
 
+    /// Snoozes are Fermata-only state keyed by the Message-ID header (task 1.0b).
+    @Test func snoozeRoundTrips() throws {
+        let snooze = Snooze(
+            id: UUID(), accountID: UUID(), messageIDHeader: "<one@example.test>",
+            until: Self.start.addingTimeInterval(3600), modifiedAt: Self.start)
+        #expect(try JSONDecoder().decode(Snooze.self, from: JSONEncoder().encode(snooze)) == snooze)
+    }
+
     @Test func newAccountHasAgentAccessOff() {
         let account = Account(
             id: UUID(), provider: .iCloud, serviceName: "iCloud", displayName: "Personal",

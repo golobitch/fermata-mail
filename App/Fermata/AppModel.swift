@@ -17,6 +17,7 @@ import Observation
     var messages: [Message] { didSet { listRevision += 1 } }
     var bodies: [MessageBody]
     var attachments: [Attachment] { didSet { listRevision += 1 } }
+    var snoozes: [Snooze] { didSet { listRevision += 1 } }
     var calendars: [EventCalendar]
     var events: [Event] { didSet { listRevision += 1 } }
     var attendees: [Attendee]
@@ -50,6 +51,7 @@ import Observation
         messages = fixtures.messages
         bodies = fixtures.bodies
         attachments = fixtures.attachments
+        snoozes = fixtures.snoozes
         calendars = fixtures.calendars
         events = fixtures.events
         attendees = fixtures.attendees

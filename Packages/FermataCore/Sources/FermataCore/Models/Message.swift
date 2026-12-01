@@ -22,7 +22,6 @@ public struct Message: Codable, Sendable, Hashable, Identifiable {
     public var date: Date
     public var isRead: Bool
     public var isFlagged: Bool
-    public var snoozedUntil: Date?
     public var listUnsubscribe: String?
     public var listUnsubscribePost: String?
     public var listID: String?
@@ -32,7 +31,7 @@ public struct Message: Codable, Sendable, Hashable, Identifiable {
         id: UUID, accountID: UUID, threadID: UUID, mailboxIDs: [UUID], providerID: String,
         messageIDHeader: String, from: EmailAddress, to: [EmailAddress], cc: [EmailAddress],
         subject: String, snippet: String, date: Date, isRead: Bool, isFlagged: Bool,
-        snoozedUntil: Date? = nil, listUnsubscribe: String? = nil, listUnsubscribePost: String? = nil,
+        listUnsubscribe: String? = nil, listUnsubscribePost: String? = nil,
         listID: String? = nil, authentication: AuthenticationResult? = nil
     ) {
         self.id = id
@@ -49,7 +48,6 @@ public struct Message: Codable, Sendable, Hashable, Identifiable {
         self.date = date
         self.isRead = isRead
         self.isFlagged = isFlagged
-        self.snoozedUntil = snoozedUntil
         self.listUnsubscribe = listUnsubscribe
         self.listUnsubscribePost = listUnsubscribePost
         self.listID = listID

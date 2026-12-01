@@ -52,6 +52,7 @@ enum MessageListModel {
         let sent = model.mailboxIDs(role: .sent)
         let accounts = Dictionary(uniqueKeysWithValues: model.accounts.map { ($0.id, $0) })
         let chips = dateChips(model)
+        let snoozed = Set(model.snoozes.map { SnoozeKey(accountID: $0.accountID, messageIDHeader: $0.messageIDHeader) })
         var files: [Message.ID: String] = [:]
         for attachment in model.attachments where files[attachment.messageID] == nil {
             files[attachment.messageID] = attachment.filename
@@ -67,7 +68,7 @@ enum MessageListModel {
             case .allInboxes: return inInbox
             case .today: return inInbox && message.date >= today && message.date < tomorrow
             case .flagged: return inInbox && message.isFlagged
-            case .snoozed: return message.snoozedUntil != nil
+            case .snoozed: return snoozed.contains(SnoozeKey(accountID: message.accountID, messageIDHeader: message.messageIDHeader))
             case .drafts: return !drafts.isDisjoint(with: message.mailboxIDs)
             case .sent: return !sent.isDisjoint(with: message.mailboxIDs)
             case .account(let id): return inInbox && message.accountID == id
@@ -136,6 +137,12 @@ enum MessageListModel {
             }
         }
         return chips
+    }
+
+    /// A snooze names its message by account and Message-ID header (task 1.0b).
+    private struct SnoozeKey: Hashable {
+        let accountID: Account.ID
+        let messageIDHeader: String
     }
 
     static func chip(_ date: Date, allDay: Bool, _ calendar: Calendar) -> String {

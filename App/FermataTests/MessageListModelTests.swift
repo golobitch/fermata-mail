@@ -62,6 +62,24 @@ struct MessageListModelTests {
         #expect(items(MessageListModel.rows(.drafts, filter: .all, model: model)).count == 2)
     }
 
+    /// Task 1.0b: a snooze names its message by account and Message-ID header.
+    @Test func snoozedSelectionListsSnoozedMessages() throws {
+        let model = try fixtureModel()
+        let ana = try #require(model.messages.first { $0.id == FixtureIDs.anaMessage })
+        model.snoozes = [Snooze(id: UUID(), accountID: ana.accountID, messageIDHeader: ana.messageIDHeader,
+                                until: model.now.addingTimeInterval(3600), modifiedAt: model.now)]
+        #expect(items(MessageListModel.rows(.snoozed, filter: .all, model: model)).map(\.id) == [ana.id])
+    }
+
+    @Test func snoozeForAnotherAccountDoesNotMatch() throws {
+        let model = try fixtureModel()
+        let ana = try #require(model.messages.first { $0.id == FixtureIDs.anaMessage })
+        let other = try #require(model.accounts.first { $0.id != ana.accountID })
+        model.snoozes = [Snooze(id: UUID(), accountID: other.id, messageIDHeader: ana.messageIDHeader,
+                                until: model.now.addingTimeInterval(3600), modifiedAt: model.now)]
+        #expect(items(MessageListModel.rows(.snoozed, filter: .all, model: model)).isEmpty)
+    }
+
     /// RF0-3: an empty subject, a 200-character subject and a sender with no name.
     @Test func edgeCaseRowsKeepTheirHeight() throws {
         let model = try fixtureModel(syntheticMessageCount: 3)

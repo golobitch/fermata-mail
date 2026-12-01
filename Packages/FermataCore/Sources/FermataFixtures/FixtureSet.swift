@@ -18,6 +18,8 @@ public struct FixtureSet: Sendable {
     public let messages: [Message]
     public let bodies: [MessageBody]
     public let attachments: [Attachment]
+    /// None in the mock; tests add their own.
+    public let snoozes: [Snooze]
     public let calendars: [EventCalendar]
     public let events: [Event]
     public let attendees: [Attendee]
@@ -44,7 +46,7 @@ public struct FixtureSet: Sendable {
             now: screens.now, timeZone: timeZone,
             accounts: accounts.accounts, mailboxes: accounts.mailboxes,
             threads: mail.threads, messages: mail.messages, bodies: mail.bodies,
-            attachments: mail.attachments,
+            attachments: mail.attachments, snoozes: [],
             calendars: calendar.calendars, events: calendar.events, attendees: calendar.attendees,
             suggestions: mail.suggestions, outbox: agents.outbox, syncStates: [],
             subscriptions: subscriptions.subscriptions, senderRules: subscriptions.senderRules,
