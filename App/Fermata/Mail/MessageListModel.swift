@@ -54,7 +54,19 @@ enum MessageListModel {
         let sent = model.mailboxIDs(role: .sent)
         let accounts = Dictionary(uniqueKeysWithValues: model.accounts.map { ($0.id, $0) })
         let chips = dateChips(model)
-        let snoozed = Set(model.snoozes.map { SnoozeKey(accountID: $0.accountID, messageIDHeader: $0.messageIDHeader) })
+        // Task 2.4 (answer 2): a snoozed message is hidden until its time, then returns to the
+        // top of its inbox, sorted by when it came back, until it is opened.
+        var snoozedUntil: [SnoozeKey: Date] = [:]
+        for snooze in model.snoozes {
+            snoozedUntil[SnoozeKey(accountID: snooze.accountID, messageIDHeader: snooze.messageIDHeader)] = snooze.until
+        }
+        func until(_ message: Message) -> Date? {
+            snoozedUntil.isEmpty ? nil : snoozedUntil[SnoozeKey(accountID: message.accountID, messageIDHeader: message.messageIDHeader)]
+        }
+        func listDate(_ message: Message) -> Date {
+            guard let returned = until(message), returned <= now else { return message.date }
+            return max(returned, message.date)
+        }
         var files: [Message.ID: String] = [:]
         for attachment in model.attachments where files[attachment.messageID] == nil {
             files[attachment.messageID] = attachment.filename
@@ -68,11 +80,12 @@ enum MessageListModel {
         let selected = model.messages.filter { message in
             if let matching { return matching.contains(message.id) }
             let inInbox = !inboxes.isDisjoint(with: message.mailboxIDs)
+            if selection != .snoozed, let until = until(message), until > now { return false }
             switch selection {
             case .allInboxes: return inInbox
             case .today: return inInbox && message.date >= today && message.date < tomorrow
             case .flagged: return inInbox && message.isFlagged
-            case .snoozed: return snoozed.contains(SnoozeKey(accountID: message.accountID, messageIDHeader: message.messageIDHeader))
+            case .snoozed: return until(message).map { $0 > now } ?? false
             case .drafts: return !drafts.isDisjoint(with: message.mailboxIDs)
             case .sent: return !sent.isDisjoint(with: message.mailboxIDs)
             case .account(let id): return inInbox && message.accountID == id
@@ -87,6 +100,7 @@ enum MessageListModel {
             case .attachments: files[message.id] != nil
             }
         }
+        .map { (message: $0, date: listDate($0)) }
         .sorted { $0.date > $1.date }
 
         // Newest first, so days arrive in order: work out each day's title and time label
@@ -96,9 +110,9 @@ enum MessageListModel {
         var dayStart = Date.distantFuture
         var dayEnd = Date.distantFuture
         var dayLabel = ""
-        for message in selected {
-            if message.date < dayStart || message.date >= dayEnd {
-                dayStart = calendar.startOfDay(for: message.date)
+        for (message, date) in selected {
+            if date < dayStart || date >= dayEnd {
+                dayStart = calendar.startOfDay(for: date)
                 dayEnd = calendar.date(byAdding: .day, value: 1, to: dayStart) ?? dayStart
                 let title = dayStart == today ? "Today" : dayStart == yesterday ? "Yesterday" : AppFormat.longDay(dayStart, calendar)
                 dayLabel = dayStart >= weekAgo ? AppFormat.weekday(dayStart, calendar) : AppFormat.shortDay(dayStart, calendar)
@@ -110,7 +124,7 @@ enum MessageListModel {
                 sender: message.from.name ?? message.from.address,
                 accountLabel: account?.displayName ?? "",
                 accountColorHex: account?.colorHex ?? "#5E5E63",
-                timeLabel: dayStart == today ? AppFormat.time(message.date, calendar) : dayLabel,
+                timeLabel: dayStart == today ? AppFormat.time(date, calendar) : dayLabel,
                 subject: message.subject.isEmpty ? "(No subject)" : message.subject,
                 snippet: message.snippet,
                 dateChip: chips[message.id],

@@ -87,6 +87,27 @@ struct MailActionsTests {
         #expect(OutboxNotice.text(for: setup.model) == nil)
     }
 
+    /// Task 2.4: snooze is local (answer 2): a record in the store, no outbox action.
+    @Test func snoozeHidesTheMessageUntilItsTime() throws {
+        let setup = try Self.setUp()
+        MailActions(model: setup.model).snooze([setup.messageID], until: Date().addingTimeInterval(3_600))
+
+        #expect(try setup.store.snapshot().snoozes.count == 1)
+        #expect(try setup.queued().isEmpty)
+        setup.model.apply(try setup.store.snapshot())
+        #expect(!MessageListModel.rows(.allInboxes, filter: .all, model: setup.model).contains { $0.id == setup.messageID.uuidString })
+    }
+
+    @Test func openingAReturnedMessageClearsItsSnooze() throws {
+        let setup = try Self.setUp(read: true)
+        try setup.store.snooze([setup.messageID], until: Date().addingTimeInterval(-60))
+        setup.model.apply(try setup.store.snapshot())
+
+        MailActions(model: setup.model).markShown(setup.messageID)
+
+        #expect(try setup.store.snapshot().snoozes.isEmpty)
+    }
+
     @Test func fixtureModeHasNoOutbox() throws {
         let model = try fixtureModel()
         let id = try #require(model.messages.first).id

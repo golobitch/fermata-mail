@@ -89,6 +89,15 @@ final class SyncController {
         Task { await engine.outboxChanged(account: account) }
     }
 
+    /// Task 2.4: snoozes live only in the store (answer 2).
+    func snooze(_ messages: [Message.ID], until: Date) {
+        try? store.snooze(messages, until: until)
+    }
+
+    func clearReturnedSnooze(of message: Message.ID) {
+        try? store.clearReturnedSnooze(of: message, now: Date())
+    }
+
     func dismissFailure(_ id: OutboxAction.ID) {
         try? store.dismissFailed(id)
     }

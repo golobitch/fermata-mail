@@ -71,6 +71,31 @@ struct MessageListModelTests {
         #expect(items(MessageListModel.rows(.snoozed, filter: .all, model: model)).map(\.id) == [ana.id])
     }
 
+    /// Task 2.4 (answer 2): a snoozed message leaves every inbox view until its time.
+    @Test func snoozedMessageLeavesTheInboxUntilDue() throws {
+        let model = try fixtureModel()
+        let eva = try #require(model.messages.first { $0.from.name == "Eva Petek" })
+        model.snoozes = [Snooze(id: UUID(), accountID: eva.accountID, messageIDHeader: eva.messageIDHeader,
+                                until: model.now.addingTimeInterval(3600), modifiedAt: model.now)]
+
+        #expect(!items(MessageListModel.rows(.allInboxes, filter: .all, model: model)).contains { $0.id == eva.id })
+        #expect(!items(MessageListModel.rows(.account(eva.accountID), filter: .all, model: model)).contains { $0.id == eva.id })
+        #expect(items(MessageListModel.rows(.snoozed, filter: .all, model: model)).map(\.id) == [eva.id])
+    }
+
+    /// Task 2.4: once due it comes back at the top, under Today, until it is opened.
+    @Test func dueSnoozeReturnsToTheTop() throws {
+        let model = try fixtureModel()
+        let eva = try #require(model.messages.first { $0.from.name == "Eva Petek" })
+        model.snoozes = [Snooze(id: UUID(), accountID: eva.accountID, messageIDHeader: eva.messageIDHeader,
+                                until: model.now.addingTimeInterval(-60), modifiedAt: model.now)]
+
+        let rows = MessageListModel.rows(.allInboxes, filter: .all, model: model)
+        #expect(rows.first == .group("Today"))
+        #expect(items(rows).first?.id == eva.id)
+        #expect(items(MessageListModel.rows(.snoozed, filter: .all, model: model)).isEmpty)
+    }
+
     @Test func snoozeForAnotherAccountDoesNotMatch() throws {
         let model = try fixtureModel()
         let ana = try #require(model.messages.first { $0.id == FixtureIDs.anaMessage })

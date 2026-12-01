@@ -52,7 +52,7 @@ struct ReadingPane: View {
         HStack(spacing: 4) {
             ToolbarIcon(label: "Archive", systemImage: "archivebox") { MailActions(model: model).archiveSelection() }
             ToolbarIcon(label: "Delete", systemImage: "trash") { MailActions(model: model).deleteSelection() }
-            ToolbarIcon(label: "Snooze", systemImage: "clock")
+            SnoozeMenu()
             ToolbarIcon(label: "Flag", systemImage: "flag") { MailActions(model: model).toggleFlag() }
             Spacer()
             ToolbarIcon(label: "Reply", systemImage: "arrowshape.turn.up.left")

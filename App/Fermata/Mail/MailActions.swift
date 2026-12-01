@@ -29,8 +29,18 @@ struct MailActions {
         setRead(!ids.allSatisfy { message($0)?.isRead == true }, ids)
     }
 
-    /// Plan call 5: a message the reading pane shows is marked read, as Apple Mail does.
+    /// Task 2.4 (answer 2): local only, a record in the store; no server change.
+    func snooze(_ ids: [Message.ID], until: Date) {
+        guard !ids.isEmpty else { return }
+        model.syncController?.snooze(ids, until: until)
+    }
+
+    func snoozeSelection(until: Date) { snooze(selection, until: until) }
+
+    /// Plan call 5: a message the reading pane shows is marked read, as Apple Mail does. A
+    /// snoozed message that has come back leaves the top of its inbox once opened (task 2.4).
     func markShown(_ id: Message.ID) {
+        model.syncController?.clearReturnedSnooze(of: id)
         guard message(id)?.isRead == false else { return }
         setRead(true, [id])
     }
