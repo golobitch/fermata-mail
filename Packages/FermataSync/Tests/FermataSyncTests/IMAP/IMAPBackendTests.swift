@@ -1,5 +1,6 @@
 import FermataCore
 import Foundation
+import Network
 import Testing
 @testable import FermataSync
 
@@ -286,6 +287,32 @@ struct IMAPBackendTests {
         } catch let error as BackendError {
             guard case .transient = error else { Issue.record("got \(error)"); return }
         }
+    }
+
+    // MARK: Secure connection failures (task 2.0a)
+
+    @Test func untrustedCertificateIsPermanent() async throws {
+        let connections = ReplayConnections([.tlsFailure(errSSLXCertChainInvalid)])
+        do {
+            _ = try await backend(connections).listMailboxes()
+            Issue.record("expected permanent")
+        } catch let error as BackendError {
+            guard case .permanent = error else { Issue.record("got \(error)"); return }
+            #expect(SyncFailure.reason(for: error, mailbox: nil) == "The server's certificate isn't trusted.")
+        }
+    }
+
+    /// Network.framework can also fail the connect itself, before any channel exists.
+    @Test func untrustedCertificateAtConnectIsPermanent() {
+        let error = IMAPErrors.map(NWError.tls(errSSLXCertChainInvalid))
+        guard case .permanent = error else { Issue.record("got \(error)"); return }
+        #expect(SyncFailure.reason(for: error, mailbox: nil) == "The server's certificate isn't trusted.")
+    }
+
+    @Test func otherSecureConnectionFailureSaysSo() {
+        let error = IMAPErrors.map(NWError.tls(errSSLPeerProtocolVersion))
+        guard case .permanent = error else { Issue.record("got \(error)"); return }
+        #expect(SyncFailure.reason(for: error, mailbox: nil) == "Couldn't set up a secure connection to the server.")
     }
 
     @Test func closedConnectionIsTransient() async throws {

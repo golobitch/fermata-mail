@@ -22,6 +22,12 @@ enum AccountsSettingsModel {
         return "Synced \(AppFormat.relative(last, now: now, calendar))"
     }
 
+    /// Why a sync is failing, for the row's second line (task 2.0a).
+    static func detail(for account: Account) -> String? {
+        guard case .failing(let reason) = account.syncStatus else { return nil }
+        return reason
+    }
+
     /// How far the first sync has got; `nil` once it has finished (task 1.9).
     static func progress(for account: Account, messageCount: Int) -> String? {
         guard account.syncsMail, account.syncStatus == .ok, account.lastSyncedAt == nil else { return nil }

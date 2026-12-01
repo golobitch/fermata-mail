@@ -22,6 +22,17 @@ struct AccountsSettingsModelTests {
 
 /// Task 1.9: rows of accounts in the store.
 struct StoreAccountRowTests {
+    /// Task 2.0a: the row says why a sync is failing.
+    @Test func failingAccountShowsItsReason() {
+        var account = iCloudAccount()
+        account.syncStatus = .failing(reason: "The server refused to list mailboxes.")
+        #expect(AccountsSettingsModel.detail(for: account) == "The server refused to list mailboxes.")
+        account.syncStatus = .ok
+        #expect(AccountsSettingsModel.detail(for: account) == nil)
+        account.syncStatus = .needsSignIn
+        #expect(AccountsSettingsModel.detail(for: account) == nil)
+    }
+
     @Test func firstSyncShowsProgress() throws {
         let model = try fixtureModel()
         var account = iCloudAccount()

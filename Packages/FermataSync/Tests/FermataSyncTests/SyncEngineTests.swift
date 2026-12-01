@@ -321,6 +321,49 @@ struct SyncEngineTests {
         await engine.stop()
     }
 
+    // MARK: Errors on the account row (task 2.0a)
+
+    struct Refusal: Error {}
+    static let lost = BackendError.transient(underlying: URLError(.notConnectedToInternet))
+
+    @Test func repeatedConnectionFailuresShowOnTheAccount() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        await backend.scriptList(.failure(Self.lost), .failure(Self.lost), .failure(Self.lost), .success(()))
+        let worker = worker(backend)
+
+        for _ in 1...2 { await #expect(throws: BackendError.self) { try await worker.runPass() } }
+        #expect(try store.accounts().first?.syncStatus == .ok, "two failed passes stay quiet")
+        await #expect(throws: BackendError.self) { try await worker.runPass() }
+        #expect(try store.accounts().first?.syncStatus == .failing(reason: "Couldn't connect to the server. Fermata keeps trying."))
+
+        try await worker.runPass()
+        #expect(try store.accounts().first?.syncStatus == .ok, "a clean pass clears it")
+    }
+
+    @Test func refusedMailboxListShowsAtOnce() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        await backend.scriptList(.failure(.permanent(underlying: Refusal())), .success(()))
+        let clock = ManualClock()
+        let engine = SyncEngine(store: store, backend: { _ in backend }, parseBody: Self.parse, clock: clock)
+        await engine.start()
+
+        #expect(try await eventually("backing off 1 s") { clock.hasSleeper(endingIn: .seconds(1)) })
+        #expect(try store.accounts().first?.syncStatus == .failing(reason: "The server refused to list mailboxes."))
+        clock.advance(by: .seconds(1))
+        #expect(try await eventually("tried again") { await backend.listCalls == 2 })
+        #expect(try await eventually("cleared") { (try? store.accounts().first?.syncStatus) == .ok })
+        await engine.stop()
+    }
+
+    @Test func refusedMailboxShowsItsName() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX", "Archive"])
+        await backend.script("Archive", .failure(.permanent(underlying: Refusal())))
+
+        try await worker(backend).runPass()
+
+        #expect(try store.accounts().first?.syncStatus == .failing(reason: "“Archive”: the server refused a request."))
+    }
+
     /// Task 1.5: a change pushed by the backend (IMAP IDLE) runs a pass without waiting for the poll.
     @Test func pushedChangeRunsAPass() async throws {
         let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])

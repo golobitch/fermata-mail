@@ -18,6 +18,8 @@ enum IMAPSessionError: Error, Equatable {
     case unexpected(String)
     /// The server returned nothing for the UID: the message was moved or deleted.
     case noSuchMessage
+    /// TLS refused the connection (task 2.0a).
+    case secureConnection(SecureConnectionError)
 }
 
 /// One IMAP connection (task 1.5; from the task 1.3 spike, candidate A). swift-nio-imap parses
@@ -535,7 +537,11 @@ final class ResponseForwarder: ChannelInboundHandler {
     /// rejects, is unexpected. Only the error's type is kept, never its contents.
     func errorCaught(context: ChannelHandlerContext, error: any Error) {
         let isTransport = error is NWError || error is ChannelError || error is IOError
-        queue.end(isTransport ? .connectionClosed : .unexpected(String(describing: type(of: error))))
+        if let secure = SecureConnectionError.from(error) {
+            queue.end(.secureConnection(secure))
+        } else {
+            queue.end(isTransport ? .connectionClosed : .unexpected(String(describing: type(of: error))))
+        }
         context.close(promise: nil)
     }
 }

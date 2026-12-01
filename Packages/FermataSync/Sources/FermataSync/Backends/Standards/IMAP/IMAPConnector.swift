@@ -173,6 +173,8 @@ enum MailboxRoles {
 enum IMAPErrors {
     static func map(_ error: any Error) -> BackendError {
         if let backend = error as? BackendError { return backend }
+        // Network.framework can fail the connect itself on TLS, before any channel exists.
+        if let secure = SecureConnectionError.from(error) { return .permanent(underlying: secure) }
         guard let session = error as? IMAPSessionError else { return .transient(underlying: error) }
         switch session {
         case .commandFailed(let code, _) where code?.contains("AUTHENTICATIONFAILED") == true:
@@ -181,6 +183,8 @@ enum IMAPErrors {
             return .rateLimited(retryAfter: .seconds(60))
         case .serverClosed, .connectionClosed, .timeout:
             return .transient(underlying: session)
+        case .secureConnection(let secure):
+            return .permanent(underlying: secure)
         case .commandFailed, .unexpected, .noSuchMessage:
             return .permanent(underlying: session)
         }

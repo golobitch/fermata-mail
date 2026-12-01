@@ -7,6 +7,7 @@ import Foundation
 /// queue between batches.
 actor AccountWorker {
     static let bodyBatch = 25
+    static let failedPassesBeforeShowing = 3
 
     let accountID: Account.ID
     private let backend: any MailBackend
@@ -28,6 +29,8 @@ actor AccountWorker {
     /// on another device is fetched again from its new mailbox.
     private var skipped: Set<String> = []
     private var backoff = Backoff()
+    /// Header passes that failed in a row (task 2.0a).
+    private var failedPasses = 0
 
     init(accountID: Account.ID, backend: any MailBackend, store: MailStore, parseBody: @escaping BodyParser,
          clock: any Clock<Duration>, pollInterval: Duration) {
@@ -84,8 +87,20 @@ actor AccountWorker {
     }
 
     /// One header pass and the body downloads after it. Throws what the backend throws, except
-    /// `cursorInvalid` (a full pass follows) and `permanent` (the mailbox or body is skipped).
+    /// `cursorInvalid` (a full pass follows) and a mailbox's or body's `permanent` (that one is
+    /// skipped).
     func runPass() async throws {
+        do {
+            try await syncHeaders()
+        } catch {
+            recordFailedPass(error)
+            throw error
+        }
+        failedPasses = 0
+        try await downloadBodies()
+    }
+
+    private func syncHeaders() async throws {
         let remote = try await backend.listMailboxes()
         let mailboxes = try store.saveMailboxes(
             remote.map { Mailbox(id: UUID(), accountID: accountID, name: $0.name, role: $0.role, providerID: $0.id.rawValue, unreadCount: 0) },
@@ -95,7 +110,7 @@ actor AccountWorker {
             do {
                 try await sync(mailbox)
             } catch BackendError.permanent(let underlying) {
-                failure = failure ?? "\(mailbox.name): \(underlying)"
+                failure = failure ?? SyncFailure.reason(for: BackendError.permanent(underlying: underlying), mailbox: mailbox.name)
             }
         }
         // Only after every mailbox was seen: a message moved to a mailbox that failed must not vanish.
@@ -103,7 +118,20 @@ actor AccountWorker {
             try store.removeOrphanedMessages(account: accountID)
         }
         try store.setSyncStatus(failure.map { .failing(reason: $0) } ?? .ok, for: accountID, syncedAt: failure == nil ? Date() : nil)
-        try await downloadBodies()
+    }
+
+    /// Task 2.0a: a failure the person should know about reaches the account row. A refusal or an
+    /// untrusted server shows at once; a lost connection after `failedPassesBeforeShowing` passes
+    /// in a row. The loop keeps retrying either way, and the next clean pass clears it.
+    private func recordFailedPass(_ error: any Error) {
+        guard !Task.isCancelled, !(error is CancellationError) else { return }
+        switch error {
+        case BackendError.needsSignIn, BackendError.rateLimited: return
+        case BackendError.permanent: failedPasses = Self.failedPassesBeforeShowing
+        default: failedPasses += 1
+        }
+        guard failedPasses >= Self.failedPassesBeforeShowing else { return }
+        try? store.setSyncStatus(.failing(reason: SyncFailure.reason(for: error, mailbox: nil)), for: accountID)
     }
 
     // MARK: The loop

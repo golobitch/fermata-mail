@@ -17,6 +17,8 @@ enum ReplayStep: Sendable {
     case close
     /// The network fails under the connection, as Network.framework reports a reset.
     case transportError
+    /// TLS fails with this status, as Network.framework reports an untrusted certificate.
+    case tlsFailure(OSStatus)
 }
 
 /// Plays the server side of a script on a socket-free `NIOAsyncTestingChannel`.
@@ -56,6 +58,9 @@ actor ReplayServer {
                 return
             case .transportError:
                 channel.pipeline.fireErrorCaught(NWError.posix(.ECONNRESET))
+                return
+            case .tlsFailure(let status):
+                channel.pipeline.fireErrorCaught(NWError.tls(status))
                 return
             }
         }

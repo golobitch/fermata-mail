@@ -21,6 +21,7 @@ struct AccountsSettings: View {
                     ForEach(Array(model.accounts.enumerated()), id: \.element.id) { index, account in
                         if index > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
                         row(colorHex: account.colorHex, label: account.displayName, meta: meta(for: account),
+                            detail: AccountsSettingsModel.detail(for: account),
                             status: AccountsSettingsModel.status(for: account, now: model.now, model.calendar)) {
                             Toggle("Mail", isOn: AccountsSettingsModel.switchBinding(model, account.id, \.syncsMail)).toggleStyle(.checkbox)
                             Toggle("Calendar", isOn: AccountsSettingsModel.switchBinding(model, account.id, \.syncsCalendar)).toggleStyle(.checkbox)
@@ -115,13 +116,16 @@ struct AccountsSettings: View {
         return "\(meta) · \(progress)"
     }
 
-    private func row<Toggles: View>(colorHex: String, label: String, meta: String, status: String,
+    private func row<Toggles: View>(colorHex: String, label: String, meta: String, detail: String? = nil, status: String,
                                     @ViewBuilder toggles: () -> Toggles) -> some View {
         HStack(spacing: 12) {
             RoundedRectangle(cornerRadius: 4).fill(Color(hex: colorHex)).frame(width: 12, height: 12)
             VStack(alignment: .leading, spacing: 0) {
                 Text(label).font(.system(size: 13, weight: .semibold))
                 Text(meta).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                if let detail {
+                    Text(detail).font(.system(size: 12)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 0)
             HStack(spacing: 14) { toggles() }.font(.system(size: 12))
