@@ -844,13 +844,13 @@ struct AgentRight: Equatable { let label: String; let allowed: Bool }
 
 `PLAN.md`: side by side with the mock at 1440 by 940, each of the seven screens matches in layout, and every link in the mock's prototype has a working equivalent.
 
-- [ ] Run `scripts/check.sh`. Expected: exit 0.
-- [ ] For each screen, run `open -n build/DerivedData/Build/Products/Debug/Fermata.app --args -screen <name>` (`mail`, `calendar`, `compose`, `accounts`, `subscriptions`, `approvals`, `agents`) and compare it side by side with the live mock at the mock's frame size (1440 x 940; Compose 760 x 700; Accounts 1000 x 740; Agents 1000 x 800). List every difference that is not under "Left out" or "Calls made", then fix it or record it below.
-- [ ] Walk all 17 rows of the link table (task 0.3) and the four interactions: compose slots, sweep tick, run and "Show before", approve and undo, the agent server switch.
-- [ ] RF0-5: resize the main window to 1100 x 700 on the Mail, Calendar, Subscriptions and Needs approval screens.
-- [ ] Repeat the 100,000-row scroll check (task 0.4, step 10).
-- [ ] Record the outcome under "Done-when result" below, and get the owner's sign-off before phase 1 starts.
-- [ ] Commit. `git commit -m "docs(plans): record phase 0 done-when result"`
+- [x] Run `scripts/check.sh`. Expected: exit 0.
+- [x] For each screen, run `open -n build/DerivedData/Build/Products/Debug/Fermata.app --args -screen <name>` (`mail`, `calendar`, `compose`, `accounts`, `subscriptions`, `approvals`, `agents`) and compare it side by side with the live mock at the mock's frame size (1440 x 940; Compose 760 x 700; Accounts 1000 x 740; Agents 1000 x 800). List every difference that is not under "Left out" or "Calls made", then fix it or record it below.
+- [x] Walk all 17 rows of the link table (task 0.3) and the four interactions: compose slots, sweep tick, run and "Show before", approve and undo, the agent server switch.
+- [x] RF0-5: resize the main window to 1100 x 700 on the Mail, Calendar, Subscriptions and Needs approval screens.
+- [x] Repeat the 100,000-row scroll check (task 0.4, step 10).
+- [x] Record the outcome under "Done-when result" below, and get the owner's sign-off before phase 1 starts.
+- [x] Commit. `git commit -m "docs(plans): record phase 0 done-when result"`
 
 ## Execution notes
 
@@ -874,4 +874,12 @@ Implemented 2026-12-01 on branch `phase-0-shell`. All eight tasks passed `script
 
 ## Done-when result
 
-Not run yet.
+**Passed, 2026-12-01.** The owner ran the check above:
+
+- all seven screens match the mock in layout at the mock's frame sizes;
+- every link in the prototype has a working equivalent, and the interactions work;
+- there are no differences to record.
+
+At the owner's request, two layout fixes went in before sign-off, each with a failing test first (see "Deferred from the final review" above). `scripts/check.sh` passed afterwards: 53 app tests, package tests, and the iOS builds.
+
+**Signed off** by the owner (golobitch), 2026-12-01. Phase 1 may start.

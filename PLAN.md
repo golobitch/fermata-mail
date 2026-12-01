@@ -149,16 +149,18 @@ public struct OutboxAction: Codable, Sendable, Identifiable {
 
 **Step plan:** [`docs/plans/phase-0-shell.md`](docs/plans/phase-0-shell.md)
 
-- [ ] **0.1 Project skeleton.** Xcode app target plus the three packages, empty but building, wired as local dependencies. Proof: `swift build` passes in each package; `FermataCore` and `FermataSync` also build for a generic iOS destination with `xcodebuild`, and one script runs both builds so every later phase can call it; the app launches to an empty window.
-- [ ] **0.2 Models and fixtures.** `FermataCore/Models` value types for everything section 5 of the spec lists; the `FermataFixtures` target (in the FermataCore package) reproduces the mock's sample data. Proof: a test decodes the fixture set and counts 3 accounts, 8 messages, the week's events.
-- [ ] **0.3 Window shell and sidebar.** Mail/Calendar switch, favourites, agents, accounts, smart mailboxes, navigation to each screen.
-- [ ] **0.4 Mail screen.** Message list (AppKit table behind a SwiftUI wrapper), reading pane with the invite card, Today rail.
-- [ ] **0.5 Calendar screen.** Week grid with overlap layout, now line, inspector. Day and month views can be stubs with real navigation.
-- [ ] **0.6 Compose window.** Fields, editor, free-times block with toggling slots.
-- [ ] **0.7 Settings.** Accounts and Agents panes.
-- [ ] **0.8 Subscriptions and Needs approval screens.** Selection and approve interactions work on fixture state.
+- [x] **0.1 Project skeleton.** Xcode app target plus the three packages, empty but building, wired as local dependencies. Proof: `swift build` passes in each package; `FermataCore` and `FermataSync` also build for a generic iOS destination with `xcodebuild`, and one script runs both builds so every later phase can call it; the app launches to an empty window.
+- [x] **0.2 Models and fixtures.** `FermataCore/Models` value types for everything section 5 of the spec lists; the `FermataFixtures` target (in the FermataCore package) reproduces the mock's sample data. Proof: a test decodes the fixture set and counts 3 accounts, 8 messages, the week's events.
+- [x] **0.3 Window shell and sidebar.** Mail/Calendar switch, favourites, agents, accounts, smart mailboxes, navigation to each screen.
+- [x] **0.4 Mail screen.** Message list (AppKit table behind a SwiftUI wrapper), reading pane with the invite card, Today rail.
+- [x] **0.5 Calendar screen.** Week grid with overlap layout, now line, inspector. Day and month views can be stubs with real navigation.
+- [x] **0.6 Compose window.** Fields, editor, free-times block with toggling slots.
+- [x] **0.7 Settings.** Accounts and Agents panes.
+- [x] **0.8 Subscriptions and Needs approval screens.** Selection and approve interactions work on fixture state.
 
 **Done when:** side by side with the mock at 1440 by 940, each of the seven screens matches in layout, and every link in the mock's prototype has a working equivalent.
+
+**Status:** passed and signed off by the owner on 2026-12-01 (see the step plan's "Done-when result").
 
 ## Phase 1: Store and iCloud mail, read-only
 
