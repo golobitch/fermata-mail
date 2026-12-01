@@ -189,6 +189,8 @@ public struct OutboxAction: Codable, Sendable, Identifiable {
 
 **Goal:** A full day of iCloud mail handled here only.
 
+**Step plan:** [`docs/plans/phase-2-actions-compose.md`](docs/plans/phase-2-actions-compose.md)
+
 - [ ] **2.1 Outbox.** `outbox` table and `OutboxAction` as defined above, with `origin` and `needsApproval` from the start. Proof: enqueue, persist, reload order tests.
 - [ ] **2.2 Outbox runner.** Applies actions in order through the backend, optimistic local state first, retry with backoff on `transient`. Proof: replaying a `.done` action is a no-op; an action interrupted mid-run completes exactly once.
 - [ ] **2.3 IMAP write path and SMTP send.** `apply` for archive, delete, flag, move; `send`. Proof: transcript tests, including **RF-1** (crash after the server accepted the message: on restart the runner finds the Message-ID in Sent and does not send again).
@@ -196,6 +198,7 @@ public struct OutboxAction: Codable, Sendable, Identifiable {
 - [ ] **2.5 Compose, real.** Rich text editor (AppKit), drafts saved to the store and synced, attachments, recipient autocomplete from past mail, account picker.
 - [ ] **2.6 Keyboard map.** Every list and reading-pane action has a shortcut; documented in Settings.
 - [ ] **2.7 Remote-content allow list.** A per-sender allow list (Fermata-only: UUID key, modified-at), with "Load remote content" and "Always for this sender" in the reading pane. A listed sender's images load; scripts never run. Proof: policy tests: an unlisted sender loads nothing; a listed sender loads images but no scripts or frames.
+- [ ] **2.8 Open received attachments.** Downloaded on first open and kept on disk (spec section 5); a message whose only part is an attachment lists it without downloading it. Proof: an attachment opened once online opens offline; a 50 MB single-part PDF lists with no body download. Added by the owner, 2026-12-01.
 
 **Done when:** one full day of iCloud mail is handled in Fermata only, and actions taken with the network off apply after reconnecting.
 
