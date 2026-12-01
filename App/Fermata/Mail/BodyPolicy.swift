@@ -4,17 +4,37 @@ import Foundation
 /// anywhere but `data:`, and links open in the default browser. Three locks, each enough alone:
 /// scripts off in the web view, this Content-Security-Policy, and a content rule list that
 /// blocks every URL.
-enum BodyPolicy {
-    static let contentSecurityPolicy = "default-src 'none'; img-src data:; style-src 'unsafe-inline'"
+/// Whether a message's remote images may load (task 2.7). Nothing else ever loads.
+enum RemoteContent: Equatable, Sendable {
+    case blocked, allowed
+}
 
-    /// WebKit content rules: block everything, then allow `data:` and the empty start page.
-    static let ruleListJSON = """
-        [
-          {"trigger": {"url-filter": ".*"}, "action": {"type": "block"}},
-          {"trigger": {"url-filter": "^data:"}, "action": {"type": "ignore-previous-rules"}},
-          {"trigger": {"url-filter": "^about:blank$"}, "action": {"type": "ignore-previous-rules"}}
+enum BodyPolicy {
+    static let contentSecurityPolicy = contentSecurityPolicy(.blocked)
+
+    /// Images from `imageSchemes` (https in the app) load only when remote content is allowed;
+    /// scripts, frames, fonts, media and stylesheets never do (plan call 9).
+    static func contentSecurityPolicy(_ remote: RemoteContent, imageSchemes: [String] = ["https"]) -> String {
+        let images = remote == .allowed ? " " + imageSchemes.map { "\($0):" }.joined(separator: " ") : ""
+        return "default-src 'none'; img-src data:\(images); style-src 'unsafe-inline'"
+    }
+
+    static let ruleListJSON = ruleListJSON(.blocked)
+
+    /// WebKit content rules: block everything, then allow `data:`, the empty start page, and,
+    /// when remote content is allowed, images from `imageSchemes`.
+    static func ruleListJSON(_ remote: RemoteContent, imageSchemes: [String] = ["https"]) -> String {
+        var rules = [
+            #"{"trigger": {"url-filter": ".*"}, "action": {"type": "block"}}"#,
+            #"{"trigger": {"url-filter": "^data:"}, "action": {"type": "ignore-previous-rules"}}"#,
+            #"{"trigger": {"url-filter": "^about:blank$"}, "action": {"type": "ignore-previous-rules"}}"#,
         ]
-        """
+        if remote == .allowed {
+            let schemes = imageSchemes.joined(separator: "|")
+            rules.append(#"{"trigger": {"url-filter": "^(\#(schemes))://", "resource-type": ["image"]}, "action": {"type": "ignore-previous-rules"}}"#)
+        }
+        return "[\n" + rules.joined(separator: ",\n") + "\n]"
+    }
 
     enum Decision: Equatable {
         case allow
@@ -32,13 +52,11 @@ enum BodyPolicy {
         return .cancel
     }
 
-    /// The body with the security policy as the first element of its head, so it covers
-    /// everything that follows.
-    static func document(for html: String) -> String {
-        let meta = "<meta http-equiv=\"Content-Security-Policy\" content=\"\(contentSecurityPolicy)\">"
-        if let head = html.range(of: "<head(\\s[^>]*)?>", options: [.regularExpression, .caseInsensitive]) {
-            return html.replacingCharacters(in: head, with: html[head] + meta)
-        }
-        return "<head>" + meta + "</head>" + html
+    /// The body with the security policy as the document's very first element (task 2.7): a
+    /// meta before anything else starts the head, so WebKit applies it whatever the message
+    /// puts first. DNS prefetching is off as well, so a link's host isn't looked up.
+    static func document(for html: String, remote: RemoteContent = .blocked, imageSchemes: [String] = ["https"]) -> String {
+        "<meta http-equiv=\"Content-Security-Policy\" content=\"\(contentSecurityPolicy(remote, imageSchemes: imageSchemes))\">"
+            + "<meta http-equiv=\"x-dns-prefetch-control\" content=\"off\">" + html
     }
 }

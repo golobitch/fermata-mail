@@ -10,7 +10,7 @@ public final class AppDatabase: Sendable {
 
     /// Tables holding Fermata-only state (spec section 5): UUID keys and a modified-at.
     /// Later phases append theirs.
-    public static let fermataOnlyTables = ["snooze", "outbox", "draft"]
+    public static let fermataOnlyTables = ["snooze", "outbox", "draft", "remote_content_sender"]
 
     let writer: any DatabaseWriter
 

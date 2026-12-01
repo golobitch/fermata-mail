@@ -11,6 +11,14 @@ extension AppDatabase {
             try db.alter(table: "sync_state") { t in t.add(column: "in_full_pass", .boolean).notNull().defaults(to: false) }
         }
         migrator.registerMigration("v2-outbox", migrate: createOutbox)
+        migrator.registerMigration("v2-remote-content") { db in
+            // Task 2.7: senders whose remote images load; one row per lower-cased address.
+            try db.create(table: "remote_content_sender") { t in
+                t.primaryKey("id", .blob)
+                t.column("address", .text).notNull().unique()
+                t.column("modified_at", .datetime).notNull()
+            }
+        }
         migrator.registerMigration("v2-draft") { db in
             // Task 2.4: what Compose edits; addresses, attachments and references are JSON.
             try db.create(table: "draft") { t in

@@ -15,10 +15,13 @@ public struct MailSnapshot: Sendable, Equatable {
     public var snoozes: [Snooze]
     /// Outbox actions that failed for good, until the person dismisses them (task 2.2).
     public var failedActions: [OutboxAction]
+    /// Lower-cased addresses whose remote images load (task 2.7).
+    public var remoteContentSenders: Set<String>
 
     public init(
         accounts: [Account], mailboxes: [Mailbox], threads: [MailThread], messages: [Message],
-        bodiedMessageIDs: Set<Message.ID>, attachments: [Attachment], snoozes: [Snooze], failedActions: [OutboxAction] = []
+        bodiedMessageIDs: Set<Message.ID>, attachments: [Attachment], snoozes: [Snooze], failedActions: [OutboxAction] = [],
+        remoteContentSenders: Set<String> = []
     ) {
         self.accounts = accounts
         self.mailboxes = mailboxes
@@ -28,6 +31,7 @@ public struct MailSnapshot: Sendable, Equatable {
         self.attachments = attachments
         self.snoozes = snoozes
         self.failedActions = failedActions
+        self.remoteContentSenders = remoteContentSenders
     }
 }
 
@@ -428,6 +432,7 @@ public struct MailStore: Sendable {
             bodiedMessageIDs: Set(try UUID.fetchAll(db, sql: "SELECT message_id FROM message_body")),
             attachments: try AttachmentRecord.order(sql: "rowid").fetchAll(db).map(\.model),
             snoozes: try SnoozeRecord.order(sql: "rowid").fetchAll(db).map(\.model),
-            failedActions: try OutboxRecord.filter(Column("state") == "failed").order(Column("position")).fetchAll(db).map(\.model))
+            failedActions: try OutboxRecord.filter(Column("state") == "failed").order(Column("position")).fetchAll(db).map(\.model),
+            remoteContentSenders: Set(try String.fetchAll(db, sql: "SELECT address FROM remote_content_sender")))
     }
 }

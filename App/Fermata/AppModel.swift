@@ -39,6 +39,9 @@ import Observation
         let until: Date
     }
     var pendingSend: PendingSend?
+    /// Task 2.7: senders whose remote images load (lower-cased), and messages loaded once.
+    var remoteContentSenders: Set<String> = []
+    var loadedRemoteContent: Set<Message.ID> = []
     /// Bumped by the Search command (⌥⌘F) to put the cursor in the search field (task 2.6).
     var searchFocusRequests = 0
     /// Where a draft's attached files are copied, one folder per draft (task 2.5c).
@@ -136,6 +139,7 @@ import Observation
         attachments = snapshot.attachments
         snoozes = snapshot.snoozes
         failedActions = snapshot.failedActions
+        remoteContentSenders = snapshot.remoteContentSenders
     }
 
     /// The message's body: from the fixtures, or in store mode read from the store once the

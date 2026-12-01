@@ -44,6 +44,7 @@ enum KeyboardMap {
         Entry(action: "Mark as Read or Unread", key: "u", modifiers: [.shift, .command]),
         Entry(action: "Snooze Until Tomorrow", key: "s", modifiers: [.control, .command]),
         Entry(action: "Search", key: "f", modifiers: [.option, .command]),
+        Entry(action: "Load Remote Content", key: "i", modifiers: [.shift, .command]),
         Entry(action: "Next Message", key: .downArrow, modifiers: []),
         Entry(action: "Previous Message", key: .upArrow, modifiers: []),
         Entry(action: "Bold", key: "b", modifiers: .command),
@@ -101,6 +102,10 @@ struct MessageCommands: Commands {
                         .keyboardShortcut(option.title == "Tomorrow" ? KeyboardMap.shortcut("Snooze Until Tomorrow") : nil)
                 }
             }
+            Button("Load Remote Content") {
+                if let id = model.navigator.selectedMessageID { model.loadedRemoteContent.insert(id) }
+            }
+            .keyboardShortcut(for: "Load Remote Content")
             Divider()
             Button("Search") { model.searchFocusRequests += 1 }.keyboardShortcut(for: "Search")
         }

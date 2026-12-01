@@ -6,18 +6,19 @@ import WebKit
 /// reading pane. Links open in the default browser.
 struct MessageBodyView: View {
     let html: String
+    var remote: RemoteContent = .blocked
     let openLink: (URL) -> Void
     @State private var height: CGFloat = 120
 
     var body: some View {
-        BodyWebView(html: html, openLink: openLink, height: $height)
+        BodyWebView(html: html, remote: remote, openLink: openLink, height: $height)
             .frame(height: height)
     }
 }
 
 /// Builds and loads web views for message bodies, with every lock from `BodyPolicy` on.
 enum BodyWebKit {
-    private static var ruleList: WKContentRuleList?
+    private static var ruleLists: [String: WKContentRuleList] = [:]
 
     /// A web view with page scripts off and no stored website data. Tests add scheme handlers.
     static func makeWebView(schemeHandlers: [String: any WKURLSchemeHandler] = [:]) -> WKWebView {
@@ -30,23 +31,26 @@ enum BodyWebKit {
         return WKWebView(frame: .zero, configuration: configuration)
     }
 
-    /// Adds the blocking rule list, then loads the body with the security policy in its head.
-    static func load(_ html: String, in webView: WKWebView, delegate: BodyNavigationDelegate) async throws {
-        let rules = try await compiledRuleList()
+    /// Adds the rule list for `remote`, then loads the body with the security policy first.
+    /// Tests pass their own scheme for "remote" images.
+    static func load(_ html: String, remote: RemoteContent = .blocked, imageSchemes: [String] = ["https"],
+                     in webView: WKWebView, delegate: BodyNavigationDelegate) async throws {
+        let rules = try await compiledRuleList(remote, imageSchemes: imageSchemes)
         let content = webView.configuration.userContentController
         content.removeAllContentRuleLists()
         content.add(rules)
         webView.navigationDelegate = delegate
         delegate.expectInitialLoad()
-        webView.loadHTMLString(BodyPolicy.document(for: html), baseURL: nil)
+        webView.loadHTMLString(BodyPolicy.document(for: html, remote: remote, imageSchemes: imageSchemes), baseURL: nil)
     }
 
-    private static func compiledRuleList() async throws -> WKContentRuleList {
-        if let ruleList { return ruleList }
+    private static func compiledRuleList(_ remote: RemoteContent, imageSchemes: [String]) async throws -> WKContentRuleList {
+        let identifier = remote == .blocked ? "fermata-message-body" : "fermata-message-body-images-" + imageSchemes.joined(separator: "-")
+        if let cached = ruleLists[identifier] { return cached }
         guard let compiled = try await WKContentRuleListStore.default().compileContentRuleList(
-            forIdentifier: "fermata-message-body", encodedContentRuleList: BodyPolicy.ruleListJSON)
+            forIdentifier: identifier, encodedContentRuleList: BodyPolicy.ruleListJSON(remote, imageSchemes: imageSchemes))
         else { throw URLError(.cannotParseResponse) }
-        ruleList = compiled
+        ruleLists[identifier] = compiled
         return compiled
     }
 }
@@ -98,6 +102,7 @@ final class BodyNavigationDelegate: NSObject, WKNavigationDelegate {
 /// The AppKit web view behind `MessageBodyView`.
 private struct BodyWebView: NSViewRepresentable {
     let html: String
+    let remote: RemoteContent
     let openLink: (URL) -> Void
     @Binding var height: CGFloat
 
@@ -112,15 +117,17 @@ private struct BodyWebView: NSViewRepresentable {
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
-        guard context.coordinator.loadedHTML != html else { return }
+        guard context.coordinator.loadedHTML != html || context.coordinator.loadedRemote != remote else { return }
         context.coordinator.loadedHTML = html
+        context.coordinator.loadedRemote = remote
         let delegate = context.coordinator.delegate
-        Task { try? await BodyWebKit.load(html, in: webView, delegate: delegate) }
+        Task { try? await BodyWebKit.load(html, remote: remote, in: webView, delegate: delegate) }
     }
 
     final class Coordinator {
         let delegate: BodyNavigationDelegate
         var loadedHTML: String?
+        var loadedRemote: RemoteContent?
 
         init(delegate: BodyNavigationDelegate) {
             self.delegate = delegate

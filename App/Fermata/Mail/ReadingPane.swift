@@ -34,7 +34,14 @@ struct ReadingPane: View {
     @ViewBuilder private var messageBody: some View {
         switch pane.body {
         case .html(let html):
-            MessageBodyView(html: html) { url in NSWorkspace.shared.open(url) }
+            let message = model.messages.first { $0.id == pane.messageID }
+            let remote = message.map { RemoteContentDecision.mode(for: $0, model: model) } ?? .blocked
+            VStack(alignment: .leading, spacing: 12) {
+                if let message, remote == .blocked, RemoteContentDecision.hasRemoteContent(html) {
+                    RemoteContentBar(message: message)
+                }
+                MessageBodyView(html: html, remote: remote) { url in NSWorkspace.shared.open(url) }
+            }
         case .paragraphs(let paragraphs):
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in

@@ -119,6 +119,11 @@ final class SyncController {
         perform(.deleteDraft(messageIDHeader: messageIDHeader), account: account)
     }
 
+    /// Task 2.7: "Always for this sender".
+    func allowRemoteContent(from address: String) {
+        try? store.allowRemoteContent(from: address)
+    }
+
     func references(of message: Message.ID) -> [String] {
         (try? store.references(of: message)) ?? []
     }

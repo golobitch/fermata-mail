@@ -25,14 +25,14 @@ struct MessageBodyViewTests {
         let window: NSWindow
     }
 
-    private func render(_ html: String, probe: ProbeSchemeHandler = ProbeSchemeHandler()) async throws -> Rendered {
+    func render(_ html: String, probe: ProbeSchemeHandler = ProbeSchemeHandler(), remote: RemoteContent = .blocked) async throws -> Rendered {
         let webView = BodyWebKit.makeWebView(schemeHandlers: ["fermata-probe": probe])
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.borderless], backing: .buffered, defer: false)
         window.contentView = webView
         let delegate = BodyNavigationDelegate(openLink: { _ in })
         var finished = false
         delegate.onFinish = { finished = true }
-        try await BodyWebKit.load(html, in: webView, delegate: delegate)
+        try await BodyWebKit.load(html, remote: remote, imageSchemes: ["fermata-probe"], in: webView, delegate: delegate)
         let deadline = ContinuousClock.now + .seconds(15)
         while !finished, ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(20))
@@ -87,10 +87,13 @@ struct MessageBodyViewTests {
         #expect(BodyPolicy.decide(url: blank, isLinkActivation: false, isInitialLoad: false) == .cancel)
     }
 
+    /// Task 2.7 (backlog): the policy is the document's very first element, whatever comes
+    /// before the message's own head, so WebKit always applies it.
     @Test func securityPolicyComesFirstInHead() {
-        let document = BodyPolicy.document(for: "<html><HEAD><link rel=stylesheet href=x></HEAD><body>Hi</body></html>")
         let meta = "<meta http-equiv=\"Content-Security-Policy\" content=\"\(BodyPolicy.contentSecurityPolicy)\">"
-        #expect(document.contains("<HEAD>" + meta + "<link"))
-        #expect(BodyPolicy.document(for: "Just text").hasPrefix("<head>" + meta + "</head>"))
+        for html in ["<html><HEAD><link rel=stylesheet href=x></HEAD><body>Hi</body></html>", "Just text",
+                     "Text before<head><title>t</title></head>"] {
+            #expect(BodyPolicy.document(for: html).hasPrefix(meta), "\(html)")
+        }
     }
 }
