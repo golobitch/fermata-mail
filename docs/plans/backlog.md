@@ -46,3 +46,4 @@ Unless marked otherwise, entries come from the phase 0 final review (2026-12-01)
 ## Sync
 
 - **IMAP servers without QRESYNC report no removals between full passes.** `IMAPBackend` learns of deleted messages only from VANISHED, so on a server with CONDSTORE alone, or neither, a message deleted elsewhere stays until the next full pass. iCloud has QRESYNC, so phase 1 is unaffected. Fix: compare the UID list (`UID SEARCH ALL`) with the store's for such servers. Likely home: 8.4. (Found in task 1.5, 2026-12-01.)
+- **The account row's Mail and Calendar switches don't persist in store mode.** In Accounts settings they edit the in-memory model only; the next store snapshot puts them back. Likely home: phase 4, when Calendar sync makes the switches mean something. (Found in task 1.9, 2026-12-01.)
