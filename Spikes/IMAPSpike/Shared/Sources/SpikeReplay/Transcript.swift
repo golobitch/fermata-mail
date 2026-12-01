@@ -57,6 +57,18 @@ public enum Transcript {
         return steps
     }
 
+    /// IDLE that the client ends itself: after DONE, the server answers with IDLE's tag.
+    public static var idleThenDone: [ReplayStep] {
+        [
+            .server("* OK [CAPABILITY IMAP4rev1 IDLE] Fermata replay server ready\r\n"),
+            .client("IDLE"),
+            .server("+ idling\r\n"),
+            .server("* 4243 EXISTS\r\n"),
+            .client("DONE"),
+            .server("<tag> OK IDLE terminated\r\n"),
+        ]
+    }
+
     static let plainBodyStructure = "(\"TEXT\" \"PLAIN\" (\"CHARSET\" \"UTF-8\") NIL NIL \"7BIT\" 12 1 NIL NIL NIL NIL)"
 
     /// A multipart/mixed BODYSTRUCTURE with 80 attachments: about 17 KiB on one line, over the

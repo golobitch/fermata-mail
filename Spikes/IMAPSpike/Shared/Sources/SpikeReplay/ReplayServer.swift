@@ -33,7 +33,9 @@ public actor ReplayServer {
             case .server(let text):
                 try await send(text.replacing("<tag>", with: tag))
             case .client(let expected):
-                tag = try await awaitCommand(expected)
+                let commandTag = try await awaitCommand(expected)
+                // DONE has no tag of its own: the server answers with the IDLE command's tag.
+                if expected != "DONE" { tag = commandTag }
             case .close:
                 try await channel.close()
             }
