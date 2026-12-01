@@ -103,7 +103,7 @@ Sources: [Manage App Audience](https://support.google.com/cloud/answer/15549945)
 | `mailbox` | Folders and Gmail labels | A message can sit in several |
 | `thread` | Conversation grouping | Gmail thread ID, or built from headers for IMAP |
 | `message` | Headers, flags, snippet, provider IDs, list headers, authentication result | Indexed by date and thread |
-| `message_body` | Plain text and sanitised HTML | Fetched lazily, kept for offline |
+| `message_body` | Plain text and sanitised HTML | Text parts downloaded in the background, newest first, after headers; an opened message goes first. Kept for offline. |
 | `attachment` | Metadata and a path on disk | Downloaded on first open |
 | `calendar` | One row per calendar, including local ones | Local calendars have no account |
 | `event` | Start, end, recurrence rule, location, source message | Links back to its thread |
@@ -201,6 +201,7 @@ Calls made by Claude, open to change before phase 0.
 | macOS target | Current macOS only | One user |
 | Unsubscribe | Header-based only for MVP | Confirmed by owner |
 | Name | Fermata | Chosen by owner. Product name is "Fermata", not "Fermata Mail". Preferred domain: fermata-mail.com, with a no-hyphen or get- variant if free. No trademark search done yet. |
+| Message bodies | Text parts download in the background, newest first; attachments only when opened | Offline search covers body text. Decided by the owner, 2026-12-01 |
 
 Still open: open source or closed; whether to pre-tick subscriptions; server-side Gmail filters for blocks (needs another scope) or local rules only; for v2, whether the iPhone app needs instant new-mail notifications (section 2).
 
