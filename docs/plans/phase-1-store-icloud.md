@@ -140,7 +140,7 @@ Sources: each project's GitHub repository (README, `Package.swift`, releases, is
 | **What it is** | Three layers: a parser and encoder (`NIOIMAPCore`); client and server channel handlers (`NIOIMAP`); and an async connection (`IMAPCommands`) with TLS, tagging, IDLE and auth, but no reconnection | Full client on top of swift-nio-imap: IMAP actor with IDLE and recovery, SMTP, MIME/EML parser | Full client: IMAP, SMTP, MIME |
 | **TLS** | NIOSSL; `IMAPCommands` hard-codes `clientDefault` (issue #883) | NIOSSL | OpenSSL |
 | **Replays a transcript without a socket** | Yes (`EmbeddedChannel`) | Yes (`EmbeddedChannel`) | No |
-| **Its own statement or known risks** | README: "not yet ready for use in production". #895: a BODYSTRUCTURE over 8 KiB throws (fixed on `main`, not yet released). #860: BYE during IDLE never reaches the client | Pins an unreleased swift-nio-imap commit for the #895 fix. QRESYNC only partly supported. No COMPRESS | Binary xcframework from 2020; no Swift 6 |
+| **Its own statement or known risks** | README: "not yet ready for use in production". #895: a BODYSTRUCTURE over 8 KiB throws with the default buffer; the spike found the configurable buffer (#849) is in 0.5.0. #860: BYE during IDLE never reaches the client; in 0.5.0 the spike sees it arrive as an untagged `bye` status | Pins an unreleased swift-nio-imap commit for the #895 fix. QRESYNC only partly supported. No COMPRESS | Binary xcframework from 2020; no Swift 6 |
 
 **iCloud** (`imap.mail.me.com:993`, TLS, app-specific password):
 - It accepts `AUTHENTICATE PLAIN` (2022 report).
@@ -191,7 +191,7 @@ Weighed, but not gates: how much code we must own, maintenance signals, API chur
 
 ### Steps
 
-- [ ] **Step 1: Scaffold the spike.** `Spikes/IMAPSpike/Package.swift` (tools 6.4, macOS 27 and iOS 27, Swift 6 mode) has:
+- [x] **Step 1: Scaffold the spike.** Done 2026-12-01 as three packages, `Spikes/IMAPSpike/Shared`, `A` and `B` (ledger rulings: SwiftMail's commit pin cannot share a graph with A's 0.5.0). As planned: `Spikes/IMAPSpike/Package.swift` (tools 6.4, macOS 27 and iOS 27, Swift 6 mode) has:
   - targets `SpikeA` and `SpikeB` (libraries, one per candidate);
   - an executable `imap-spike`;
   - a test target `IMAPSpikeTests`.
@@ -202,7 +202,7 @@ Weighed, but not gates: how much code we must own, maintenance signals, API chur
   - SwiftMail 1.18.x.
 
   `check.sh` does not build `Spikes/`.
-- [ ] **Step 2: Write the replay tests first.** A hand-written synthetic transcript in `Tests/IMAPSpikeTests/Transcripts/session.txt` contains no real mail:
+- [x] **Step 2: Write the replay tests first.** Done; the transcript is Swift data in `Shared/Sources/SpikeReplay/Transcript.swift`, so literal sizes are computed. As planned: A hand-written synthetic transcript in `Tests/IMAPSpikeTests/Transcripts/session.txt` contains no real mail:
   - the greeting;
   - CAPABILITY and `AUTHENTICATE PLAIN`;
   - `SELECT INBOX (CONDSTORE)`, returning `UIDVALIDITY 1700000000`, `UIDNEXT 4242` and `HIGHESTMODSEQ 99001`;
@@ -215,15 +215,15 @@ Weighed, but not gates: how much code we must own, maintenance signals, API chur
   - the 12 KiB BODYSTRUCTURE is parsed, not rejected;
   - the EXISTS is surfaced;
   - the BYE ends the session with a "server closed" error, not a hang.
-- [ ] **Step 3: Run it.** `swift test --package-path Spikes/IMAPSpike` Expected: FAIL (no session code yet).
-- [ ] **Step 4: Implement the minimum.** In `SpikeA`, a session over the `NIOIMAP` client handler with a swift-nio-transport-services bootstrap; first try `IMAPCommands` with an injected transport and TLS policy. In `SpikeB`, the same flow through SwiftMail's API.
+- [x] **Step 3: Run it.** `swift test --package-path Spikes/IMAPSpike/A` (and `B`) Expected: FAIL (no session code yet). Both failed with "not implemented".
+- [x] **Step 4: Implement the minimum.** Done; results in the decision record below. In `SpikeA`, a session over the `NIOIMAP` client handler with a swift-nio-transport-services bootstrap; first try `IMAPCommands` with an injected transport and TLS policy. In `SpikeB`, the same flow through SwiftMail's API.
   - Run the tests: record pass or fail per candidate as evidence. Do not force a pass.
   - Build `SpikeA` and `SpikeB` for generic iOS with `xcodebuild build -scheme SpikeA -destination 'generic/platform=iOS'` (and the same for `SpikeB`).
   - Count the lines of session code each candidate needed.
-- [ ] **Step 5: The live run (owner).**
+- [ ] **Step 5: The live run (owner).** The steps are in [`Spikes/IMAPSpike/README.md`](../../Spikes/IMAPSpike/README.md):
   1. Store the app-specific password yourself: `security add-generic-password -s com.fermata-mail.imap-spike -a <your iCloud address> -w`. It prompts for the password, which then never appears in shell history.
-  2. Run `swift run --package-path Spikes/IMAPSpike imap-spike A --address <address>`, then the same with `B`.
-  3. The tool prompts you to flag a message on the phone and to send yourself a mail, then idles for 30 minutes.
+  2. Run `swift run --package-path Spikes/IMAPSpike/A imap-spike-a --address <address>`, and the same for `B` (`imap-spike-b`).
+  3. The tool prompts you to flag a message on the phone and to send yourself a mail, then idles for up to 31 minutes.
 
   The tool tries the full address as the user name, then the local part. Each run writes `build/spike/<candidate>.md` (`build/` is gitignored) containing:
   - capabilities before and after login;
@@ -244,15 +244,15 @@ Weighed, but not gates: how much code we must own, maintenance signals, API chur
 
 ### Decision record
 
-To be filled in at step 6.
+Gates 1, 2, 4 and 5 were filled in after step 4 (2026-12-01). Gate 3 and the rest wait for your live run (step 5).
 
 | | |
 | --- | --- |
 | Chosen | |
 | Version pinned | |
 | What we write ourselves | |
-| Gate results, A | |
-| Gate results, B | |
+| Gate results, A | **1 passes:** Swift 6 strict; builds for macOS and generic iOS; no warnings in our code. **2 passes** through public API only: `IMAPClientHandler(maximumBufferSize:)` on a `NIOAsyncTestingChannel`. It needed a 1 MiB buffer for the transcript's 17 KiB BODYSTRUCTURE. **3: live, pending.** **4 passes** by construction: Network.framework TLS with a 1.2 minimum and the system trust store (confirmed by the live run). **5 passes:** Apache-2.0. The session links swift-nio, swift-nio-transport-services, swift-nio-imap and swift-collections. swift-nio-imap's manifest also resolves (but does not link) swift-nio-ssl, swift-nio-extras and swift-log for `IMAPCommands`. Nothing but the mail connection opens a socket. **Found:** in 0.5.0 a BYE during IDLE arrives as an untagged `bye` status, not `.fatal`, so the session handles both. **Size:** 297 lines of session code, with no reconnection yet. `IMAPCommands` was not usable: no transport or TLS-policy setting, and no socket-free seam. |
+| Gate results, B | **1 passes:** our Swift 6 code compiles cleanly against SwiftMail, which itself builds in Swift 5 mode; macOS and generic iOS. **2 passes only through internals:** `@testable import SwiftMail`, `replaceConnectForTesting` and `replaceChannelForTesting`; there is no public seam. **3: live, pending.** **4 passes** by default: TLS 1.2 minimum and full verification, through swift-nio-ssl, which checks certificates with the Security framework on Apple platforms. **5: licence passes (BSD-2), maintenance counts against it.** SwiftPM refuses SwiftMail as a version requirement, because SwiftMail pins swift-nio-imap to a commit; we would pin a commit too (tag 1.18.0 is `3b09f6e`). It also brings Cocoanetics' SwiftCross shims, swift-log, and BoringSSL through swift-nio-ssl, and resolves swift-dotenv and swift-argument-parser for its command-line tools. **Size:** 84 lines of adapter. |
 | iCloud as observed (capabilities, quirks, IDLE drop time, user name form) | |
 | Consequences for 1.4, 1.5, 1.9 and 2.3 | |
 | Risks and how we watch them | |
