@@ -398,11 +398,20 @@ public struct MailStore: Sendable {
         for membership in memberships {
             mailboxIDs[membership.messageID, default: []].append(membership.mailboxID)
         }
+        let messages = try MessageRecord.order(Column("date").desc).fetchAll(db).map { $0.model(mailboxIDs: mailboxIDs[$0.id] ?? []) }
+        var unread: [UUID: Int] = [:]
+        for message in messages where !message.isRead {
+            for mailbox in message.mailboxIDs { unread[mailbox, default: 0] += 1 }
+        }
         return MailSnapshot(
             accounts: try AccountRecord.order(sql: "rowid").fetchAll(db).map(\.model),
-            mailboxes: try MailboxRecord.order(sql: "rowid").fetchAll(db).map(\.model),
+            mailboxes: try MailboxRecord.order(sql: "rowid").fetchAll(db).map {
+                var mailbox = $0.model
+                mailbox.unreadCount = unread[mailbox.id] ?? 0
+                return mailbox
+            },
             threads: try ThreadRecord.order(Column("last_message_at").desc).fetchAll(db).map(\.model),
-            messages: try MessageRecord.order(Column("date").desc).fetchAll(db).map { $0.model(mailboxIDs: mailboxIDs[$0.id] ?? []) },
+            messages: messages,
             bodies: try MessageBodyRecord.order(sql: "rowid").fetchAll(db).map(\.model),
             attachments: try AttachmentRecord.order(sql: "rowid").fetchAll(db).map(\.model),
             snoozes: try SnoozeRecord.order(sql: "rowid").fetchAll(db).map(\.model))

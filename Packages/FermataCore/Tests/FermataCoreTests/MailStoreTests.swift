@@ -52,7 +52,9 @@ struct MailStoreTests {
 
         let snapshot = try store.snapshot()
         #expect(snapshot.accounts == [account])
-        #expect(snapshot.mailboxes == [inbox])
+        var counted = inbox
+        counted.unreadCount = 1
+        #expect(snapshot.mailboxes == [counted], "the unread count is the messages', not the stored column")
         let saved = try #require(snapshot.messages.first)
         #expect(snapshot.messages.count == 1)
         #expect(saved.accountID == account.id)
@@ -119,6 +121,25 @@ struct MailStoreTests {
 
         #expect(Set(try store.snapshot().messages.map(\.id)) == before, "the same two rows, now under the new UIDs")
         #expect(Set(try store.bodyQueue(account: account.id, limit: 10).map(\.remoteUID)) == ["n1", "n2"])
+    }
+
+    /// The sidebar's unread numbers come from the messages, per mailbox (final review, I7).
+    @Test func snapshotCountsUnreadPerMailbox() throws {
+        let store = MailStore(try AppDatabase.inMemory())
+        let account = Self.account()
+        let inbox = Self.inbox(account)
+        let archive = Mailbox(id: UUID(), accountID: account.id, name: "Archive", role: .archive, providerID: "Archive", unreadCount: 0)
+        try store.save(account)
+        try store.saveMailboxes([inbox, archive], for: account.id)
+        var read = Self.incoming("i-3", header: "<3@example.test>")
+        read.isRead = true
+        try store.apply(Self.changes(account, inbox, [
+            Self.incoming("i-1", header: "<1@example.test>"), Self.incoming("i-2", header: "<2@example.test>"), read,
+        ], cursor: "c1"))
+        try store.apply(Self.changes(account, archive, [Self.incoming("a-1", header: "<4@example.test>")], cursor: "c1"))
+
+        let counts = Dictionary(uniqueKeysWithValues: try store.snapshot().mailboxes.map { ($0.id, $0.unreadCount) })
+        #expect(counts == [inbox.id: 2, archive.id: 1])
     }
 
     /// Task 1.9: the account row tells a first sync from a finished one by `lastSyncedAt`.
