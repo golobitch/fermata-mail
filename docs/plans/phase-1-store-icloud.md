@@ -9,9 +9,9 @@
 - **`FermataSync`** gains the Keychain wrapper, the read half of the backend protocol, the sync engine (one worker per account), and the IMAP backend.
 - **The app** observes the store and never touches the network.
 
-The IMAP library is decided first (task 1.3). The tasks it shapes (1.4, 1.5, 1.9) get their steps only after the owner approves that decision.
+The IMAP library was decided first (task 1.3, approved 2026-12-01): swift-nio-imap 0.5.0 for parsing and its client handler, with our own session on top. The tasks it shapes (1.4, 1.5, 1.9) got their steps after that approval.
 
-**Tech Stack:** Swift 6.4, GRDB 7 (SQLite with FTS5), Security framework (Keychain), WKWebView, Swift Testing, and the IMAP library chosen in task 1.3.
+**Tech Stack:** Swift 6.4, GRDB 7 (SQLite with FTS5), Security framework (Keychain), WKWebView, Swift Testing, swift-nio-imap 0.5.0 and swift-nio-transport-services 1.28.0 (task 1.3).
 
 **Spec:** [`docs/SPEC.md`](../SPEC.md), sections 3 to 6; [`PLAN.md`](../../PLAN.md), phase 1.
 
@@ -25,7 +25,7 @@ The IMAP library is decided first (task 1.3). The tasks it shapes (1.4, 1.5, 1.9
    - 1.0a and 1.0b;
    - 1.1 and 1.2;
    - 1.7, then 1.6, then 1.8.
-4. **Gate 2, after you approve the decision.** I write the steps for 1.4, 1.5 and 1.9 around the chosen library and bring them to you before starting them. Until then, those three tasks below list scope and proofs only.
+4. **Gate 2, passed 2026-12-01 (candidate A).** I write the steps for 1.4, 1.5 and 1.9 around the chosen library and bring them to you before starting them. Until then, those three tasks below list scope and proofs only.
 5. **Task 1.10 is yours, any time.** It blocks phase 3, not phase 1.
 
 ## Answers from the owner (2026-12-01)
@@ -94,7 +94,6 @@ Failure modes this phase implies but no `PLAN.md` proof covers. Each is pinned t
 ## File Structure
 
 ```
-Spikes/IMAPSpike/                    task 1.3 only; deleted when the decision is recorded
 Packages/FermataCore/
   Package.swift                      + GRDB (exact version)
   Sources/FermataCore/Models/        Snooze.swift (new); Message (no snoozedUntil); OutboxAction (labelled payload);
@@ -108,7 +107,7 @@ Packages/FermataCore/
   Sources/FermataFixtures/           FixtureSet gains snoozes; agents.json payload key renamed
   Tests/FermataCoreTests/            StoreMigrationTests, MailStoreTests, ThreadingTests, SearchIndexTests
 Packages/FermataSync/
-  Package.swift                      + test target; + IMAP library after 1.3
+  Package.swift                      + test target; + swift-nio-imap 0.5.0, swift-nio-transport-services 1.28.0
   Sources/FermataSync/Secrets/       Keychain.swift
   Sources/FermataSync/Backends/      Backend.swift (read half of MailBackend, Remote* types, BackendError)
                                      Standards/ (1.4, 1.5: after the decision)
@@ -220,7 +219,7 @@ Weighed, but not gates: how much code we must own, maintenance signals, API chur
   - Run the tests: record pass or fail per candidate as evidence. Do not force a pass.
   - Build `SpikeA` and `SpikeB` for generic iOS with `xcodebuild build -scheme SpikeA -destination 'generic/platform=iOS'` (and the same for `SpikeB`).
   - Count the lines of session code each candidate needed.
-- [x] **Step 5: The live run (owner).** Done 2026-12-01, after a first attempt refused at sign-in (a non-app-specific password). The steps are in [`Spikes/IMAPSpike/README.md`](../../Spikes/IMAPSpike/README.md):
+- [x] **Step 5: The live run (owner).** Done 2026-12-01, after a first attempt refused at sign-in (a non-app-specific password). The steps were in `Spikes/IMAPSpike/README.md`, removed with the spike (git history, commit `ee5170f`):
   1. Store the app-specific password yourself: `security add-generic-password -s com.fermata-mail.imap-spike -a <your iCloud address> -w`. It prompts for the password, which then never appears in shell history.
   2. Run `swift run --package-path Spikes/IMAPSpike/A imap-spike-a --address <address>`, and the same for `B` (`imap-spike-b`).
   3. The tool prompts you to flag a message on the phone and to send yourself a mail, then idles for up to 31 minutes.
@@ -234,7 +233,7 @@ Weighed, but not gates: how much code we must own, maintenance signals, API chur
 
   The report contains no password, address, subject or body. Delete the Keychain item afterwards: `security delete-generic-password -s com.fermata-mail.imap-spike`.
 - [x] **Step 6: Fill in the decision record** below from the test results and both reports, and ask for your approval.
-- [ ] **Step 7: After approval, one commit.** It contains:
+- [x] **Step 7: After approval, one commit.** It contains:
   - the record;
   - `PLAN.md`'s tech stack line updated;
   - the spec's section 9 row "IMAP library" updated;
@@ -256,7 +255,7 @@ Filled in on 2026-12-01 from the replay tests and the owner's live run against i
 | iCloud as observed (capabilities, quirks, IDLE drop time, user name form) | **Sign-in:** the full address with an app-specific password, through AUTHENTICATE PLAIN. Any other password is refused with `AUTHENTICATIONFAILED`. **Capabilities before login:** `XAPPLEPUSHSERVICE IMAP4 IMAP4REV1 SASL-IR AUTH=ATOKEN AUTH=PLAIN AUTH=ATOKEN2 AUTH=XOAUTH2`. **After login:** `CONDSTORE ENABLE QRESYNC QUOTA XAPPLELITERAL NAMESPACE UIDPLUS UNSELECT SORT ESEARCH ESORT CONTEXT=SORT WITHIN SASL-IR ID IDLE X-APPLE-REMOTE-LINKS LIST-STATUS`, plus `XAPPLEPUSHSERVICE IMAP4 IMAP4REV1`; no MOVE, SPECIAL-USE or COMPRESS. **QRESYNC:** ENABLE QRESYNC answers OK with no untagged ENABLED, yet VANISHED arrives during IDLE, so QRESYNC is on. **Mailboxes:** INBOX, Sent Messages, Drafts, Deleted Messages, Junk, Archive, Notes (iCloud Notes, not mail) and three more; none has a non-ASCII name, so that decoding is untested against iCloud. **Numbers:** HIGHESTMODSEQ is around 4 × 10^14, so it needs 64 bits. **IDLE:** new mail arrives in 10 to 14 s. An idle connection goes quiet at about 30 minutes: DONE at 31 minutes is never answered, and iCloud closed one connection at 32 min 19 s without BYE. **Connection time:** TLS connect 0.46 to 1.2 s (four samples). |
 | Consequences for 1.4, 1.5, 1.9 and 2.3 | **1.4:** our own MIME parser, as planned. **1.5:** `IMAPBackend` on our session, with these rules: CONDSTORE/QRESYNC incremental sync, with QRESYNC treated as on whenever it is advertised; VANISHED handled in fetches and during IDLE; mailbox roles taken from names, with "Notes" hidden; IDLE restarted every 25 minutes, and a DONE unanswered after 30 s means reconnect; Message-ID read from the raw header, not the envelope; a 1 MiB client buffer; header batches of 200 by sequence number (about 50 s for a 13,400-message inbox). **1.9:** sign in with the full address and an app-specific password, and the form explains how to make one. Authorising with the Apple Account (iCloud offers XOAUTH2) is worth a look later. **2.3:** SMTP written on swift-nio and swift-nio-transport-services, with no library. |
 | Risks and how we watch them | **Pre-1.0 library:** swift-nio-imap says it is not ready for production. We pin the exact version, upgrade deliberately, and run the transcript suite on every upgrade. **Open upstream issues:** #858 (write promises, IDLE misuse) and #555 (re-entrancy). Our session sends one command at a time, and only DONE during IDLE. **Our own session layer:** each path gets a transcript test, including the live quirks above: ENABLE without ENABLED, VANISHED during IDLE, an unanswered DONE, and a close without BYE. **iCloud changing its behaviour:** the IDLE watchdog and the full resync (RF-2) cover a silent change. |
-| **Approved by the owner** | name, date |
+| **Approved by the owner** | golobitch, 2026-12-01 |
 
 **Sources:**
 - https://github.com/apple/swift-nio-imap (README, `Package.swift`, releases, issues #849, #858, #860, #883, #895)

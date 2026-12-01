@@ -196,7 +196,7 @@ Calls made by Claude, open to change before phase 0.
 | UI framework | SwiftUI shell, AppKit for message list and editor, web view for bodies | SwiftUI is fastest for layout; long lists and rich text behave better in AppKit |
 | Local store | SQLite through GRDB, FTS5 | Control of schema, indexes, concurrency; testable headless |
 | Calendar data | Own sync, not EventKit | The app must answer invites itself. As far as known, EventKit cannot set a reply. Verify before phase 4. |
-| IMAP library | Evaluate `swift-nio-imap` in phase 1 | Avoids writing a parser; not yet checked for fitness |
+| IMAP library | `swift-nio-imap` 0.5.0 for parsing and its client handler; Fermata's own session on top, over Network.framework | Spiked against iCloud on 2026-12-01: builds in Swift 6 mode, tests without a network connection, read every Message-ID; SwiftMail lost some. Approved by the owner. Record: phase 1 plan, task 1.3 |
 | Build order | iCloud first, Google in phase 3 | Progress never waits on an admin (confirmed by owner) |
 | macOS target | Current macOS only | One user |
 | Unsubscribe | Header-based only for MVP | Confirmed by owner |
