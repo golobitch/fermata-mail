@@ -20,6 +20,7 @@ struct ModelCodingTests {
         .markRead(messageIDs: [UUID()], isRead: false),
         .move(messageIDs: [UUID()], toMailboxID: UUID()),
         .saveDraft(draftID: UUID()),
+        .deleteDraft(messageIDHeader: "<d1@example.test>"),
     ]
 
     @Test func outboxActionRoundTripsEveryKindAndOrigin() throws {

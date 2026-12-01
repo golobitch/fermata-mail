@@ -16,6 +16,8 @@ public struct OutboxAction: Codable, Sendable, Hashable, Identifiable {
         case markRead(messageIDs: [UUID], isRead: Bool)
         case move(messageIDs: [UUID], toMailboxID: UUID)
         case saveDraft(draftID: UUID)
+        /// Task 2.5b: a discarded draft's copy in Drafts.
+        case deleteDraft(messageIDHeader: String)
     }
 
     public enum Origin: Codable, Sendable, Hashable {

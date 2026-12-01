@@ -47,7 +47,7 @@ enum OutboxOverlay {
                 change(ids) { $0.isFlagged = flagged }
             case .markRead(let ids, let read):
                 change(ids) { $0.isRead = read }
-            case .send, .snooze, .rsvp, .upsertEvent, .unsubscribe, .saveDraft:
+            case .send, .snooze, .rsvp, .upsertEvent, .unsubscribe, .saveDraft, .deleteDraft:
                 break
             }
         }
@@ -75,7 +75,7 @@ enum OutboxOverlay {
         case .send(let draftID):
             // Task 2.4: once sent, the draft is gone.
             _ = try DraftRecord.deleteOne(db, key: draftID)
-        case .snooze, .rsvp, .upsertEvent, .unsubscribe, .saveDraft:
+        case .snooze, .rsvp, .upsertEvent, .unsubscribe, .saveDraft, .deleteDraft:
             break
         }
     }
@@ -102,6 +102,13 @@ extension MailStore {
             return try MessageMailboxRecord.filter(Column("message_id") == message).fetchAll(db).compactMap { membership in
                 mailboxes[membership.mailboxID].map { MessageCopy(mailbox: $0, remoteUID: membership.remoteUID) }
             }
+        }
+    }
+
+    /// The Message-IDs the message refers to, in the order its headers gave them (a reply's References).
+    public func references(of message: Message.ID) throws -> [String] {
+        try writer.read { db in
+            try String.fetchAll(db, sql: "SELECT header FROM message_reference WHERE message_id = ? ORDER BY rowid", arguments: [message])
         }
     }
 

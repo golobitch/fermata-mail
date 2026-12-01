@@ -172,6 +172,8 @@ actor OutboxRunner {
             // Sent or deleted since it was queued: nothing to save.
             guard let draft = try store.draft(draftID) else { return }
             try await backend.apply(.saveDraft(try outgoing(draft).bytes, messageIDHeader: draft.messageIDHeader))
+        case .deleteDraft(let header):
+            try await backend.apply(.deleteDraft(messageIDHeader: header))
         case .snooze, .rsvp, .upsertEvent, .unsubscribe:
             throw OutboxFailure.notSupported
         }
