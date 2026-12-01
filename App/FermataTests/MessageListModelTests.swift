@@ -80,6 +80,20 @@ struct MessageListModelTests {
         #expect(items(MessageListModel.rows(.snoozed, filter: .all, model: model)).isEmpty)
     }
 
+    /// Task 1.8: the search field narrows the list to the store's matches.
+    @Test func searchMatchesNarrowTheList() throws {
+        let model = try fixtureModel()
+        let rows = MessageListModel.rows(.allInboxes, filter: .all, matching: [FixtureIDs.anaMessage], model: model)
+        #expect(items(rows).map(\.id) == [FixtureIDs.anaMessage])
+    }
+
+    @Test func emptySearchShowsEverything() throws {
+        let model = try fixtureModel()
+        let all = MessageListModel.rows(.allInboxes, filter: .all, model: model)
+        #expect(MessageListModel.rows(.allInboxes, filter: .all, matching: nil, model: model) == all)
+        #expect(items(all).count == 8)
+    }
+
     /// RF0-3: an empty subject, a 200-character subject and a sender with no name.
     @Test func edgeCaseRowsKeepTheirHeight() throws {
         let model = try fixtureModel(syntheticMessageCount: 3)

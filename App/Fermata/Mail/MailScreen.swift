@@ -44,6 +44,7 @@ private struct ReadingPaneContainer: View {
     var body: some View {
         if let id = model.navigator.selectedMessageID, let pane = ReadingPaneModel(messageID: id, model: model) {
             ReadingPane(pane: pane).id(id)
+                .task(id: id) { if pane.body == .loading { model.requestBody(id) } }
         } else {
             Text("No message selected").font(Theme.body).foregroundStyle(Theme.secondary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)

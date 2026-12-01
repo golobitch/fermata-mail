@@ -10,6 +10,8 @@ struct ReadingPaneModel {
     let recipientsLine: String
     let dateLabel: String
     let paragraphs: [String]
+    /// How the body shows: sanitised HTML, plain paragraphs, or "Loading…" while it downloads.
+    let body: Body
     let replyPlaceholder: String
     let sendingFrom: String
     let invite: InviteCardModel?
@@ -43,13 +45,26 @@ struct ReadingPaneModel {
             dateLabel = "\(AppFormat.shortDay(message.date, calendar)), \(time)"
         }
 
-        let text = model.bodies.first { $0.messageID == messageID }?.plainText
-        paragraphs = text.map { Self.paragraphs(of: $0) } ?? [message.snippet]
+        let stored = model.bodies.first { $0.messageID == messageID }
+        paragraphs = stored?.plainText.map { Self.paragraphs(of: $0) } ?? [message.snippet]
+        if let html = stored?.sanitizedHTML {
+            body = .html(html)
+        } else if stored == nil, model.loadsBodies {
+            body = .loading
+        } else {
+            body = .paragraphs(paragraphs)
+        }
 
         let firstName = senderName.split(separator: " ").first.map(String.init) ?? senderName
         replyPlaceholder = "Reply to \(firstName)…"
         sendingFrom = "Sending from \(account?.displayName ?? "")"
         invite = InviteCardModel(messageID: messageID, model: model)
+    }
+
+    enum Body: Equatable {
+        case html(String)
+        case paragraphs([String])
+        case loading
     }
 
     /// Paragraphs are separated by a blank line.

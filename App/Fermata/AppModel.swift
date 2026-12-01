@@ -36,6 +36,14 @@ import Observation
 
     let navigator = Navigator()
 
+    /// The fixture set's accounts. In store mode the screens of later phases (Calendar,
+    /// Subscriptions, Needs approval) still show fixture data and find its accounts here.
+    let fixtureAccounts: [Account]
+    /// Store matches for the search field; `nil` in fixture mode, where search doesn't filter.
+    var searcher: ((String) -> [Message.ID])?
+    /// Asks for a message's body; `nil` in fixture mode. Task 1.9 connects it to the sync engine.
+    var bodyLoader: ((Message.ID) -> Void)?
+
     /// `syntheticMessageCount` extra messages go into the first account's inbox (the 100,000-row check).
     init(fixtures: FixtureSet, syntheticMessageCount: Int = 0) {
         var calendar = Calendar(identifier: .gregorian)
@@ -46,6 +54,7 @@ import Observation
         now = fixtures.now
         screens = fixtures.screens
         accounts = fixtures.accounts
+        fixtureAccounts = fixtures.accounts
         mailboxes = fixtures.mailboxes
         threads = fixtures.threads
         messages = fixtures.messages
@@ -78,7 +87,30 @@ import Observation
     }
 
     func account(_ id: Account.ID?) -> Account? {
-        accounts.first { $0.id == id }
+        accounts.first { $0.id == id } ?? fixtureAccounts.first { $0.id == id }
+    }
+
+    /// The accounts, then any fixture account not among them: what fixture screens group by.
+    var allAccounts: [Account] {
+        accounts + fixtureAccounts.filter { fixture in !accounts.contains { $0.id == fixture.id } }
+    }
+
+    /// Replaces the mail the store holds; fixture calendars, subscriptions, outbox and agents stay.
+    func apply(_ snapshot: MailSnapshot) {
+        accounts = snapshot.accounts
+        mailboxes = snapshot.mailboxes
+        threads = snapshot.threads
+        messages = snapshot.messages
+        bodies = snapshot.bodies
+        attachments = snapshot.attachments
+        snoozes = snapshot.snoozes
+    }
+
+    /// Whether a missing body is on its way (store mode) rather than simply absent (fixtures).
+    var loadsBodies: Bool { bodyLoader != nil }
+
+    func requestBody(_ id: Message.ID) {
+        bodyLoader?(id)
     }
 
     func mailboxIDs(role: Mailbox.Role) -> Set<Mailbox.ID> {

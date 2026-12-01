@@ -12,6 +12,19 @@ public struct MailSnapshot: Sendable, Equatable {
     public var bodies: [MessageBody]
     public var attachments: [Attachment]
     public var snoozes: [Snooze]
+
+    public init(
+        accounts: [Account], mailboxes: [Mailbox], threads: [MailThread], messages: [Message],
+        bodies: [MessageBody], attachments: [Attachment], snoozes: [Snooze]
+    ) {
+        self.accounts = accounts
+        self.mailboxes = mailboxes
+        self.threads = threads
+        self.messages = messages
+        self.bodies = bodies
+        self.attachments = attachments
+        self.snoozes = snoozes
+    }
 }
 
 /// One message whose body is still to be downloaded, with a remote UID to fetch it by.

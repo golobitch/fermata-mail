@@ -39,5 +39,6 @@ Unless marked otherwise, entries come from the phase 0 final review (2026-12-01)
 - **Fixture IDs use `%012d` with `Int`.** `String(format:)` expects a 32-bit argument for `%d`; use `%012ld` or build the string without a format.
 - **`init?(coder:)` calls `fatalError`** in `MessageCellView.swift`, three times.
 - **Xcode misses new package source files.** After a file is added to a local package, `xcodebuild` kept building the package without it until `build/DerivedData` was deleted; `swift test` saw it at once. `check.sh` could clear the package's intermediates when a package's file list changes. (Found in task 1.0b, 2026-12-01.)
+- **Debug snapshots can't be read from outside the app.** Since the app is signed with the team (task 1.2), macOS protects its data container, so `-snapshot` PNGs written to the container's `tmp` are unreadable from a shell. Fix: a Debug-only entitlement for the Downloads folder, with snapshots written there. (Found in task 1.8, 2026-12-01.)
 - **Debug launch options work in Release.** `-screen` and `-syntheticMessages` are read in Release builds too.
 - **`MiniMonth.Cell ==` ignores `date`.**

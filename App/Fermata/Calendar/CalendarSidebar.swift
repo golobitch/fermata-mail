@@ -52,7 +52,7 @@ struct CalendarSidebar: View {
     private var groups: [Group] {
         var groups = [Group(title: "On this Mac", detail: "No account needed",
                             calendarIDs: model.calendars.filter { $0.accountID == nil }.map(\.id))]
-        for account in model.accounts {
+        for account in model.allAccounts {
             let ids = model.calendars.filter { $0.accountID == account.id }.map(\.id)
             if !ids.isEmpty { groups.append(Group(title: account.displayName, detail: account.serviceName, calendarIDs: ids)) }
         }

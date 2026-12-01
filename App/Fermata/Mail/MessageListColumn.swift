@@ -8,9 +8,11 @@ struct MessageListColumn: View {
     @Binding var filter: MessageFilter
     let cache: MessageListCache
     @State private var search = ""
+    /// The store's matches for `search`; `nil` while the field is empty or in fixture mode.
+    @State private var matches: Set<Message.ID>?
 
     var body: some View {
-        let built = cache.rows(selection, filter: filter, model: model)
+        let built = cache.rows(selection, filter: filter, matching: matches, model: model)
         VStack(spacing: 0) {
             PaneHeader {
                 VStack(alignment: .leading, spacing: 0) {
@@ -55,6 +57,16 @@ struct MessageListColumn: View {
                 .padding(.horizontal, 8)
                 .padding(.bottom, 12)
         }
+        .task(id: SearchKey(text: search, revision: model.listRevision)) {
+            let text = search.trimmingCharacters(in: .whitespacesAndNewlines)
+            matches = text.isEmpty ? nil : model.searcher.map { Set($0(text)) }
+        }
+    }
+
+    /// Search again when the text changes or new mail arrives.
+    private struct SearchKey: Hashable {
+        let text: String
+        let revision: Int
     }
 
     private var title: String {

@@ -14,6 +14,7 @@ final class MessageListCache {
     private struct Key: Hashable {
         let selection: MailboxSelection
         let filter: MessageFilter
+        let matching: Set<Message.ID>?
     }
 
     private var revision = -1
@@ -21,16 +22,16 @@ final class MessageListCache {
     private var nextVersion = 0
     private(set) var buildCount = 0
 
-    func rows(_ selection: MailboxSelection, filter: MessageFilter, model: AppModel) -> Rows {
+    func rows(_ selection: MailboxSelection, filter: MessageFilter, matching: Set<Message.ID>? = nil, model: AppModel) -> Rows {
         if model.listRevision != revision {
             revision = model.listRevision
             entries.removeAll()
         }
-        let key = Key(selection: selection, filter: filter)
+        let key = Key(selection: selection, filter: filter, matching: matching)
         if let cached = entries[key] { return cached }
         buildCount += 1
         nextVersion += 1
-        let built = Rows(rows: MessageListModel.rows(selection, filter: filter, model: model), version: nextVersion)
+        let built = Rows(rows: MessageListModel.rows(selection, filter: filter, matching: matching, model: model), version: nextVersion)
         entries[key] = built
         return built
     }

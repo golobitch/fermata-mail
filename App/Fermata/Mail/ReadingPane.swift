@@ -15,15 +15,8 @@ struct ReadingPane: View {
                     VStack(alignment: .leading, spacing: 18) {
                         header
                         if let card = pane.invite { InviteCard(card: card) }
-                        VStack(alignment: .leading, spacing: 10) {
-                            ForEach(Array(pane.paragraphs.enumerated()), id: \.offset) { _, paragraph in
-                                Text(paragraph)
-                                    .font(.system(size: 14))
-                                    .lineSpacing(7)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        .frame(maxWidth: 620, alignment: .leading)
+                        messageBody
+                            .frame(maxWidth: 620, alignment: .leading)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -33,6 +26,24 @@ struct ReadingPane: View {
             .padding(.top, 24)
             .padding(.horizontal, 32)
             .padding(.bottom, 20)
+        }
+    }
+
+    @ViewBuilder private var messageBody: some View {
+        switch pane.body {
+        case .html(let html):
+            MessageBodyView(html: html) { url in NSWorkspace.shared.open(url) }
+        case .paragraphs(let paragraphs):
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                    Text(paragraph)
+                        .font(.system(size: 14))
+                        .lineSpacing(7)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        case .loading:
+            Text("Loading…").font(.system(size: 14)).foregroundStyle(Theme.secondary)
         }
     }
 
