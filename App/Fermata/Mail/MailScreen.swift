@@ -13,10 +13,10 @@ struct MailScreen: View {
         }()
         HStack(spacing: 0) {
             MessageListColumn(selection: selection, filter: $filter, cache: cache)
-                .frame(minWidth: 280, idealWidth: 330, maxWidth: 330)
+                .listColumn()
             Rectangle().fill(Theme.hairline).frame(width: 1)
             ReadingPaneContainer()
-                .frame(minWidth: 280, maxWidth: .infinity)
+                .detailColumn()
             Rectangle().fill(Theme.hairline).frame(width: 1)
             TodayRail(rail: TodayRailModel(model: model))
         }

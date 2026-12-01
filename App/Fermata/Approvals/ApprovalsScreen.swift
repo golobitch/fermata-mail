@@ -9,11 +9,11 @@ struct ApprovalsScreen: View {
         HStack(spacing: 0) {
             if let approvals {
                 ApprovalQueueList(approvals: approvals)
-                    .frame(minWidth: 280, idealWidth: 330, maxWidth: 330)
+                    .listColumn()
                 Rectangle().fill(Theme.hairline).frame(width: 1)
                 if let id = approvals.selectedID, let item = approvals.items.first(where: { $0.id == id }) {
                     ApprovalReviewPane(approvals: approvals, id: id)
-                        .frame(minWidth: 280, maxWidth: .infinity)
+                        .detailColumn()
                     Rectangle().fill(Theme.hairline).frame(width: 1)
                     TrailRail(review: approvals.review(for: id), agentName: item.agentName)
                 } else {

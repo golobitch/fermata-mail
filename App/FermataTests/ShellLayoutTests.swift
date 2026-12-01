@@ -4,8 +4,11 @@ import SwiftUI
 import Testing
 @testable import Fermata
 
-/// The owner's Done-when review (2026-12-01): at the 1100 x 700 minimum nothing overflows.
+/// The owner's Done-when review (2026-12-01): at the 1100 x 700 minimum nothing overflows,
+/// and the list columns keep their width while the pane beside them gives way (RF0-5).
 struct ShellLayoutTests {
+    /// The main window's minimum content size, less the 220 pt sidebar and its 1 pt border.
+    private let screenWidth: CGFloat = 1100 - 221
     private let minimumHeight: CGFloat = 700
 
     @Test func sidebarScrollsWhenAccountsOutgrowTheWindow() throws {
@@ -31,9 +34,55 @@ struct ShellLayoutTests {
         #expect(height(of: TodayRail(rail: TodayRailModel(model: model)).environment(model), width: Theme.railWidth) <= minimumHeight)
     }
 
+    @Test func mailListKeepsItsWidthInTheNarrowestWindow() throws {
+        let model = try fixtureModel()
+        let host = hosted(MailScreen().environment(model))
+        let list = try #require(descendants(of: host).compactMap { $0 as? NSScrollView }.first { $0.documentView is NSTableView })
+        // The column's 330 pt, less the list's 8 pt inset on each side (layout rounds to the pixel).
+        #expect(abs(list.frame.width - (330 - 2 * 8)) < 0.5)
+    }
+
+    /// Needs approval lays its queue out with the same two frames as Mail's list.
+    @Test func listColumnKeepsItsWidthBesideAPane() throws {
+        let host = hosted(HStack(spacing: 0) {
+            ColumnProbe().listColumn()
+            Rectangle().frame(width: 1)
+            ColumnProbe().detailColumn()
+            Rectangle().frame(width: 1)
+            ColumnProbe().frame(width: Theme.railWidth)
+        })
+        let widths = descendants(of: host)
+            .filter { $0 is ColumnProbe.Probe }
+            .map { $0.convert($0.bounds, to: host) }
+            .sorted { $0.minX < $1.minX }
+            .map(\.width)
+        #expect(widths == [330, screenWidth - 330 - 2 - Theme.railWidth, Theme.railWidth])
+    }
+
     /// The height a view settles at when offered the window's minimum height.
     private func height(of view: some View, width: CGFloat) -> CGFloat {
         NSHostingController(rootView: view).sizeThatFits(in: CGSize(width: width, height: minimumHeight)).height
     }
+
+    /// A screen laid out in an offscreen window at the narrowest width the main window allows.
+    private func hosted(_ view: some View) -> NSView {
+        let frame = NSRect(x: 0, y: 0, width: screenWidth, height: minimumHeight)
+        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: view)
+        window.contentView = host
+        host.frame = frame
+        host.layoutSubtreeIfNeeded()
+        return host
+    }
+
+    private func descendants(of view: NSView) -> [NSView] {
+        view.subviews.flatMap { [$0] + descendants(of: $0) }
+    }
 }
 
+/// An AppKit view standing in for a column's content, so the column's width can be read.
+private struct ColumnProbe: NSViewRepresentable {
+    final class Probe: NSView {}
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ nsView: Probe, context: Context) {}
+}
