@@ -77,6 +77,50 @@ struct MailStoreTests {
         #expect(try store.syncState(account: account.id, mailbox: inbox.id)?.cursor == "c1")
     }
 
+    /// Two copies with one Message-ID in the same mailbox (a list post that also reached you
+    /// directly) stay two messages, and removing one keeps the other (final review, I1).
+    @Test func sameMessageIDTwiceInAMailboxStaysTwoMessages() throws {
+        let store = MailStore(try AppDatabase.inMemory())
+        let account = Self.account()
+        let inbox = Self.inbox(account)
+        try store.save(account)
+        try store.saveMailboxes([inbox], for: account.id)
+        let header = "<dup@example.test>"
+        try store.apply(Self.changes(account, inbox, [Self.incoming("u1", header: header), Self.incoming("u2", header: header)], cursor: "c1"))
+        #expect(try store.snapshot().messages.count == 2)
+
+        var removal = Self.changes(account, inbox, [], cursor: "c2")
+        removal.removedRemoteUIDs = ["u2"]
+        try store.apply(removal)
+        try store.removeOrphanedMessages(account: account.id)
+
+        #expect(try store.snapshot().messages.count == 1)
+        let copies = try store.bodyQueue(account: account.id, limit: 10).map(\.remoteUID)
+        #expect(copies == ["u1"])
+    }
+
+    /// RF-2 with a duplicate: after a UIDVALIDITY change both copies are found again under new
+    /// UIDs, and neither is lost or doubled.
+    @Test func fullPassKeepsBothCopiesOfADuplicate() throws {
+        let store = MailStore(try AppDatabase.inMemory())
+        let account = Self.account()
+        let inbox = Self.inbox(account)
+        try store.save(account)
+        try store.saveMailboxes([inbox], for: account.id)
+        let header = "<dup@example.test>"
+        try store.apply(Self.changes(account, inbox, [Self.incoming("u1", header: header), Self.incoming("u2", header: header)], cursor: "c1"))
+        let before = Set(try store.snapshot().messages.map(\.id))
+
+        let generation = try store.beginFullPass(account: account.id, mailbox: inbox.id)
+        try store.apply(MailboxChanges(
+            accountID: account.id, mailboxID: inbox.id, upserted: [Self.incoming("n1", header: header), Self.incoming("n2", header: header)],
+            removedRemoteUIDs: [], cursor: "c3", resyncGeneration: generation, finishesResync: true))
+        try store.removeOrphanedMessages(account: account.id)
+
+        #expect(Set(try store.snapshot().messages.map(\.id)) == before, "the same two rows, now under the new UIDs")
+        #expect(Set(try store.bodyQueue(account: account.id, limit: 10).map(\.remoteUID)) == ["n1", "n2"])
+    }
+
     /// Task 1.9: the account row tells a first sync from a finished one by `lastSyncedAt`.
     @Test func syncStatusCanStampLastSynced() throws {
         let store = MailStore(try AppDatabase.inMemory())

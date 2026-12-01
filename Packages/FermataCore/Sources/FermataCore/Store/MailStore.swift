@@ -172,14 +172,12 @@ public struct MailStore: Sendable {
             }
             return
         }
-        if let header = incoming.messageIDHeader,
-            let existing = try MessageRecord.filter(Column("account_id") == changes.accountID && Column("message_id_header") == header).fetchOne(db)
-        {
+        if let header = incoming.messageIDHeader, let existing = try sameMessage(header, as: changes, db) {
             try MessageMailboxRecord(
-                messageID: existing.id, mailboxID: changes.mailboxID, remoteUID: incoming.remoteUID,
+                messageID: existing, mailboxID: changes.mailboxID, remoteUID: incoming.remoteUID,
                 resyncGeneration: changes.resyncGeneration
             ).upsert(db)
-            try updateFlags(of: existing.id, from: incoming, db)
+            try updateFlags(of: existing, from: incoming, db)
             return
         }
         let thread = try Threading.thread(for: incoming, account: changes.accountID, db)
@@ -193,6 +191,23 @@ public struct MailStore: Sendable {
             try MessageReferenceRecord(messageID: message.id, header: header).insert(db)
         }
         touched.insert(thread)
+    }
+
+    /// The message an incoming copy with this Message-ID belongs to: one with no copy in this
+    /// mailbox yet (a move or a copy elsewhere), or, during a full pass, one whose copy here is
+    /// from an older pass (the same copy under a new UID). A message whose copy here is current
+    /// is a different message that shares the header, such as a list post that also reached you
+    /// directly, so it gets a row of its own.
+    private func sameMessage(_ header: String, as changes: MailboxChanges, _ db: Database) throws -> UUID? {
+        try UUID.fetchOne(db, sql: """
+            SELECT message.id FROM message
+            LEFT JOIN message_mailbox ON message_mailbox.message_id = message.id AND message_mailbox.mailbox_id = ?
+            WHERE message.account_id = ? AND message.message_id_header = ?
+              AND (message_mailbox.message_id IS NULL
+                   OR (? IS NOT NULL AND (message_mailbox.resync_generation IS NULL OR message_mailbox.resync_generation < ?)))
+            ORDER BY message_mailbox.message_id IS NULL, message.rowid
+            LIMIT 1
+            """, arguments: [changes.mailboxID, changes.accountID, header, changes.resyncGeneration, changes.resyncGeneration])
     }
 
     private func updateFlags(of message: UUID, from incoming: IncomingMessage, _ db: Database) throws {
