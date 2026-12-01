@@ -11,6 +11,34 @@ struct TodayRail: View {
                 Spacer()
                 Text(rail.dateLabel).font(.system(size: 12)).foregroundStyle(Theme.secondary)
             }
+            .padding(.horizontal, 14)
+
+            // Scrolls on a busy day; the header and "Open calendar" stay put.
+            ScrollView {
+                content
+                    .padding(.horizontal, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            LinkButton(link: .openCalendar) {
+                Text("Open calendar")
+                    .font(.system(size: 13, weight: .semibold))
+                    .frame(maxWidth: .infinity, minHeight: 30)
+                    .background(.white, in: RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.control))
+            }
+            .padding(.top, 12)
+            .padding(.horizontal, 14)
+        }
+        .padding(.bottom, 14)
+        .frame(width: Theme.railWidth)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(Theme.rail)
+    }
+
+    /// Next up, the agenda and the dates found in mail: the part that scrolls.
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 0) {
             if let next = rail.nextUp {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(next.countdown).font(Theme.label).foregroundStyle(Theme.secondary)
@@ -21,7 +49,7 @@ struct TodayRail: View {
                 .padding(.horizontal, 11)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(.white, in: RoundedRectangle(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9).stroke(Theme.hairline))
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.hairline))
             }
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Array(rail.agenda.enumerated()), id: \.offset) { _, item in
@@ -71,20 +99,6 @@ struct TodayRail: View {
                     .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.dashed, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                 }
             }
-
-            Spacer(minLength: 12)
-            LinkButton(link: .openCalendar) {
-                Text("Open calendar")
-                    .font(.system(size: 13, weight: .semibold))
-                    .frame(maxWidth: .infinity, minHeight: 30)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.control))
-            }
         }
-        .padding(.horizontal, 14)
-        .padding(.bottom, 14)
-        .frame(width: Theme.railWidth)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(Theme.rail)
     }
 }

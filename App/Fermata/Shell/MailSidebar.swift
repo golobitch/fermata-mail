@@ -9,17 +9,46 @@ struct MailSidebar: View {
         let counts = SidebarCounts(model: model)
         let screen = model.navigator.screen
         VStack(alignment: .leading, spacing: 0) {
-            Color.clear.frame(height: Theme.headerHeight)
-            ModeSwitch()
-            LinkButton(link: .newMessage) {
-                Label("New message", systemImage: "square.and.pencil")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 32)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 8))
+            VStack(alignment: .leading, spacing: 0) {
+                Color.clear.frame(height: Theme.headerHeight)
+                ModeSwitch()
+                LinkButton(link: .newMessage) {
+                    Label("New message", systemImage: "square.and.pencil")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 8))
+                }
+                .padding(.top, 12)
             }
-            .padding(.top, 12)
+            .padding(.horizontal, 10)
 
+            // Scrolls once accounts outgrow the window; the top and the footer stay put.
+            ScrollView {
+                mailboxes(counts, screen)
+                    .padding(.horizontal, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.bottom, 16)
+
+            VStack(alignment: .leading, spacing: 0) {
+                LinkButton(link: .addAccount) {
+                    SidebarRow(title: "Add account", systemImage: "plus", iconColor: Theme.secondary, isSelected: false) {}
+                }
+                Text(counts.syncFooter)
+                    .font(Theme.label)
+                    .foregroundStyle(Theme.secondary)
+                    .padding(.horizontal, 8)
+                    .padding(.top, 8)
+            }
+            .padding(.horizontal, 10)
+        }
+        .padding(.bottom, 12)
+    }
+
+    /// Favourites, agents, accounts and smart mailboxes: the part that scrolls.
+    private func mailboxes(_ counts: SidebarCounts, _ screen: Screen) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
             SidebarHeader("Favourites")
             favourite("All Inboxes", "tray", .allInboxes, count: counts.allInboxesUnread)
             favourite("Today", "calendar", .today, count: counts.today)
@@ -58,19 +87,7 @@ struct MailSidebar: View {
                     SidebarCount(counts.subscriptions)
                 }
             }
-
-            Spacer(minLength: 16)
-            LinkButton(link: .addAccount) {
-                SidebarRow(title: "Add account", systemImage: "plus", iconColor: Theme.secondary, isSelected: false) {}
-            }
-            Text(counts.syncFooter)
-                .font(Theme.label)
-                .foregroundStyle(Theme.secondary)
-                .padding(.horizontal, 8)
-                .padding(.top, 8)
         }
-        .padding(.horizontal, 10)
-        .padding(.bottom, 12)
     }
 
     private func favourite(_ title: String, _ icon: String, _ selection: MailboxSelection, count: Int) -> some View {
