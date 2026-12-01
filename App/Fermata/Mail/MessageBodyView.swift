@@ -1,4 +1,5 @@
 import AppKit
+import FermataSync
 import SwiftUI
 import WebKit
 
@@ -7,11 +8,12 @@ import WebKit
 struct MessageBodyView: View {
     let html: String
     var remote: RemoteContent = .blocked
+    var inline: [InlinePart] = []
     let openLink: (URL) -> Void
     @State private var height: CGFloat = 120
 
     var body: some View {
-        BodyWebView(html: html, remote: remote, openLink: openLink, height: $height)
+        BodyWebView(html: BodyPolicy.inliningImages(in: html, parts: inline), remote: remote, openLink: openLink, height: $height)
             .frame(height: height)
     }
 }

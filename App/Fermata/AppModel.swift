@@ -1,5 +1,6 @@
 import FermataCore
 import FermataFixtures
+import FermataSync
 import Foundation
 import Observation
 
@@ -42,6 +43,10 @@ import Observation
     /// Task 2.7: senders whose remote images load (lower-cased), and messages loaded once.
     var remoteContentSenders: Set<String> = []
     var loadedRemoteContent: Set<Message.ID> = []
+    /// Task 2.7a: inline images of opened messages, kept while the app runs (plan call 10).
+    var inlineParts: [Message.ID: [InlinePart]] = [:]
+    /// Fetches a message's inline images; `nil` in fixture mode.
+    var inlinePartsLoader: ((Message.ID) async -> [InlinePart])?
     /// Bumped by the Search command (⌥⌘F) to put the cursor in the search field (task 2.6).
     var searchFocusRequests = 0
     /// Where a draft's attached files are copied, one folder per draft (task 2.5c).

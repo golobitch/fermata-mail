@@ -40,7 +40,14 @@ struct ReadingPane: View {
                 if let message, remote == .blocked, RemoteContentDecision.hasRemoteContent(html) {
                     RemoteContentBar(message: message)
                 }
-                MessageBodyView(html: html, remote: remote) { url in NSWorkspace.shared.open(url) }
+                MessageBodyView(html: html, remote: remote, inline: model.inlineParts[pane.messageID] ?? []) { url in NSWorkspace.shared.open(url) }
+            }
+            .task(id: pane.messageID) {
+                // Task 2.7a: a body that shows images from its own parts gets them once.
+                guard model.inlineParts[pane.messageID] == nil, html.range(of: "cid:", options: .caseInsensitive) != nil,
+                    let loader = model.inlinePartsLoader
+                else { return }
+                model.inlineParts[pane.messageID] = await loader(pane.messageID)
             }
         case .paragraphs(let paragraphs):
             VStack(alignment: .leading, spacing: 10) {

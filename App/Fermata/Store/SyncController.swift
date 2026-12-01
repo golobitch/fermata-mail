@@ -78,6 +78,11 @@ final class SyncController {
         await engine.loadBody(of: message)
     }
 
+    /// Task 2.7a: the message's inline images, fetched when it is opened.
+    func inlineParts(of message: Message.ID) async -> [InlinePart] {
+        await engine.inlineParts(of: message)
+    }
+
     /// Task 2.2: queues the person's action and wakes the account's runner. The next snapshot
     /// already shows its effect. A database that refuses the write leaves the screen unchanged.
     func perform(_ kind: OutboxAction.Kind, account: Account.ID) {

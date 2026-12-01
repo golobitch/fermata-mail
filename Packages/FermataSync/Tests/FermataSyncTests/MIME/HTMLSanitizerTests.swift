@@ -102,4 +102,9 @@ struct HTMLSanitizerTests {
         #expect(!result.contains("alert("))
         #expect(result.contains("<img src=\"x\">"))
     }
+
+    /// Task 2.7a: an image from the message's own parts keeps its cid: source for the viewer.
+    @Test func keepsCidSources() {
+        #expect(clean("<img src=\"cid:logo@example.test\" width=\"80\">").contains("src=\"cid:logo@example.test\""))
+    }
 }

@@ -6,7 +6,7 @@ import NIOIMAP
 /// bodies, and new mail through IDLE. The write path (task 2.3): flags, moves, drafts, and
 /// sending over SMTP with the copy in Sent. One connection for commands, one more for IDLE,
 /// one per message sent. The password is read at each sign-in and never kept.
-public actor IMAPBackend: MailBackend, MailPushing {
+public actor IMAPBackend: MailBackend, MailPushing, PartFetching {
     static let batchSize = 200
     /// Messages up to this size are fetched whole; larger ones fetch their text parts only.
     static let wholeBodyLimit = 1 << 20
@@ -173,6 +173,36 @@ public actor IMAPBackend: MailBackend, MailPushing {
                 await broken.close()
             }
             throw IMAPErrors.map(error)
+        }
+    }
+
+    // MARK: Inline images (task 2.7a)
+
+    static let inlinePartLimit = 2 << 20
+    static let inlineTotalLimit = 10 << 20
+
+    public func inlineParts(of message: RemoteMessage.ID) async throws -> [InlinePart] {
+        guard let ref = IMAPMessageRef(message.rawValue) else { return [] }
+        return try await perform { session in
+            if let status = try await session.select(ref.mailbox, force: false) { selectedValidity = status.uidValidity }
+            guard selectedValidity == ref.uidValidity else { return [] }
+            guard let structure = try await session.structure(of: ref.uid).structure else { return [] }
+            var wanted: [(path: [Int], id: String, type: String, encoding: String?)] = []
+            var total = 0
+            for (path, part) in Self.leaves(of: structure, path: []) {
+                let type = Self.mediaType(of: part)
+                guard type.hasPrefix("image/"), type != "image/svg+xml", let id = part.fields.id else { continue }
+                let encoding = part.fields.encoding.map { String(describing: $0).lowercased() }
+                let size = encoding == "base64" ? part.fields.octetCount * 3 / 4 : part.fields.octetCount
+                guard size <= Self.inlinePartLimit, total + size <= Self.inlineTotalLimit else { continue }
+                total += size
+                wanted.append((path, id.trimmingCharacters(in: CharacterSet(charactersIn: "<> ")), type, encoding))
+            }
+            guard !wanted.isEmpty else { return [] }
+            let fetched = try await session.sections(wanted.map { SectionSpecifier(part: .init($0.path), kind: .complete) }, of: ref.uid)
+            return zip(wanted, fetched).map { part, bytes in
+                InlinePart(contentID: part.id, mimeType: part.type, data: TransferDecoding.decode(bytes, encoding: part.encoding))
+            }
         }
     }
 

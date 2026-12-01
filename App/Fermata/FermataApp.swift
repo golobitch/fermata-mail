@@ -44,6 +44,7 @@ struct FermataApp: App {
             model.searcher = { text in (try? store.search(text)) ?? [] }
             model.bodyLoader = { id in Task { await controller.loadBody(of: id) } }
             model.bodyReader = { id in try? store.body(of: id) }
+            model.inlinePartsLoader = { id in await controller.inlineParts(of: id) }
             model.syncController = controller
             Task { await controller.start() }
             return StoreFeed(store: store, model: model)

@@ -1,3 +1,4 @@
+import FermataSync
 import Foundation
 
 /// What a message body may do (spec section 6; task 1.8): no page scripts, no loads from
@@ -55,10 +56,28 @@ enum BodyPolicy {
     /// The body with the security policy as the document's very first element (task 2.7): a
     /// meta before anything else starts the head, so WebKit applies it whatever the message
     /// puts first. DNS prefetching is off as well, so a link's host isn't looked up.
-    static func document(for html: String, remote: RemoteContent = .blocked, imageSchemes: [String] = ["https"]) -> String {
-        "<meta http-equiv=\"Content-Security-Policy\" content=\"\(contentSecurityPolicy(remote, imageSchemes: imageSchemes))\">"
+    static func document(for html: String, remote: RemoteContent = .blocked, imageSchemes: [String] = ["https"],
+                         inline: [InlinePart] = []) -> String {
+        let body = inliningImages(in: html, parts: inline)
+        return "<meta http-equiv=\"Content-Security-Policy\" content=\"\(contentSecurityPolicy(remote, imageSchemes: imageSchemes))\">"
             + "<meta http-equiv=\"x-dns-prefetch-control\" content=\"off\">"
-            + (remote == .blocked ? placeholderStyle + withoutRemoteImages(html) : html)
+            + (remote == .blocked ? placeholderStyle + withoutRemoteImages(body) : body)
+    }
+
+    /// Task 2.7a: each `cid:` source naming one of the message's own image parts becomes a
+    /// `data:` URL, so showing it loads nothing. SVG is never inlined; an unknown `cid:` is
+    /// left for the blocked-image rule (2.7b).
+    static func inliningImages(in html: String, parts: [InlinePart]) -> String {
+        let usable = parts.filter { $0.mimeType.hasPrefix("image/") && $0.mimeType != "image/svg+xml" }
+        guard !usable.isEmpty, html.range(of: "cid:", options: .caseInsensitive) != nil else { return html }
+        var result = html
+        for part in usable {
+            let url = "data:\(part.mimeType);base64,\(part.data.base64EncodedString())"
+            result = result.replacing(
+                try! Regex("src=\"cid:\(NSRegularExpression.escapedPattern(for: part.contentID))\"").ignoresCase(),
+                with: "src=\"\(url)\"")
+        }
+        return result
     }
 
     /// Task 2.7b: a blocked image never draws as a broken one. An image that states a width

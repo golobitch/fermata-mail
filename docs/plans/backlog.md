@@ -52,9 +52,6 @@ Unless marked otherwise, entries come from the phase 0 final review (2026-12-01)
 - **Search stops at 200 results without saying so** (`MailStore.search`).
 - **VACUUM would break search.** The search index shares `message`'s implicit rowid, which VACUUM may renumber. Never VACUUM, or give `message` an explicit integer key. Likely home: 8.4.
 
-## Message bodies
-
-
 ## Tests and docs
 
 - **`ManualClock.sleep` can hang a test** if cancellation lands before the sleeper is stored.

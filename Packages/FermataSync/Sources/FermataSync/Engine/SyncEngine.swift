@@ -12,6 +12,8 @@ public actor SyncEngine {
     private var workers: [Account.ID: AccountWorker] = [:]
     /// Task 2.2: each account's outbox, beside its worker.
     private var runners: [Account.ID: OutboxRunner] = [:]
+    /// Task 2.7a: each running account's backend, for single parts.
+    private var backends: [Account.ID: any MailBackend] = [:]
 
     public init(store: MailStore, backend: @escaping @Sendable (Account) -> (any MailBackend)?, parseBody: @escaping BodyParser,
                 clock: any Clock<Duration> = ContinuousClock(), pollInterval: Duration = .seconds(300)) {
@@ -31,6 +33,7 @@ public actor SyncEngine {
                 accountID: account.id, backend: backend, store: store, parseBody: parseBody,
                 clock: clock, pollInterval: pollInterval)
             workers[account.id] = worker
+            backends[account.id] = backend
             await worker.start()
             // After an action the account is refreshed, so the server's new state arrives soon.
             let runner = OutboxRunner(accountID: account.id, store: store, backend: backend, clock: clock,
@@ -49,6 +52,7 @@ public actor SyncEngine {
             await worker.stop()
         }
         workers.removeAll()
+        backends.removeAll()
     }
 
     /// Something was queued for the account: its runner looks again (task 2.2).
@@ -58,7 +62,18 @@ public actor SyncEngine {
 
     /// Stops one account's worker: before the account is removed, or so that `start()` runs it
     /// again after the user signs in again.
+    /// Task 2.7a: the message's inline images; none when its account isn't running or the
+    /// server can't be reached (the body then shows placeholders).
+    public func inlineParts(of message: Message.ID) async -> [InlinePart] {
+        guard let account = try? store.accountID(ofMessage: message),
+            let backend = backends[account] as? any PartFetching,
+            let copy = try? store.copies(of: message).first
+        else { return [] }
+        return (try? await backend.inlineParts(of: RemoteMessage.ID(rawValue: copy.remoteUID))) ?? []
+    }
+
     public func stop(account: Account.ID) async {
+        backends.removeValue(forKey: account)
         await runners.removeValue(forKey: account)?.stop()
         await workers.removeValue(forKey: account)?.stop()
     }

@@ -103,6 +103,27 @@ public enum BackendError: Error {
     case permanent(underlying: any Error)
 }
 
+/// An image carried in the message itself, for a `cid:` source in its HTML (task 2.7a).
+public struct InlinePart: Sendable, Hashable {
+    /// Without the angle brackets.
+    public var contentID: String
+    public var mimeType: String
+    public var data: Data
+
+    public init(contentID: String, mimeType: String, data: Data) {
+        self.contentID = contentID
+        self.mimeType = mimeType
+        self.data = data
+    }
+}
+
+/// A backend that can fetch single parts of a message (task 2.7a), beside PLAN.md's
+/// `MailBackend`, which stays as fixed.
+public protocol PartFetching: Sendable {
+    /// Image parts with a Content-ID: no SVG, none over 2 MiB, at most 10 MiB in all (plan call 10).
+    func inlineParts(of message: RemoteMessage.ID) async throws -> [InlinePart]
+}
+
 /// A backend that also hears about changes as they happen (task 1.5: IMAP IDLE). The engine runs
 /// a pass for each mailbox it yields.
 public protocol MailPushing: Sendable {

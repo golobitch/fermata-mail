@@ -289,6 +289,34 @@ struct IMAPBackendTests {
         }
     }
 
+    // MARK: Inline images (task 2.7a)
+
+    /// Image parts with a Content-ID come back decoded; SVG and parts over 2 MiB stay behind.
+    @Test func inlinePartsAreFetchedByContentID() async throws {
+        let structure = "(\"TEXT\" \"HTML\" (\"CHARSET\" \"UTF-8\") NIL NIL \"7BIT\" 40 1 NIL NIL NIL NIL)"
+            + "(\"IMAGE\" \"PNG\" NIL \"<logo@example.test>\" NIL \"BASE64\" 8 NIL NIL NIL NIL)"
+            + "(\"IMAGE\" \"SVG+XML\" NIL \"<vector@example.test>\" NIL \"BASE64\" 8 NIL NIL NIL NIL)"
+            + "(\"IMAGE\" \"JPEG\" NIL \"<big@example.test>\" NIL \"BASE64\" 4000000 NIL NIL NIL NIL)"
+            + "(\"APPLICATION\" \"PDF\" NIL NIL NIL \"BASE64\" 8 NIL NIL NIL NIL)"
+            + " \"RELATED\" (\"BOUNDARY\" \"rel\") NIL NIL NIL"
+        let connections = ReplayConnections(
+            IMAPScript.signIn + IMAPScript.select(next: 8, exists: 7)
+                + [
+                    .client("FETCH"),
+                    .server("* 7 FETCH (UID 7 RFC822.SIZE 4000200 BODYSTRUCTURE (\(structure)))\r\n"),
+                    .server("<tag> OK FETCH completed\r\n"),
+                    .client("FETCH"),
+                    .server("* 7 FETCH (UID 7 BODY[2] {8}\r\nAQIDBA==)\r\n"),
+                    .server("<tag> OK FETCH completed\r\n"),
+                ])
+
+        let parts = try await backend(connections).inlineParts(of: RemoteMessage.ID(rawValue: "\(Self.validity)-7-INBOX"))
+
+        #expect(parts == [InlinePart(contentID: "logo@example.test", mimeType: "image/png", data: Data([1, 2, 3, 4]))])
+        let fetch = try #require(await clientLines(connections).last { $0.uppercased().contains("UID FETCH") })
+        #expect(fetch.contains("BODY.PEEK[2]") && !fetch.contains("BODY.PEEK[3]") && !fetch.contains("BODY.PEEK[4]"))
+    }
+
     // MARK: Secure connection failures (task 2.0a)
 
     @Test func untrustedCertificateIsPermanent() async throws {
