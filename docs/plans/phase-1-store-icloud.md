@@ -15,7 +15,7 @@ The IMAP library was decided first (task 1.3, approved 2026-12-01): swift-nio-im
 
 **Spec:** [`docs/SPEC.md`](../SPEC.md), sections 3 to 6; [`PLAN.md`](../../PLAN.md), phase 1.
 
-**Status:** approved by the owner on 2026-12-01, with the answers below. Task 1.3 is done and its decision was approved the same day. The steps for 1.4, 1.5 and 1.9 were added afterwards and wait for the owner's review. Phase 0 passed its Done-when the same day.
+**Status:** approved by the owner on 2026-12-01, with the answers below. Task 1.3 is done and its decision was approved the same day. The steps for 1.4, 1.5 and 1.9 were added afterwards; the owner reviewed their main calls and approved starting the tasks the same day. Phase 0 passed its Done-when the same day.
 
 ## How this plan is staged
 
@@ -244,7 +244,7 @@ Weighed, but not gates: how much code we must own, maintenance signals, API chur
 
 ### Decision record
 
-Filled in on 2026-12-01 from the replay tests and the owner's live run against iCloud. It waits for the owner's approval.
+Filled in on 2026-12-01 from the replay tests and the owner's live run against iCloud, and approved the same day (last row).
 
 | | |
 | --- | --- |

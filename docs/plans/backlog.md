@@ -47,3 +47,25 @@ Unless marked otherwise, entries come from the phase 0 final review (2026-12-01)
 
 - **IMAP servers without QRESYNC report no removals between full passes.** `IMAPBackend` learns of deleted messages only from VANISHED, so on a server with CONDSTORE alone, or neither, a message deleted elsewhere stays until the next full pass. iCloud has QRESYNC, so phase 1 is unaffected. Fix: compare the UID list (`UID SEARCH ALL`) with the store's for such servers. Likely home: 8.4. (Found in task 1.5, 2026-12-01.)
 - **The account row's Mail and Calendar switches don't persist in store mode.** In Accounts settings they edit the in-memory model only; the next store snapshot puts them back. Likely home: phase 4, when Calendar sync makes the switches mean something. (Found in task 1.9, 2026-12-01.)
+- **Archive and other folders have no place in the sidebar.** Mail outside the inboxes, Drafts and Sent is reached only through search, which since the final review of phase 1 covers every mailbox. Whether folders get sidebar rows is the owner's call. (Found in the phase 1 final review, 2026-12-01.)
+- **A body that keeps failing can hold up the rest.** Body downloads go newest first, so one message that fails with a transient or rate-limit error is retried first on every round. Cap the attempts per message. Likely home: 8.4.
+- **Unknown and TLS-trust errors never reach the account row.** They count as transient and back off for ever, so the row keeps showing "Syncing…" or an old "Synced" time; a permanent error from listing mailboxes does the same. Likely home: 8.4.
+- **IMAP connections outlive their account.** `IMAPBackend` has no close, so after Remove or Sign in again the command connection stays open until iCloud drops it; `ResponseQueue.next` ignores cancellation, so stopping can wait for a response timeout. The IDLE watcher can also leak a session stopped during connect, and drops events that arrive between DONE and its OK. Likely home: 8.4.
+- **A message whose only part is an attachment is fetched whole and reads as unreadable.** A single-part 50 MB PDF downloads in full just to list it, and its body shows "Fermata couldn't read this message." Skip the fetch using BODYSTRUCTURE, and show an empty body with the attachment. Likely home: 2.x or 8.4.
+- **The date labels freeze at launch in store mode.** `AppModel.now` is the launch time, so after midnight Today and the date labels show the day before until a relaunch. Likely home: 1.x follow-up or 8.4.
+- **"0 unread across 1 accounts".** The message list subtitle doesn't make "account" singular.
+- **The database opening fails into a crash loop.** Any open error other than a newer schema (disk full, a corrupt file) hits `fatalError` in `FermataApp`. Show an alert instead. Likely home: 8.4.
+- **Search stops at 200 results without saying so** (`MailStore.search`).
+- **VACUUM would break search.** The search index shares `message`'s implicit rowid, which VACUUM may renumber. Never VACUUM, or give `message` an explicit integer key. Likely home: 8.4.
+
+## Message bodies
+
+- **The CSP meta can land in the body.** If anything comes before `<head>`, WebKit ignores the meta; the rule list still blocks every load, but the CSP is then not a second lock. Put the meta at the very start of the document. Likely home: 2.7.
+- **The sanitiser doesn't model raw-text elements.** `<style><a title="</style><img onerror=…>">` comes out as a real `<img onerror>`. Harmless only while scripts are off and loads blocked; settle it before the allow list (2.7) loosens anything.
+- **DNS prefetching is unverified.** Whether WebKit resolves link hostnames in a message body (a tracking signal) hasn't been tested. Add a test with the body view. Likely home: 2.7.
+
+## Tests and docs
+
+- **Two Review Focus tests assert less than their names say.** RF1-4's test checks only that search doesn't throw, not that syntax is matched literally; the RF1-3 tests don't check that the snooze is kept.
+- **`ManualClock.sleep` can hang a test** if cancellation lands before the sleeper is stored.
+- **`PLAN.md` drift.** Task 1.0b still describes `Message.snoozedUntil` and a "stamps the time" proof, the phase 1 step plan link still says "draft", and `IMAPCursor`, `IMAPMessageRef`, `MailboxRoles` and `IMAPErrors` live in `IMAPConnector.swift`, not the files the plan lists.
