@@ -130,6 +130,13 @@ public actor IMAPBackend: MailBackend, MailPushing, PartFetching {
                 throw BackendError.permanent(underlying: IMAPSessionError.unexpected("UIDVALIDITY changed"))
             }
             let (size, structure) = try await session.structure(of: ref.uid)
+            // Task 2.8: a large message that is only an attachment is listed, not downloaded.
+            if let structure, case .singlepart(let part) = structure, (size ?? 0) > Self.wholeBodyLimit,
+                !Self.mediaType(of: part).hasPrefix("text/")
+            {
+                return RawMessage(bytes: Data("Content-Type: text/plain; charset=utf-8\r\n\r\n".utf8),
+                                  omittedAttachments: [Self.described(part, path: [1])])
+            }
             guard let structure, case .multipart = structure, (size ?? 0) > Self.wholeBodyLimit else {
                 return RawMessage(bytes: try await session.sections([SectionSpecifier()], of: ref.uid)[0])
             }
@@ -203,6 +210,23 @@ public actor IMAPBackend: MailBackend, MailPushing, PartFetching {
             return zip(wanted, fetched).map { part, bytes in
                 InlinePart(contentID: part.id, mimeType: part.type, data: TransferDecoding.decode(bytes, encoding: part.encoding))
             }
+        }
+    }
+
+    /// Task 2.8: one part, decoded with the transfer encoding BODYSTRUCTURE gives it.
+    public func attachment(partRef: String, of message: RemoteMessage.ID) async throws -> Data {
+        guard let ref = IMAPMessageRef(message.rawValue) else {
+            throw BackendError.permanent(underlying: IMAPSessionError.unexpected("unreadable message reference"))
+        }
+        let path = partRef.split(separator: ".").compactMap { Int($0) }
+        return try await perform { session in
+            if let status = try await session.select(ref.mailbox, force: false) { selectedValidity = status.uidValidity }
+            guard selectedValidity == ref.uidValidity, !path.isEmpty else { throw IMAPSessionError.noSuchMessage }
+            let structure = try await session.structure(of: ref.uid).structure
+            let leaf = structure.flatMap { Self.leaves(of: $0, path: []).first { $0.0 == path }?.1 }
+            let encoding = leaf?.fields.encoding.map { String(describing: $0).lowercased() }
+            let bytes = try await session.sections([SectionSpecifier(part: .init(path), kind: .complete)], of: ref.uid)[0]
+            return TransferDecoding.decode(bytes, encoding: encoding)
         }
     }
 
@@ -340,10 +364,7 @@ public actor IMAPBackend: MailBackend, MailPushing, PartFetching {
             if (type == "text/plain" || type == "text/html"), !isAttachment, filename == nil {
                 text.append(path)
             } else {
-                let base64 = part.fields.encoding.map { String(describing: $0).lowercased() } == "base64"
-                omitted.append(ParsedAttachment(
-                    filename: filename ?? "Untitled", mimeType: type,
-                    byteCount: base64 ? part.fields.octetCount * 3 / 4 : part.fields.octetCount))
+                omitted.append(Self.described(part, path: path))
             }
         }
         let sections = text.flatMap { path in
@@ -362,6 +383,17 @@ public actor IMAPBackend: MailBackend, MailPushing, PartFetching {
         }
         bytes.append(Data("--\(boundary)--\r\n".utf8))
         return RawMessage(bytes: bytes, omittedAttachments: omitted)
+    }
+
+    /// A part left on the server, as an attachment the parser lists (with its section, task 2.8).
+    private static func described(_ part: BodyStructure.Singlepart, path: [Int]) -> ParsedAttachment {
+        let filename = part.extension?.dispositionAndLanguage?.disposition?.filename
+            ?? part.fields.parameters.first { $0.key.lowercased() == "name" }?.value
+        let base64 = part.fields.encoding.map { String(describing: $0).lowercased() } == "base64"
+        return ParsedAttachment(
+            filename: filename ?? "Untitled", mimeType: mediaType(of: part),
+            byteCount: base64 ? part.fields.octetCount * 3 / 4 : part.fields.octetCount,
+            partRef: path.map(String.init).joined(separator: "."))
     }
 
     private static func leaves(of structure: BodyStructure, path: [Int]) -> [([Int], BodyStructure.Singlepart)] {

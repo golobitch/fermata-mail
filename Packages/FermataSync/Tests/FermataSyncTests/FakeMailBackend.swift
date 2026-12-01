@@ -4,7 +4,7 @@ import Foundation
 
 /// A backend whose answers a test scripts in advance (task 1.6). Each mailbox answers its
 /// queued results in order; once they run out it reports no changes.
-actor FakeMailBackend: MailBackend, MailPushing {
+actor FakeMailBackend: MailBackend, MailPushing, PartFetching {
     nonisolated let accountID: Account.ID
     private nonisolated let pushes: AsyncStream<RemoteMailbox.ID>
     private nonisolated let pushContinuation: AsyncStream<RemoteMailbox.ID>.Continuation
@@ -111,5 +111,19 @@ actor FakeMailBackend: MailBackend, MailPushing {
     private func effect(_ action: MailAction) {
         guard case .move(let copies, _) = action else { return }
         for copy in copies where moved.insert(copy).inserted { moveEffects += 1 }
+    }
+
+    // MARK: Parts (tasks 2.7a, 2.8)
+
+    private var attachmentData = Data()
+    private(set) var attachmentCalls: [String] = []
+
+    func serveAttachment(_ data: Data) { attachmentData = data }
+
+    func inlineParts(of message: RemoteMessage.ID) async throws -> [InlinePart] { [] }
+
+    func attachment(partRef: String, of message: RemoteMessage.ID) async throws -> Data {
+        attachmentCalls.append(partRef)
+        return attachmentData
     }
 }

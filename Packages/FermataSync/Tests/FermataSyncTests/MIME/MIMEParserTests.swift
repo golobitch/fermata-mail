@@ -76,7 +76,7 @@ struct MIMEParserTests {
             --mix--
             """)
         #expect(body.plainText == "See attached.")
-        #expect(body.attachments == [ParsedAttachment(filename: "Poročilo.pdf", mimeType: "application/pdf", byteCount: 6)])
+        #expect(body.attachments == [ParsedAttachment(filename: "Poročilo.pdf", mimeType: "application/pdf", byteCount: 6, partRef: "2")])
     }
 
     @Test func crlfAndLFBodiesReadAlike() {
@@ -164,5 +164,44 @@ struct MIMEBoundaryTests {
             """
         let body = MIMEParser.parse(RawMessage(bytes: Data(message.utf8)))
         #expect(body.plainText == "First --b10 and\n--b1-x is not a boundary")
+    }
+
+    // MARK: Part numbers (task 2.8)
+
+    /// Attachments carry their part number as IMAP numbers sections, for fetching on open.
+    @Test func attachmentsCarryTheirSection() {
+        let message = """
+            Content-Type: multipart/mixed; boundary="m"\r
+            \r
+            --m\r
+            Content-Type: text/plain\r
+            \r
+            Hello\r
+            --m\r
+            Content-Type: multipart/mixed; boundary="n"\r
+            \r
+            --n\r
+            Content-Type: application/pdf; name="a.pdf"\r
+            \r
+            AAAA\r
+            --n--\r
+            --m\r
+            Content-Type: image/png; name="b.png"\r
+            Content-Transfer-Encoding: base64\r
+            \r
+            AQID\r
+            --m--\r
+            """
+        let parsed = MIMEParser.parse(RawMessage(bytes: Data(message.utf8)))
+        #expect(parsed.attachments.map(\.partRef) == ["2.1", "3"])
+    }
+
+    /// A message that is only an attachment reads as empty, not as unreadable.
+    @Test func attachmentOnlyMessageHasAnEmptyBody() {
+        let message = "Content-Type: application/pdf; name=\"r.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0=\r\n"
+        let parsed = MIMEParser.parse(RawMessage(bytes: Data(message.utf8)))
+        #expect(parsed.plainText == "")
+        #expect(parsed.attachments.map(\.filename) == ["r.pdf"])
+        #expect(parsed.attachments.first?.partRef == "1")
     }
 }

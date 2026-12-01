@@ -217,7 +217,7 @@ struct IMAPBackendTests {
         let sectionFetch = try #require(await clientLines(connections).last { $0.uppercased().contains("UID FETCH") })
         #expect(sectionFetch.contains("BODY.PEEK[1.1.MIME]") && sectionFetch.contains("BODY.PEEK[1.2]"))
         #expect(!sectionFetch.contains("BODY.PEEK[2]"), "the PDF stays on the server")
-        #expect(raw.omittedAttachments == [ParsedAttachment(filename: "Report.pdf", mimeType: "application/pdf", byteCount: 4_999_998)])
+        #expect(raw.omittedAttachments == [ParsedAttachment(filename: "Report.pdf", mimeType: "application/pdf", byteCount: 4_999_998, partRef: "2")])
         let parsed = MIMEParser.parse(raw)
         #expect(parsed.plainText == "Plain version.")
         #expect(parsed.sanitizedHTML?.contains("HTML version.") == true)
@@ -315,6 +315,37 @@ struct IMAPBackendTests {
         #expect(parts == [InlinePart(contentID: "logo@example.test", mimeType: "image/png", data: Data([1, 2, 3, 4]))])
         let fetch = try #require(await clientLines(connections).last { $0.uppercased().contains("UID FETCH") })
         #expect(fetch.contains("BODY.PEEK[2]") && !fetch.contains("BODY.PEEK[3]") && !fetch.contains("BODY.PEEK[4]"))
+    }
+
+    // MARK: Attachments (task 2.8)
+
+    /// A large message that is only an attachment isn't downloaded to be listed.
+    @Test func largeSinglePartAttachmentIsNotDownloaded() async throws {
+        let structure = "\"APPLICATION\" \"PDF\" (\"NAME\" \"Big.pdf\") NIL NIL \"BASE64\" 66666668 NIL NIL NIL NIL"
+        let connections = ReplayConnections(
+            IMAPScript.signIn + IMAPScript.select(next: 8, exists: 7)
+                + [.client("FETCH"), .server("* 7 FETCH (UID 7 RFC822.SIZE 66666700 BODYSTRUCTURE (\(structure)))\r\n"),
+                   .server("<tag> OK FETCH completed\r\n")])
+
+        let raw = try await backend(connections).fetchBody(of: RemoteMessage.ID(rawValue: "\(Self.validity)-7-INBOX"))
+
+        #expect(raw.omittedAttachments == [ParsedAttachment(filename: "Big.pdf", mimeType: "application/pdf", byteCount: 50_000_001, partRef: "1")])
+        #expect(await clientLines(connections).filter { $0.uppercased().contains("UID FETCH") }.count == 1)
+        #expect(MIMEParser.parse(raw).plainText == "")
+    }
+
+    @Test func attachmentIsFetchedByPart() async throws {
+        let structure = "(\"TEXT\" \"PLAIN\" (\"CHARSET\" \"UTF-8\") NIL NIL \"7BIT\" 5 1 NIL NIL NIL NIL)"
+            + "(\"APPLICATION\" \"PDF\" (\"NAME\" \"a.pdf\") NIL NIL \"BASE64\" 8 NIL NIL NIL NIL) \"MIXED\" (\"BOUNDARY\" \"m\") NIL NIL NIL"
+        let connections = ReplayConnections(
+            IMAPScript.signIn + IMAPScript.select(next: 8, exists: 7)
+                + [.client("FETCH"), .server("* 7 FETCH (UID 7 RFC822.SIZE 200 BODYSTRUCTURE (\(structure)))\r\n"),
+                   .server("<tag> OK FETCH completed\r\n"),
+                   .client("FETCH"), .server("* 7 FETCH (UID 7 BODY[2] {8}\r\nAQIDBA==)\r\n"), .server("<tag> OK FETCH completed\r\n")])
+
+        let data = try await backend(connections).attachment(partRef: "2", of: RemoteMessage.ID(rawValue: "\(Self.validity)-7-INBOX"))
+
+        #expect(data == Data([1, 2, 3, 4]))
     }
 
     // MARK: Secure connection failures (task 2.0a)

@@ -211,10 +211,11 @@ struct AttachmentRecord: Codable, FetchableRecord, PersistableRecord {
     var mimeType: String
     var byteCount: Int
     var localPath: String?
+    var partRef: String?
 
     enum CodingKeys: String, CodingKey {
         case id, filename
-        case messageID = "message_id", mimeType = "mime_type", byteCount = "byte_count", localPath = "local_path"
+        case messageID = "message_id", mimeType = "mime_type", byteCount = "byte_count", localPath = "local_path", partRef = "part_ref"
     }
 
     init(_ attachment: Attachment) {
@@ -224,10 +225,12 @@ struct AttachmentRecord: Codable, FetchableRecord, PersistableRecord {
         mimeType = attachment.mimeType
         byteCount = attachment.byteCount
         localPath = attachment.localPath
+        partRef = attachment.partRef
     }
 
     var model: Attachment {
-        Attachment(id: id, messageID: messageID, filename: filename, mimeType: mimeType, byteCount: byteCount, localPath: localPath)
+        Attachment(id: id, messageID: messageID, filename: filename, mimeType: mimeType, byteCount: byteCount, localPath: localPath,
+                   partRef: partRef)
     }
 }
 

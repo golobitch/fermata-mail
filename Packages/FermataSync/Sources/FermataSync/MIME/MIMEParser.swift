@@ -10,9 +10,11 @@ public enum MIMEParser {
 
     public static func parse(_ raw: RawMessage) -> ParsedBody {
         var found = Found()
-        walk(raw.bytes, depth: 0, into: &found)
+        walk(raw.bytes, depth: 0, path: [], into: &found)
         let html = found.html.map(HTMLSanitizer.sanitize)
-        let plain = found.plain ?? found.html.map(HTMLText.plainText(from:)) ?? fallbackText
+        // Task 2.8: a message that is only attachments reads as empty, not as unreadable.
+        let plain = found.plain ?? found.html.map(HTMLText.plainText(from:))
+            ?? (found.attachments.isEmpty && raw.omittedAttachments.isEmpty ? fallbackText : "")
         return ParsedBody(
             plainText: plain, sanitizedHTML: html, snippet: Snippet.make(from: plain),
             attachments: found.attachments + raw.omittedAttachments)
@@ -24,7 +26,9 @@ public enum MIMEParser {
         var attachments: [ParsedAttachment] = []
     }
 
-    private static func walk(_ entity: Data, depth: Int, into found: inout Found) {
+    /// `path` numbers the part as IMAP numbers sections: a lone part is "1", a multipart's
+    /// children "1", "2", and their children "2.1".
+    private static func walk(_ entity: Data, depth: Int, path: [Int], into found: inout Found) {
         let (headerBytes, body) = split(entity)
         let fields = HeaderFields(headerBytes)
         let contentType = HeaderValue(fields.first("content-type") ?? "text/plain")
@@ -33,8 +37,8 @@ public enum MIMEParser {
 
         if contentType.value.hasPrefix("multipart/"), let boundary = contentType.parameters["boundary"], !boundary.isEmpty {
             guard depth < maximumDepth else { return }
-            for part in parts(of: body, boundary: boundary) {
-                walk(part, depth: depth + 1, into: &found)
+            for (index, part) in parts(of: body, boundary: boundary).enumerated() {
+                walk(part, depth: depth + 1, path: path + [index + 1], into: &found)
             }
             return
         }
@@ -53,7 +57,8 @@ public enum MIMEParser {
         }
         found.attachments.append(ParsedAttachment(
             filename: filename ?? "Untitled", mimeType: type,
-            byteCount: TransferDecoding.decodedSize(of: body, encoding: encoding)))
+            byteCount: TransferDecoding.decodedSize(of: body, encoding: encoding),
+            partRef: path.isEmpty ? "1" : path.map(String.init).joined(separator: ".")))
     }
 
     /// Headers and body, split at the first empty line (CRLF or LF). No empty line: all headers.

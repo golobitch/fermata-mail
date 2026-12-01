@@ -22,3 +22,16 @@ extension MailStore {
         }
     }
 }
+
+/// Task 2.8: received attachments, fetched on first open and kept on disk.
+extension MailStore {
+    public func attachment(_ id: Attachment.ID) throws -> Attachment? {
+        try writer.read { db in try AttachmentRecord.fetchOne(db, key: id)?.model }
+    }
+
+    public func setLocalPath(_ path: String, for id: Attachment.ID) throws {
+        try writer.write { db in
+            try AttachmentRecord.filter(Column("id") == id).updateAll(db, Column("local_path").set(to: path))
+        }
+    }
+}

@@ -72,6 +72,33 @@ public actor SyncEngine {
         return (try? await backend.inlineParts(of: RemoteMessage.ID(rawValue: copy.remoteUID))) ?? []
     }
 
+    /// Task 2.8: the attachment's file, fetched on first open into
+    /// `<folder>/<account ID>/<message ID>/<safe name>` and read from there after.
+    public func download(_ attachment: Attachment.ID, into folder: URL) async throws -> URL {
+        guard let found = try store.attachment(attachment), let account = try store.accountID(ofMessage: found.messageID) else {
+            throw BackendError.permanent(underlying: IMAPSessionError.noSuchMessage)
+        }
+        if let path = found.localPath, FileManager.default.fileExists(atPath: path) { return URL(filePath: path) }
+        guard let partRef = found.partRef, let backend = backends[account] as? any PartFetching,
+            let copy = try store.copies(of: found.messageID).first
+        else { throw BackendError.transient(underlying: URLError(.notConnectedToInternet)) }
+        let data = try await backend.attachment(partRef: partRef, of: RemoteMessage.ID(rawValue: copy.remoteUID))
+        let target = folder.appending(path: account.uuidString, directoryHint: .isDirectory)
+            .appending(path: found.messageID.uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
+        let file = target.appending(path: Self.safeFileName(found.filename))
+        try data.write(to: file)
+        try store.setLocalPath(file.path, for: found.id)
+        return file
+    }
+
+    /// A name that stays in its folder: no path, no ":", no leading dots, never empty.
+    static func safeFileName(_ name: String) -> String {
+        let last = name.split(whereSeparator: { $0 == "/" || $0 == ":" || $0 == "\\" }).last.map(String.init) ?? ""
+        let trimmed = String(last.drop { $0 == "." }).trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Attachment" : trimmed
+    }
+
     public func stop(account: Account.ID) async {
         backends.removeValue(forKey: account)
         await runners.removeValue(forKey: account)?.stop()

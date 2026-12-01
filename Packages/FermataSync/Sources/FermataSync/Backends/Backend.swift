@@ -56,11 +56,14 @@ public struct ParsedAttachment: Sendable, Hashable {
     public var filename: String
     public var mimeType: String
     public var byteCount: Int
+    /// The part's number as IMAP numbers sections ("2", "2.1"), for fetching it on open (task 2.8).
+    public var partRef: String?
 
-    public init(filename: String, mimeType: String, byteCount: Int) {
+    public init(filename: String, mimeType: String, byteCount: Int, partRef: String? = nil) {
         self.filename = filename
         self.mimeType = mimeType
         self.byteCount = byteCount
+        self.partRef = partRef
     }
 }
 
@@ -122,6 +125,8 @@ public struct InlinePart: Sendable, Hashable {
 public protocol PartFetching: Sendable {
     /// Image parts with a Content-ID: no SVG, none over 2 MiB, at most 10 MiB in all (plan call 10).
     func inlineParts(of message: RemoteMessage.ID) async throws -> [InlinePart]
+    /// One attachment's decoded bytes, by the part reference the parser gave it (task 2.8).
+    func attachment(partRef: String, of message: RemoteMessage.ID) async throws -> Data
 }
 
 /// A backend that also hears about changes as they happen (task 1.5: IMAP IDLE). The engine runs

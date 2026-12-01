@@ -233,7 +233,7 @@ actor AccountWorker {
                         MessageBody(id: UUID(), messageID: request.messageID, plainText: parsed.plainText, sanitizedHTML: parsed.sanitizedHTML),
                         attachments: parsed.attachments.map {
                             Attachment(id: UUID(), messageID: request.messageID, filename: $0.filename, mimeType: $0.mimeType,
-                                       byteCount: $0.byteCount, localPath: nil)
+                                       byteCount: $0.byteCount, localPath: nil, partRef: $0.partRef)
                         },
                         snippet: parsed.snippet.isEmpty ? nil : parsed.snippet)
                 } catch BackendError.permanent {
