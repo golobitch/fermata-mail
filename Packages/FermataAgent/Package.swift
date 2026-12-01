@@ -6,6 +6,9 @@ let package = Package(
     platforms: [.macOS(.v27)],
     products: [.library(name: "FermataAgent", targets: ["FermataAgent"])],
     dependencies: [.package(path: "../FermataCore")],
-    targets: [.target(name: "FermataAgent", dependencies: ["FermataCore"])],
+    targets: [
+        .target(name: "FermataAgent", dependencies: ["FermataCore"]),
+        .testTarget(name: "FermataAgentTests", dependencies: ["FermataAgent"]),
+    ],
     swiftLanguageModes: [.v6]
 )
