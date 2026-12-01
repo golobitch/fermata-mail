@@ -73,6 +73,15 @@ public actor IMAPBackend: MailBackend, MailPushing {
         }
     }
 
+    /// The write path arrives in task 2.3; until then every action fails with a reason.
+    public func apply(_ action: MailAction) async throws {
+        throw BackendError.permanent(underlying: IMAPWriteNotBuilt())
+    }
+
+    public func send(_ message: OutgoingMessage) async throws -> RemoteMessage.ID {
+        throw BackendError.permanent(underlying: IMAPWriteNotBuilt())
+    }
+
     public func fetchBody(of message: RemoteMessage.ID) async throws -> RawMessage {
         guard let ref = IMAPMessageRef(message.rawValue) else {
             throw BackendError.permanent(underlying: IMAPSessionError.unexpected("unreadable message reference"))
@@ -216,3 +225,6 @@ public actor IMAPBackend: MailBackend, MailPushing {
         }
     }
 }
+
+/// Task 2.2 placeholder: the IMAP write path is task 2.3.
+struct IMAPWriteNotBuilt: Error {}

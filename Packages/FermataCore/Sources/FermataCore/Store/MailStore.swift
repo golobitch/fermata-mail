@@ -13,10 +13,12 @@ public struct MailSnapshot: Sendable, Equatable {
     public var bodiedMessageIDs: Set<Message.ID>
     public var attachments: [Attachment]
     public var snoozes: [Snooze]
+    /// Outbox actions that failed for good, until the person dismisses them (task 2.2).
+    public var failedActions: [OutboxAction]
 
     public init(
         accounts: [Account], mailboxes: [Mailbox], threads: [MailThread], messages: [Message],
-        bodiedMessageIDs: Set<Message.ID>, attachments: [Attachment], snoozes: [Snooze]
+        bodiedMessageIDs: Set<Message.ID>, attachments: [Attachment], snoozes: [Snooze], failedActions: [OutboxAction] = []
     ) {
         self.accounts = accounts
         self.mailboxes = mailboxes
@@ -25,6 +27,7 @@ public struct MailSnapshot: Sendable, Equatable {
         self.bodiedMessageIDs = bodiedMessageIDs
         self.attachments = attachments
         self.snoozes = snoozes
+        self.failedActions = failedActions
     }
 }
 
@@ -405,15 +408,18 @@ public struct MailStore: Sendable {
         for membership in memberships {
             mailboxIDs[membership.messageID, default: []].append(membership.mailboxID)
         }
-        let messages = try MessageRecord.order(Column("date").desc).fetchAll(db).map { $0.model(mailboxIDs: mailboxIDs[$0.id] ?? []) }
+        var messages = try MessageRecord.order(Column("date").desc).fetchAll(db).map { $0.model(mailboxIDs: mailboxIDs[$0.id] ?? []) }
+        let mailboxes = try MailboxRecord.order(sql: "rowid").fetchAll(db).map(\.model)
+        // Task 2.2: what the outbox is about to do shows now (plan call 1).
+        OutboxOverlay.apply(try OutboxOverlay.pending(db), to: &messages, mailboxes: mailboxes)
         var unread: [UUID: Int] = [:]
         for message in messages where !message.isRead {
             for mailbox in message.mailboxIDs { unread[mailbox, default: 0] += 1 }
         }
         return MailSnapshot(
             accounts: try AccountRecord.order(sql: "rowid").fetchAll(db).map(\.model),
-            mailboxes: try MailboxRecord.order(sql: "rowid").fetchAll(db).map {
-                var mailbox = $0.model
+            mailboxes: mailboxes.map {
+                var mailbox = $0
                 mailbox.unreadCount = unread[mailbox.id] ?? 0
                 return mailbox
             },
@@ -421,6 +427,7 @@ public struct MailStore: Sendable {
             messages: messages,
             bodiedMessageIDs: Set(try UUID.fetchAll(db, sql: "SELECT message_id FROM message_body")),
             attachments: try AttachmentRecord.order(sql: "rowid").fetchAll(db).map(\.model),
-            snoozes: try SnoozeRecord.order(sql: "rowid").fetchAll(db).map(\.model))
+            snoozes: try SnoozeRecord.order(sql: "rowid").fetchAll(db).map(\.model),
+            failedActions: try OutboxRecord.filter(Column("state") == "failed").order(Column("position")).fetchAll(db).map(\.model))
     }
 }

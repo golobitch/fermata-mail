@@ -110,10 +110,41 @@ public protocol MailPushing: Sendable {
     func changes() -> AsyncStream<RemoteMailbox.ID>
 }
 
-/// The read half of PLAN.md's `MailBackend`; `apply` and `send` join in tasks 2.2 and 2.3.
+/// A change made at the provider (task 2.2). Each one is safe to repeat: a flag set twice is
+/// set, and a copy already moved stays moved (RF2-2, RF2-4).
+public enum MailAction: Sendable, Hashable {
+    case setSeen(Bool, [RemoteMessage.ID])
+    case setFlagged(Bool, [RemoteMessage.ID])
+    /// Each copy moves from its own mailbox to this one.
+    case move([RemoteMessage.ID], to: RemoteMailbox.ID)
+    /// Stores the draft in Drafts, then removes older copies with the same Message-ID.
+    case saveDraft(Data, messageIDHeader: String)
+    case deleteDraft(messageIDHeader: String)
+}
+
+/// A message ready to go (task 2.3): the bytes from `MIMEBuilder`, and who receives it.
+public struct OutgoingMessage: Sendable, Hashable {
+    public var messageIDHeader: String
+    public var from: EmailAddress
+    /// To, Cc and Bcc, for the envelope. Bcc is never in `bytes`.
+    public var recipients: [EmailAddress]
+    public var bytes: Data
+
+    public init(messageIDHeader: String, from: EmailAddress, recipients: [EmailAddress], bytes: Data) {
+        self.messageIDHeader = messageIDHeader
+        self.from = from
+        self.recipients = recipients
+        self.bytes = bytes
+    }
+}
+
+/// PLAN.md's `MailBackend`: the read half from phase 1, `apply` and `send` from phase 2.
 public protocol MailBackend: Sendable {
     var accountID: Account.ID { get }
     func listMailboxes() async throws -> [RemoteMailbox]
     func fetchChanges(in mailbox: RemoteMailbox.ID, since cursor: SyncCursor?) async throws -> MailChangeSet
     func fetchBody(of message: RemoteMessage.ID) async throws -> RawMessage
+    func apply(_ action: MailAction) async throws
+    /// Returns the copy in Sent. Sends nothing if Sent already holds the Message-ID (RF-1).
+    func send(_ message: OutgoingMessage) async throws -> RemoteMessage.ID
 }

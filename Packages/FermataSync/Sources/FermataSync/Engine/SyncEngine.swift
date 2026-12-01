@@ -10,6 +10,8 @@ public actor SyncEngine {
     private let clock: any Clock<Duration>
     private let pollInterval: Duration
     private var workers: [Account.ID: AccountWorker] = [:]
+    /// Task 2.2: each account's outbox, beside its worker.
+    private var runners: [Account.ID: OutboxRunner] = [:]
 
     public init(store: MailStore, backend: @escaping @Sendable (Account) -> (any MailBackend)?, parseBody: @escaping BodyParser,
                 clock: any Clock<Duration> = ContinuousClock(), pollInterval: Duration = .seconds(300)) {
@@ -30,19 +32,34 @@ public actor SyncEngine {
                 clock: clock, pollInterval: pollInterval)
             workers[account.id] = worker
             await worker.start()
+            // After an action the account is refreshed, so the server's new state arrives soon.
+            let runner = OutboxRunner(accountID: account.id, store: store, backend: backend, clock: clock,
+                                      onDone: { [worker] _ in await worker.requestPass() })
+            runners[account.id] = runner
+            await runner.start()
         }
     }
 
     public func stop() async {
+        for runner in runners.values {
+            await runner.stop()
+        }
+        runners.removeAll()
         for worker in workers.values {
             await worker.stop()
         }
         workers.removeAll()
     }
 
+    /// Something was queued for the account: its runner looks again (task 2.2).
+    public func outboxChanged(account: Account.ID) async {
+        await runners[account]?.wake()
+    }
+
     /// Stops one account's worker: before the account is removed, or so that `start()` runs it
     /// again after the user signs in again.
     public func stop(account: Account.ID) async {
+        await runners.removeValue(forKey: account)?.stop()
         await workers.removeValue(forKey: account)?.stop()
     }
 

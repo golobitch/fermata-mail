@@ -37,8 +37,25 @@ extension MailStore {
         try update(id) { $0.state = "running" }
     }
 
+    /// Also writes what the action did to the synced rows, in the same transaction (plan call 1).
     public func markDone(_ id: OutboxAction.ID) throws {
-        try update(id) { $0.state = "done" }
+        try writer.write { db in
+            guard var record = try OutboxRecord.fetchOne(db, key: id) else { return }
+            record.state = "done"
+            record.modifiedAt = Date()
+            try record.update(db)
+            try OutboxOverlay.confirm(record.model, db)
+        }
+    }
+
+    /// Back in the queue after a transient error, to run again after the wait.
+    public func markQueued(_ id: OutboxAction.ID) throws {
+        try update(id) { $0.state = "queued" }
+    }
+
+    /// The person dismissed a failure notice (task 2.2).
+    public func dismissFailed(_ id: OutboxAction.ID) throws {
+        _ = try writer.write { db in try OutboxRecord.filter(Column("id") == id && Column("state") == "failed").deleteAll(db) }
     }
 
     public func markFailed(_ id: OutboxAction.ID, reason: String) throws {

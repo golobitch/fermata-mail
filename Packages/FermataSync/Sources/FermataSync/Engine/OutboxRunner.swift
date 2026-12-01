@@ -1,0 +1,156 @@
+import FermataCore
+import Foundation
+
+/// Why an action can't be done, in words for the failure notice (task 2.2).
+enum OutboxFailure: Error {
+    case noArchive, noTrash, noMailbox, notSupported
+
+    static func reason(for error: any Error) -> String {
+        switch error as? OutboxFailure {
+        case .noArchive: "This account has no Archive mailbox."
+        case .noTrash: "This account has no Trash mailbox."
+        case .noMailbox: "That mailbox is no longer on the server."
+        case .notSupported: "Fermata can't do this yet."
+        case nil: "The server refused the change."
+        }
+    }
+}
+
+/// Replays one account's outbox through its backend (task 2.2), in queue order. Every action
+/// is safe to replay, so one left running when the app quit simply runs again.
+actor OutboxRunner {
+    let accountID: Account.ID
+    private let store: MailStore
+    private let backend: any MailBackend
+    private let clock: any Clock<Duration>
+    private let now: @Sendable () -> Date
+    private let onDone: @Sendable (OutboxAction) async -> Void
+    private var backoff = Backoff()
+    private var loop: Task<Void, Never>?
+    private var waiter: CheckedContinuation<Void, Never>?
+    private var woken = false
+
+    init(accountID: Account.ID, store: MailStore, backend: any MailBackend, clock: any Clock<Duration>,
+         now: @escaping @Sendable () -> Date = Date.init, onDone: @escaping @Sendable (OutboxAction) async -> Void = { _ in }) {
+        self.accountID = accountID
+        self.store = store
+        self.backend = backend
+        self.clock = clock
+        self.now = now
+        self.onDone = onDone
+    }
+
+    func start() {
+        guard loop == nil else { return }
+        try? store.requeueInterrupted(account: accountID)
+        loop = Task { await run() }
+    }
+
+    func stop() async {
+        loop?.cancel()
+        resumeWaiter()
+        await loop?.value
+        loop = nil
+    }
+
+    /// Something was queued: look again.
+    func wake() {
+        woken = true
+        resumeWaiter()
+    }
+
+    /// Runs the next action that can run; `false` when there is none. A transient error puts
+    /// the action back in the queue and is rethrown, so the caller waits before the next try.
+    @discardableResult
+    func runNext() async throws -> Bool {
+        guard let action = try store.nextRunnable(account: accountID, now: now()) else { return false }
+        try store.markRunning(action.id)
+        do {
+            try await perform(action)
+        } catch BackendError.permanent(let underlying) {
+            try store.markFailed(action.id, reason: OutboxFailure.reason(for: underlying))
+            return true
+        } catch let failure as OutboxFailure {
+            try store.markFailed(action.id, reason: OutboxFailure.reason(for: failure))
+            return true
+        } catch {
+            try store.markQueued(action.id)
+            if case BackendError.transient = error { try store.recordAttempt(action.id) }
+            throw error
+        }
+        try store.markDone(action.id)
+        await onDone(action)
+        return true
+    }
+
+    // MARK: The loop
+
+    private func run() async {
+        while !Task.isCancelled {
+            do {
+                if try await runNext() {
+                    backoff.reset()
+                    continue
+                }
+                await waitForWork()
+            } catch BackendError.needsSignIn {
+                // RF-3: keep the queue; it runs once the person signs in again.
+                try? store.setSyncStatus(.needsSignIn, for: accountID)
+                return
+            } catch BackendError.rateLimited(let retryAfter) {
+                try? await clock.sleep(for: retryAfter)
+            } catch {
+                if Task.isCancelled { return }
+                try? await clock.sleep(for: backoff.next())
+            }
+        }
+    }
+
+    private func waitForWork() async {
+        guard !woken, !Task.isCancelled else {
+            woken = false
+            return
+        }
+        await withCheckedContinuation { waiter = $0 }
+        woken = false
+    }
+
+    private func resumeWaiter() {
+        waiter?.resume()
+        waiter = nil
+    }
+
+    // MARK: Actions
+
+    private func perform(_ action: OutboxAction) async throws {
+        let mailboxes = try store.mailboxes(account: accountID)
+        switch action.kind {
+        case .archive(let ids):
+            guard let archive = mailboxes.first(where: { $0.role == .archive }) else { throw OutboxFailure.noArchive }
+            try await move(try copies(of: ids) { $0.mailbox.role == .inbox }, to: archive)
+        case .delete(let ids):
+            guard let trash = mailboxes.first(where: { $0.role == .trash }) else { throw OutboxFailure.noTrash }
+            try await move(try copies(of: ids) { $0.mailbox.id != trash.id }, to: trash)
+        case .move(let ids, let destination):
+            guard let target = mailboxes.first(where: { $0.id == destination }) else { throw OutboxFailure.noMailbox }
+            try await move(try copies(of: ids) { $0.mailbox.id != destination }, to: target)
+        case .flag(let ids, let flagged):
+            let copies = try copies(of: ids) { _ in true }
+            if !copies.isEmpty { try await backend.apply(.setFlagged(flagged, copies)) }
+        case .markRead(let ids, let read):
+            let copies = try copies(of: ids) { _ in true }
+            if !copies.isEmpty { try await backend.apply(.setSeen(read, copies)) }
+        case .send, .saveDraft, .snooze, .rsvp, .upsertEvent, .unsubscribe:
+            throw OutboxFailure.notSupported
+        }
+    }
+
+    private func copies(of messages: [Message.ID], where include: (MessageCopy) -> Bool) throws -> [RemoteMessage.ID] {
+        try messages.flatMap { try store.copies(of: $0) }.filter(include).map { RemoteMessage.ID(rawValue: $0.remoteUID) }
+    }
+
+    private func move(_ copies: [RemoteMessage.ID], to mailbox: Mailbox) async throws {
+        guard !copies.isEmpty else { return }
+        try await backend.apply(.move(copies, to: RemoteMailbox.ID(rawValue: mailbox.providerID)))
+    }
+}

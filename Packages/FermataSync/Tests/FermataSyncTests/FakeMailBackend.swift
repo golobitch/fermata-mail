@@ -15,10 +15,17 @@ actor FakeMailBackend: MailBackend, MailPushing {
     private(set) var listCalls = 0
     private(set) var fetchCalls: [(mailbox: String, cursor: String?)] = []
     private(set) var bodyCalls: [String] = []
+    /// Task 2.2: every `apply`, in order, and the copies moved so far. A copy moved again
+    /// changes nothing, as on a server, so `moveEffects` counts each move once.
+    private(set) var applied: [MailAction] = []
+    private(set) var moveEffects = 0
+    private var moved: Set<RemoteMessage.ID> = []
+    private var applyResults: [Result<Void, BackendError>] = []
+    private(set) var sent: [OutgoingMessage] = []
 
-    init(accountID: Account.ID, mailboxes: [String]) {
+    init(accountID: Account.ID, mailboxes: [String], roles: [String: Mailbox.Role] = [:]) {
         self.accountID = accountID
-        self.mailboxes = mailboxes.map { RemoteMailbox(id: .init(rawValue: $0), name: $0, role: $0 == "INBOX" ? .inbox : nil) }
+        self.mailboxes = mailboxes.map { RemoteMailbox(id: .init(rawValue: $0), name: $0, role: $0 == "INBOX" ? .inbox : roles[$0]) }
         (pushes, pushContinuation) = AsyncStream.makeStream()
     }
 
@@ -81,5 +88,28 @@ actor FakeMailBackend: MailBackend, MailPushing {
         let next = queue.removeFirst()
         bodies[message.rawValue] = queue
         return try next.get()
+    }
+
+    // MARK: Write half (task 2.2)
+
+    func scriptApply(_ results: Result<Void, BackendError>...) { applyResults += results }
+
+    /// The server did this before the app could record it (a crash mid-run).
+    func preApply(_ action: MailAction) { effect(action) }
+
+    func apply(_ action: MailAction) async throws {
+        applied.append(action)
+        if !applyResults.isEmpty, case .failure(let error) = applyResults.removeFirst() { throw error }
+        effect(action)
+    }
+
+    func send(_ message: OutgoingMessage) async throws -> RemoteMessage.ID {
+        sent.append(message)
+        return RemoteMessage.ID(rawValue: "sent-\(sent.count)")
+    }
+
+    private func effect(_ action: MailAction) {
+        guard case .move(let copies, _) = action else { return }
+        for copy in copies where moved.insert(copy).inserted { moveEffects += 1 }
     }
 }
