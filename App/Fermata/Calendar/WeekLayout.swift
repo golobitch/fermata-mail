@@ -17,6 +17,9 @@ struct PlacedEvent: Identifiable, Equatable {
     let start: Date
     let end: Date
     let slot: OverlapSlot
+    /// Minutes from the top of the day column (1 pt per minute).
+    var startMinute: CGFloat = 0
+    var endMinute: CGFloat = 0
 }
 
 struct DayColumn: Equatable {
@@ -25,7 +28,7 @@ struct DayColumn: Equatable {
     let isWeekend: Bool
     let allDay: [AllDayItem]
     let events: [PlacedEvent]
-    /// Minutes since midnight at 1 pt per minute; today only.
+    /// Clock minutes since midnight at 1 pt per minute; today only.
     let nowOffset: CGFloat?
 
     struct AllDayItem: Equatable { let title: String; let colorHex: String }
@@ -69,7 +72,9 @@ enum WeekLayout {
                 DateInterval(start: max($0.start, day), end: max(min($0.end, next), max($0.start, day)))
             })
             let events = zip(blocks, slots).map {
-                PlacedEvent(id: $0.id, title: $0.title, timeLabel: $0.label, style: $0.style, start: $0.start, end: $0.end, slot: $1)
+                PlacedEvent(id: $0.id, title: $0.title, timeLabel: $0.label, style: $0.style, start: $0.start, end: $0.end, slot: $1,
+                            startMinute: clockMinute($0.start, day: day, next: next, calendar),
+                            endMinute: clockMinute($0.end, day: day, next: next, calendar))
             }
 
             let isToday = calendar.isDate(day, inSameDayAs: model.now)
@@ -79,9 +84,18 @@ enum WeekLayout {
                 isWeekend: calendar.isDateInWeekend(day),
                 allDay: allDay,
                 events: events,
-                nowOffset: isToday ? CGFloat(model.now.timeIntervalSince(day) / 60) : nil))
+                nowOffset: isToday ? clockMinute(model.now, day: day, next: next, calendar) : nil))
             day = next
         }
         return columns
+    }
+
+    /// Minutes since midnight by the clock, clamped to the day: 09:00 is 540 even on a
+    /// 23- or 25-hour day, and times outside the day pin to its top (0) or bottom (1440).
+    static func clockMinute(_ date: Date, day: Date, next: Date, _ calendar: Calendar) -> CGFloat {
+        if date <= day { return 0 }
+        if date >= next { return 24 * 60 }
+        let time = calendar.dateComponents([.hour, .minute, .second], from: date)
+        return CGFloat((time.hour ?? 0) * 60 + (time.minute ?? 0)) + CGFloat(time.second ?? 0) / 60
     }
 }

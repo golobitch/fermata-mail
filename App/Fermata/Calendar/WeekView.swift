@@ -88,8 +88,8 @@ struct TimeGrid: View {
                 ForEach(column.events) { event in
                     let usable = proxy.size.width - 8
                     let width = usable / CGFloat(event.slot.columnCount)
-                    let top = CGFloat(event.start.timeIntervalSince(column.date) / 60)
-                    let height = max(20, CGFloat(event.end.timeIntervalSince(event.start) / 60) - 2)
+                    let top = event.startMinute
+                    let height = max(20, event.endMinute - event.startMinute - 2)
                     EventBlock(event: event, height: height, isSelected: model.navigator.selectedEventID == event.id)
                         .frame(width: max(0, width - (event.slot.columnCount > 1 ? 2 : 0)), height: height)
                         .offset(x: 2 + CGFloat(event.slot.column) * width, y: max(0, top) + 1)

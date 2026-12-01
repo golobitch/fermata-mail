@@ -47,4 +47,34 @@ struct WeekLayoutTests {
         }
         #expect(titles.contains("Design review"))
     }
+
+    /// Final review #4: blocks sit at clock time, so a 09:00 event on the day the clocks go
+    /// forward in Ljubljana (28 March 2027, a 23-hour day) still starts at minute 540.
+    @Test func blocksSitAtClockTimeOnADaylightSavingDay() throws {
+        let model = try fixtureModel()
+        let work = try #require(model.calendars.first { $0.name == "Work" })
+        let start = model.at("2027-03-28 09:00")
+        model.events.append(Event(id: UUID(), calendarID: work.id, title: "Spring forward", start: start,
+                                  end: model.at("2027-03-28 10:00"), isAllDay: false, modifiedAt: start))
+        let days = WeekLayout.columns(for: CalendarNavigation(anchor: start).range(model.calendar), model: model)
+        let sunday = try #require(days.first { model.calendar.isDate($0.date, inSameDayAs: start) })
+        let event = try #require(sunday.events.first { $0.title == "Spring forward" })
+        #expect(event.startMinute == 540)
+        #expect(event.endMinute == 600)
+    }
+
+    @Test func anEventCrossingMidnightIsClippedToEachDay() throws {
+        let model = try fixtureModel()
+        let work = try #require(model.calendars.first { $0.name == "Work" })
+        let start = model.at("2026-12-02 23:00")
+        model.events.append(Event(id: UUID(), calendarID: work.id, title: "Late deploy", start: start,
+                                  end: model.at("2026-12-03 01:00"), isAllDay: false, modifiedAt: start))
+        let days = week(model)
+        let wednesday = try #require(days[2].events.first { $0.title == "Late deploy" })
+        #expect(wednesday.startMinute == 1380)
+        #expect(wednesday.endMinute == 1440)
+        let thursday = try #require(days[3].events.first { $0.title == "Late deploy" })
+        #expect(thursday.startMinute == 0)
+        #expect(thursday.endMinute == 60)
+    }
 }
