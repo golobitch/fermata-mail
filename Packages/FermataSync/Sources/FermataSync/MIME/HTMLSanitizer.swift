@@ -1,0 +1,127 @@
+/// Takes active content out of message HTML (task 1.4). Removed with their content: script,
+/// iframe, object, noembed, noframes. Removed as tags (their text stays): form, base, link,
+/// embed, and meta with http-equiv. Every `on…` attribute and `javascript:` or `vbscript:` URL
+/// goes. Inline styles and remote image addresses stay: the viewer (task 1.8) blocks every load.
+public enum HTMLSanitizer {
+    private static let droppedWithContent: Set<String> = ["script", "iframe", "object", "noembed", "noframes"]
+    private static let droppedTags: Set<String> = ["form", "base", "link", "embed"]
+    private static let urlAttributes: Set<String> = ["href", "src", "action", "formaction", "background", "xlink:href", "poster", "data"]
+
+    public static func sanitize(_ html: String) -> String {
+        var output = ""
+        var index = html.startIndex
+        while index < html.endIndex {
+            let character = html[index]
+            guard character == "<" else {
+                output.append(character)
+                index = html.index(after: index)
+                continue
+            }
+            let rest = html[index...]
+            if rest.hasPrefix("<!--") {
+                index = rest.range(of: "-->")?.upperBound ?? html.endIndex
+                continue
+            }
+            guard let tag = Tag(parsing: rest) else {
+                output.append(character)
+                index = html.index(after: index)
+                continue
+            }
+            index = tag.end
+            if droppedWithContent.contains(tag.name) {
+                if !tag.isClosing {
+                    index = html[index...].range(of: "</\(tag.name)", options: .caseInsensitive)
+                        .flatMap { html[$0.upperBound...].firstIndex(of: ">") }
+                        .map { html.index(after: $0) } ?? html.endIndex
+                }
+                continue
+            }
+            if droppedTags.contains(tag.name) { continue }
+            if tag.name == "meta", tag.attributes.contains(where: { $0.name == "http-equiv" }) { continue }
+            output += tag.serialised(keeping: isSafe)
+        }
+        return output
+    }
+
+    private static func isSafe(_ attribute: Tag.Attribute) -> Bool {
+        if attribute.name.hasPrefix("on") { return false }
+        if urlAttributes.contains(attribute.name), let value = attribute.value {
+            let compact = value.lowercased().filter { !$0.isWhitespace && !$0.isNewline && $0 != "\0" }
+            if compact.hasPrefix("javascript:") || compact.hasPrefix("vbscript:") { return false }
+        }
+        return true
+    }
+}
+
+/// One HTML tag: its name, whether it closes, its attributes, and where it ends.
+private struct Tag {
+    struct Attribute {
+        let name: String
+        let value: String?
+    }
+
+    let name: String
+    let isClosing: Bool
+    let attributes: [Attribute]
+    let end: String.Index
+
+    /// Reads a tag at the start of `text` ("<name …>" or "</name>"); `nil` if it isn't one.
+    init?(parsing text: Substring) {
+        var index = text.index(after: text.startIndex)
+        var closing = false
+        if index < text.endIndex, text[index] == "/" {
+            closing = true
+            index = text.index(after: index)
+        }
+        let nameStart = index
+        while index < text.endIndex, text[index].isLetter || text[index].isNumber || text[index] == "-" || text[index] == ":" {
+            index = text.index(after: index)
+        }
+        guard index > nameStart, text[nameStart].isLetter else { return nil }
+        name = text[nameStart..<index].lowercased()
+        isClosing = closing
+
+        var attributes: [Attribute] = []
+        while index < text.endIndex {
+            while index < text.endIndex, text[index].isWhitespace || text[index] == "/" { index = text.index(after: index) }
+            guard index < text.endIndex else { break }
+            if text[index] == ">" {
+                index = text.index(after: index)
+                break
+            }
+            let attributeStart = index
+            while index < text.endIndex, !text[index].isWhitespace, !"=>/".contains(text[index]) { index = text.index(after: index) }
+            let attributeName = text[attributeStart..<index].lowercased()
+            while index < text.endIndex, text[index].isWhitespace { index = text.index(after: index) }
+            var value: String?
+            if index < text.endIndex, text[index] == "=" {
+                index = text.index(after: index)
+                while index < text.endIndex, text[index].isWhitespace { index = text.index(after: index) }
+                if index < text.endIndex, text[index] == "\"" || text[index] == "'" {
+                    let quote = text[index]
+                    let valueStart = text.index(after: index)
+                    let valueEnd = text[valueStart...].firstIndex(of: quote) ?? text.endIndex
+                    value = String(text[valueStart..<valueEnd])
+                    index = valueEnd < text.endIndex ? text.index(after: valueEnd) : text.endIndex
+                } else {
+                    let valueStart = index
+                    while index < text.endIndex, !text[index].isWhitespace, text[index] != ">" { index = text.index(after: index) }
+                    value = String(text[valueStart..<index])
+                }
+            }
+            if !attributeName.isEmpty { attributes.append(Attribute(name: attributeName, value: value)) }
+        }
+        self.attributes = attributes
+        end = index
+    }
+
+    func serialised(keeping keep: (Attribute) -> Bool) -> String {
+        if isClosing { return "</\(name)>" }
+        var text = "<\(name)"
+        for attribute in attributes where keep(attribute) {
+            text += " \(attribute.name)"
+            if let value = attribute.value { text += "=\"\(value.replacing("\"", with: "&quot;"))\"" }
+        }
+        return text + ">"
+    }
+}
