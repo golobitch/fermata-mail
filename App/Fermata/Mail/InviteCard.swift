@@ -10,9 +10,10 @@ struct InviteCard: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: 0) {
-                details.frame(minWidth: 280, maxWidth: .infinity, alignment: .leading)
+                // Ideal widths from the mock's flex bases, so wrapping text does not force the stacked layout.
+                details.frame(minWidth: 280, idealWidth: 280, maxWidth: .infinity, alignment: .leading)
                 Rectangle().fill(Theme.hairline).frame(width: 1)
-                timeline.frame(minWidth: 220, maxWidth: .infinity)
+                timeline.frame(minWidth: 220, idealWidth: 220, maxWidth: .infinity)
             }
             VStack(spacing: 0) {
                 details.frame(maxWidth: .infinity, alignment: .leading)
@@ -36,7 +37,7 @@ struct InviteCard: View {
             if let clash = card.clash {
                 WarningNote(text: clash)
             }
-            HStack(spacing: 6) {
+            FlowLayout {
                 AccentButton(title: "Accept") {}
                 OutlineButton(title: "Maybe") {}
                 OutlineButton(title: "Decline") {}
@@ -46,6 +47,7 @@ struct InviteCard: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.accent)
                         .padding(.horizontal, 8)
+                        .frame(height: 28)
                 }
             }
             .padding(.top, 2)
@@ -161,6 +163,7 @@ struct AccentButton: View {
                 .background(Theme.accent, in: RoundedRectangle(cornerRadius: 7))
         }
         .buttonStyle(.plain)
+        .fixedSize()
     }
 }
 
@@ -181,5 +184,6 @@ struct OutlineButton: View {
                 .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.control))
         }
         .buttonStyle(.plain)
+        .fixedSize()
     }
 }
