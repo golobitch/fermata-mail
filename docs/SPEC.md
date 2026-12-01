@@ -85,13 +85,14 @@ Mail and events go only between the provider and this Mac. There is no Fermata s
 
 | Account | Mail | Calendar | Sign-in | Approval needed from |
 | --- | --- | --- | --- | --- |
-| iCloud | IMAP `imap.mail.me.com:993`, SMTP `smtp.mail.me.com:587` | CalDAV (endpoint by discovery) | App-specific password | Nobody |
+| iCloud | IMAP `imap.mail.me.com:993`, SMTP `smtp.mail.me.com:465` | CalDAV (endpoint by discovery) | App-specific password | Nobody |
 | GateHub | Gmail API | Google Calendar API | OAuth 2.0 with PKCE | GateHub Workspace admin |
 | Interledger | Gmail API | Google Calendar API | OAuth 2.0 with PKCE | Interledger Workspace admin |
 
 - **Gmail API, not IMAP, for Google.** IMAP needs the full-mailbox scope, which is restricted, so it saves no approval. The API gives native threads, labels and incremental sync. Scopes: `gmail.modify` (restricted), `gmail.send` (sensitive), `calendar.events`.
 - **OAuth client.** One Google Cloud project, user type External (Internal admits only one organisation). In Testing, sign-ins and refresh tokens expire after seven days; publishing unverified stops that, shows an unverified-app warning at sign-in, and caps the project at 100 new users for its lifetime. This project is for personal use; a public release gets its own project and verification.
 - **iCloud without an app-specific password.** Apple runs "Auth 2.0 for iCloud Mail, Calendar, and Contacts", which lets users authorise a third-party app with their Apple Account. As of 2026-12-01 it is a closed pilot: developers can register interest through a form (developer.apple.com/contact/request/icloud-oauth2), there are no public developer documents, and Outlook is the only known participant. iCloud's IMAP server already advertises `AUTH=XOAUTH2`. Fermata uses app-specific passwords until the programme opens. Sources: [Apple support 102654](https://support.apple.com/en-us/102654), [Apple support 121539](https://support.apple.com/en-euro/121539), [Apple developer forums 850313](https://developer.apple.com/forums/thread/850313).
+- **iCloud SMTP on port 465.** iCloud takes implicit TLS on 465 as well as STARTTLS on 587, with the same capabilities. Fermata uses 465: Network.framework, which also carries the IMAP connection, can't upgrade a connection to TLS once it is open. Checked 2026-12-01; decided by the owner the same day.
 - **Workspace admins can block it.** If an organisation has restricted Gmail, an admin must mark the app Trusted (Admin console > Security > Access and data control > API controls). Ask both admins during phase 1. Record the GateHub approval like any app with full mailbox access.
 
 Sources: [Manage App Audience](https://support.google.com/cloud/answer/15549945), [Gmail API scopes](https://developers.google.com/workspace/gmail/api/auth/scopes), [Control which apps access Workspace data](https://knowledge.workspace.google.com/admin/apps/control-which-third-party-and-internal-apps-access-google-workspace-data), [iCloud Mail server settings](https://support.apple.com/en-uz/102525). Checked 2026-11-30.
@@ -130,7 +131,7 @@ The mock is the layout reference. This table is the behaviour reference.
 
 | Screen | Must do |
 | --- | --- |
-| Mail | Sidebar (favourites, agents, accounts, smart mailboxes). Under each account, its folders other than Inbox, Drafts and Sent: Archive, then the person's own folders A to Z, then Junk and Trash (decided by the owner, 2026-12-01). A search covers every folder. Message list with filters. Reading pane. Today rail with agenda and "Found in your mail". Message list stays smooth at 100,000 rows. Body renders with scripts off and remote content blocked. Full keyboard control. |
+| Mail | Sidebar (favourites, agents, accounts, smart mailboxes). Under each account, its folders other than Inbox, Drafts and Sent: Archive, then the person's own folders A to Z, then Junk and Trash (decided by the owner, 2026-12-01). A search covers every folder. Message list with filters. Reading pane. Today rail with agenda and "Found in your mail". Message list stays smooth at 100,000 rows. Body renders with scripts off and remote content blocked. Full keyboard control, starting from Apple Mail's shortcuts (decided by the owner, 2026-12-01). |
 | Calendar | Week, day, month. Calendars grouped by account, "On this Mac" first. Drag to create, move, resize. Overlaps share the column. Inspector with RSVP, people, link to the source thread, private notes. |
 | Compose | Own window. From picker, recipients with autocomplete from past mail, subject, rich text, attachments, free-times block, send with undo. Offered slots are held as tentative and released when one is picked. |
 | Accounts | Settings scene. Connected accounts with sync toggles and status. Provider grid shows only what is supported. |
@@ -203,6 +204,7 @@ Calls made by Claude, open to change before phase 0.
 | Unsubscribe | Header-based only for MVP | Confirmed by owner |
 | Name | Fermata | Chosen by owner. Product name is "Fermata", not "Fermata Mail". Preferred domain: fermata-mail.com, with a no-hyphen or get- variant if free. No trademark search done yet. |
 | Message bodies | Text parts download in the background, newest first; attachments only when opened | Offline search covers body text. Decided by the owner, 2026-12-01 |
+| Snooze | Local only: the message stays in the server's inbox, Fermata hides it until the time, then shows it at the top of its inbox until it is opened | No server writes, and nothing is lost if the Mac is off at the snooze time; v2 syncs snoozes through CloudKit. Until then the phone still shows snoozed mail. Decided by the owner, 2026-12-01 |
 
 Still open: open source or closed; whether to pre-tick subscriptions; server-side Gmail filters for blocks (needs another scope) or local rules only; for v2, whether the iPhone app needs instant new-mail notifications (section 2).
 
