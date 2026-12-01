@@ -9,6 +9,7 @@ cd "$(dirname "$0")/.."
 # directory:scheme pairs built for a generic iOS device.
 IOS_SCHEMES=(
   "FermataCore:FermataCore"
+  "FermataCore:FermataFixtures"
   "FermataSync:FermataSync"
 )
 PACKAGES=(FermataCore FermataSync FermataAgent)

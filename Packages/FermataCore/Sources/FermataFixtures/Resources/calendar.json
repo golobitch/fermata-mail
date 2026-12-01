@@ -1,0 +1,340 @@
+{
+ "calendars": [
+  {
+   "id": "00000007-0000-0000-0000-000000000001",
+   "accountID": null,
+   "name": "My calendar",
+   "colorHex": "#5B2A86",
+   "isVisible": true,
+   "isReadOnly": false,
+   "providerID": null,
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000007-0000-0000-0000-000000000002",
+   "accountID": null,
+   "name": "Focus blocks",
+   "colorHex": "#5B2A86",
+   "isVisible": true,
+   "isReadOnly": false,
+   "providerID": null,
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000007-0000-0000-0000-000000000003",
+   "accountID": "00000001-0000-0000-0000-000000000001",
+   "name": "Work",
+   "colorHex": "#3B6FE0",
+   "isVisible": true,
+   "isReadOnly": false,
+   "providerID": "you@work.example",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000007-0000-0000-0000-000000000004",
+   "accountID": "00000001-0000-0000-0000-000000000001",
+   "name": "Team holidays",
+   "colorHex": "#3B6FE0",
+   "isVisible": true,
+   "isReadOnly": true,
+   "providerID": "team-holidays",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000007-0000-0000-0000-000000000005",
+   "accountID": "00000001-0000-0000-0000-000000000002",
+   "name": "Home",
+   "colorHex": "#F09A1A",
+   "isVisible": true,
+   "isReadOnly": false,
+   "providerID": "home",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000007-0000-0000-0000-000000000006",
+   "accountID": "00000001-0000-0000-0000-000000000002",
+   "name": "Family",
+   "colorHex": "#F09A1A",
+   "isVisible": true,
+   "isReadOnly": false,
+   "providerID": "family",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  }
+ ],
+ "events": [
+  {
+   "id": "00000008-0000-0000-0000-000000000001",
+   "calendarID": "00000007-0000-0000-0000-000000000003",
+   "title": "Standup",
+   "start": "2026-11-30T09:30:00+01:00",
+   "end": "2026-11-30T09:45:00+01:00",
+   "isAllDay": false,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000008-0000-0000-0000-000000000002",
+   "calendarID": "00000007-0000-0000-0000-000000000003",
+   "title": "Design review",
+   "start": "2026-11-30T11:00:00+01:00",
+   "end": "2026-11-30T12:00:00+01:00",
+   "isAllDay": false,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00",
+   "location": "Room Soča"
+  },
+  {
+   "id": "00000008-0000-0000-0000-000000000003",
+   "calendarID": "00000007-0000-0000-0000-000000000005",
+   "title": "Lunch with Maja",
+   "start": "2026-11-30T13:00:00+01:00",
+   "end": "2026-11-30T13:45:00+01:00",
+   "isAllDay": false,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000008-0000-0000-0000-000000000004",
+   "calendarID": "00000007-0000-0000-0000-000000000003",
+   "title": "Pricing sync",
+   "start": "2026-11-30T16:00:00+01:00",
+   "end": "2026-11-30T16:30:00+01:00",
+   "isAllDay": false,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00",
+   "location": "Video"
+  },
+  {
+   "id": "00000008-0000-0000-0000-000000000005",
+   "calendarID": "00000007-0000-0000-0000-000000000005",
+   "title": "Climbing gym",
+   "start": "2026-11-30T18:30:00+01:00",
+   "end": "2026-11-30T19:30:00+01:00",
+   "isAllDay": false,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000008-0000-0000-0000-000000000006",
+   "calendarID": "00000007-0000-0000-0000-000000000003",
+   "title": "Standup",
+   "start": "2026-12-01T09:30:00+01:00",
+   "end": "2026-12-01T09:45:00+01:00",
+   "isAllDay": false,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000008-0000-0000-0000-000000000007",
+   "calendarID": "00000007-0000-0000-0000-000000000002",
+   "title": "Focus: pricing copy",
+   "start": "2026-12-01T10:00:00+01:00",
+   "end": "2026-12-01T11:30:00+01:00",
+   "isAllDay": false,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000008-0000-0000-0000-000000000008",
+   "calendarID": "00000007-0000-0000-0000-000000000003",
+   "title": "Customer call",
+   "start": "2026-12-01T14:00:00+01:00",
+   "end": "2026-12-01T15:00:00+01:00",
+   "isAllDay": false,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000008-0000-0000-0000-000000000009",
+   "calendarID": "00000007-0000-0000-0000-000000000003",
+   "title": "Standup",
+   "start": "2026-12-02T09:30:00+01:00",
+   "end": "2026-12-02T09:45:00+01:00",
+   "isAllDay": false,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000008-0000-0000-0000-000000000010",
+   "calendarID": "00000007-0000-0000-0000-000000000003",
+   "title": "Team lunch",
+   "start": "2026-12-02T12:00:00+01:00",
+   "end": "2026-12-02T13:00:00+01:00",
+   "isAllDay": false,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000008-0000-0000-0000-000000000011",
+   "calendarID": "00000007-0000-0000-0000-000000000002",
+   "title": "Deep work",
+   "start": "2026-12-02T15:00:00+01:00",
+   "end": "2026-12-02T17:00:00+01:00",
+   "isAllDay": false,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000008-0000-0000-0000-000000000012",
+   "calendarID": "00000007-0000-0000-0000-000000000003",
+   "title": "Standup",
+   "start": "2026-12-03T09:30:00+01:00",
+   "end": "2026-12-03T09:45:00+01:00",
+   "isAllDay": false,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000008-0000-0000-0000-000000000013",
+   "calendarID": "00000007-0000-0000-0000-000000000005",
+   "title": "Lunch with Hana",
+   "start": "2026-12-03T13:00:00+01:00",
+   "end": "2026-12-03T13:45:00+01:00",
+   "isAllDay": false,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000008-0000-0000-0000-000000000014",
+   "calendarID": "00000007-0000-0000-0000-000000000003",
+   "title": "Q1 roadmap review",
+   "start": "2026-12-03T14:00:00+01:00",
+   "end": "2026-12-03T15:00:00+01:00",
+   "isAllDay": false,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00",
+   "location": "Room Triglav and video",
+   "myResponse": "needsAction",
+   "sourceMessageID": "00000004-0000-0000-0000-000000000001",
+   "providerID": "ev-q1-roadmap"
+  },
+  {
+   "id": "00000008-0000-0000-0000-000000000015",
+   "calendarID": "00000007-0000-0000-0000-000000000003",
+   "title": "1:1 Luka",
+   "start": "2026-12-03T14:30:00+01:00",
+   "end": "2026-12-03T15:00:00+01:00",
+   "isAllDay": false,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000008-0000-0000-0000-000000000016",
+   "calendarID": "00000007-0000-0000-0000-000000000003",
+   "title": "Standup",
+   "start": "2026-12-04T09:30:00+01:00",
+   "end": "2026-12-04T09:45:00+01:00",
+   "isAllDay": false,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000008-0000-0000-0000-000000000017",
+   "calendarID": "00000007-0000-0000-0000-000000000003",
+   "title": "Planning doc review",
+   "start": "2026-12-04T10:00:00+01:00",
+   "end": "2026-12-04T11:00:00+01:00",
+   "isAllDay": false,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000008-0000-0000-0000-000000000018",
+   "calendarID": "00000007-0000-0000-0000-000000000006",
+   "title": "School concert",
+   "start": "2026-12-04T17:00:00+01:00",
+   "end": "2026-12-04T18:00:00+01:00",
+   "isAllDay": false,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000008-0000-0000-0000-000000000019",
+   "calendarID": "00000007-0000-0000-0000-000000000001",
+   "title": "Planning doc due",
+   "start": "2026-12-04T00:00:00+01:00",
+   "end": "2026-12-05T00:00:00+01:00",
+   "isAllDay": true,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  },
+  {
+   "id": "00000008-0000-0000-0000-000000000020",
+   "calendarID": "00000007-0000-0000-0000-000000000006",
+   "title": "Family lunch",
+   "start": "2026-12-06T12:30:00+01:00",
+   "end": "2026-12-06T14:00:00+01:00",
+   "isAllDay": false,
+   "status": "confirmed",
+   "modifiedAt": "2026-11-01T00:00:00+01:00"
+  }
+ ],
+ "attendees": [
+  {
+   "id": "00000009-0000-0000-0000-000000000001",
+   "eventID": "00000008-0000-0000-0000-000000000014",
+   "person": {
+    "name": "Ana Novak",
+    "address": "ana.novak@work.example"
+   },
+   "role": "organiser",
+   "response": "accepted",
+   "isMe": false
+  },
+  {
+   "id": "00000009-0000-0000-0000-000000000002",
+   "eventID": "00000008-0000-0000-0000-000000000014",
+   "person": {
+    "name": "Luka Zupan",
+    "address": "luka.zupan@work.example"
+   },
+   "role": "required",
+   "response": "accepted",
+   "isMe": false
+  },
+  {
+   "id": "00000009-0000-0000-0000-000000000003",
+   "eventID": "00000008-0000-0000-0000-000000000014",
+   "person": {
+    "name": "Nik Vidmar",
+    "address": "nik.vidmar@work.example"
+   },
+   "role": "required",
+   "response": "accepted",
+   "isMe": false
+  },
+  {
+   "id": "00000009-0000-0000-0000-000000000004",
+   "eventID": "00000008-0000-0000-0000-000000000014",
+   "person": {
+    "name": "Hana Kos",
+    "address": "hana.kos@work.example"
+   },
+   "role": "required",
+   "response": "needsAction",
+   "isMe": false
+  },
+  {
+   "id": "00000009-0000-0000-0000-000000000005",
+   "eventID": "00000008-0000-0000-0000-000000000014",
+   "person": {
+    "name": "Eva Petek",
+    "address": "eva.petek@work.example"
+   },
+   "role": "required",
+   "response": "needsAction",
+   "isMe": false
+  },
+  {
+   "id": "00000009-0000-0000-0000-000000000006",
+   "eventID": "00000008-0000-0000-0000-000000000014",
+   "person": {
+    "name": null,
+    "address": "you@work.example"
+   },
+   "role": "required",
+   "response": "needsAction",
+   "isMe": true
+  }
+ ]
+}

@@ -46,5 +46,8 @@ targets:
         com.apple.security.app-sandbox: true
     dependencies:
       - package: FermataCore
+        product: FermataCore
+      - package: FermataCore
+        product: FermataFixtures
       - package: FermataSync
       - package: FermataAgent

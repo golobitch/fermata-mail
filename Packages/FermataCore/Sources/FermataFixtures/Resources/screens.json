@@ -1,0 +1,64 @@
+{
+ "now": "2026-11-30T09:50:00+01:00",
+ "timeZoneID": "Europe/Ljubljana",
+ "screens": {
+  "composeDraftID": "00000004-0000-0000-0000-000000000009",
+  "composeFreeTimesAfterParagraph": 2,
+  "offeredSlots": [
+   {
+    "start": "2026-12-03T15:00:00+01:00",
+    "duration": 3600
+   },
+   {
+    "start": "2026-12-04T11:00:00+01:00",
+    "duration": 3600
+   },
+   {
+    "start": "2026-12-07T10:00:00+01:00",
+    "duration": 3600
+   },
+   {
+    "start": "2026-12-07T14:00:00+01:00",
+    "duration": 3600
+   }
+  ],
+  "offeredSlotsPreselected": [
+   0,
+   1,
+   2
+  ],
+  "inviteNotes": [
+   {
+    "eventID": "00000008-0000-0000-0000-000000000014",
+    "clash": "Overlaps your 1:1 with Luka at 14:30. You are both free at 15:00.",
+    "proposedStart": "2026-12-03T15:00:00+01:00"
+   }
+  ],
+  "approvalNotes": [
+   {
+    "actionID": "0000000b-0000-0000-0000-000000000001",
+    "request": "Reply to Hana about the contract and point out what is still wrong.",
+    "title": null,
+    "detail": null
+   },
+   {
+    "actionID": "0000000b-0000-0000-0000-000000000002",
+    "request": "Put Marko’s hike on Saturday in my calendar.",
+    "title": null,
+    "detail": null
+   },
+   {
+    "actionID": "0000000b-0000-0000-0000-000000000003",
+    "request": "Clear out newsletters older than a month.",
+    "title": "Newsletters older than 30 days",
+    "detail": "From 3 senders. Opens the full list before anything moves."
+   }
+  ],
+  "sweepPreselected": [
+   "0000000c-0000-0000-0000-000000000001",
+   "0000000c-0000-0000-0000-000000000002",
+   "0000000c-0000-0000-0000-000000000004",
+   "0000000c-0000-0000-0000-000000000005"
+  ]
+ }
+}
