@@ -45,7 +45,7 @@ struct ReadingPaneModel {
             dateLabel = "\(AppFormat.shortDay(message.date, calendar)), \(time)"
         }
 
-        let stored = model.bodies.first { $0.messageID == messageID }
+        let stored = model.body(of: messageID)
         paragraphs = stored?.plainText.map { Self.paragraphs(of: $0) } ?? [message.snippet]
         if let html = stored?.sanitizedHTML {
             body = .html(html)

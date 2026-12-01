@@ -73,7 +73,10 @@ struct MailStoreTests {
         #expect(snapshot.threads.count == 1)
         #expect(thread.id == saved.threadID)
         #expect(thread.subject == "Q1 roadmap review")
-        #expect(snapshot.bodies == [body])
+        // Bodies stay in the database; the snapshot only names them (final review, I5).
+        #expect(snapshot.bodiedMessageIDs == [saved.id])
+        #expect(try store.body(of: saved.id) == body)
+        #expect(try store.body(of: UUID()) == nil)
         #expect(snapshot.attachments == [attachment])
         #expect(snapshot.snoozes == [snooze])
         #expect(try store.syncState(account: account.id, mailbox: inbox.id)?.cursor == "c1")
@@ -180,7 +183,7 @@ struct MailStoreTests {
         let snapshot = try store.snapshot()
         #expect(snapshot.accounts.map(\.id) == [kept?.id])
         #expect(snapshot.mailboxes.allSatisfy { $0.accountID == kept?.id } && snapshot.mailboxes.count == 1)
-        #expect(snapshot.threads.count == 1 && snapshot.messages.count == 1 && snapshot.bodies.count == 1)
+        #expect(snapshot.threads.count == 1 && snapshot.messages.count == 1 && snapshot.bodiedMessageIDs.count == 1)
         #expect(snapshot.attachments.count == 1 && snapshot.snoozes.count == 1)
         let leftovers = try database.writer.read { db in
             try ["message_mailbox", "message_reference", "sync_state"].map { try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM \($0)") ?? -1 }

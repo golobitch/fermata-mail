@@ -99,7 +99,7 @@ struct ApprovalReview: Equatable {
         switch action.kind {
         case .send(let draftID):
             let draft = model.messages.first { $0.id == draftID }
-            let text = model.bodies.first { $0.messageID == draftID }?.plainText ?? draft?.snippet ?? ""
+            let text = model.body(of: draftID)?.plainText ?? draft?.snippet ?? ""
             content = .draft(
                 from: account.map { "\($0.displayName) — \($0.serviceName)" } ?? "",
                 to: (draft?.to ?? []).map { $0.name ?? $0.address }.joined(separator: ", "),

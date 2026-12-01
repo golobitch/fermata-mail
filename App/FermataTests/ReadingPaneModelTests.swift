@@ -1,4 +1,5 @@
 import FermataCore
+import Foundation
 import Testing
 @testable import Fermata
 
@@ -16,6 +17,23 @@ struct ReadingPaneModelTests {
         #expect(pane.replyPlaceholder == "Reply to Ana…")
         #expect(pane.sendingFrom == "Sending from Work")
         #expect(pane.invite != nil)
+    }
+
+    /// Store mode reads a body from the store when it is shown; snapshots only name which
+    /// messages have one (final review, I5).
+    @Test func storeModeReadsTheBodyWhenShown() throws {
+        let model = try fixtureModel()
+        let message = try #require(model.messages.first { $0.id == FixtureIDs.lukaMessage })
+        let body = MessageBody(id: UUID(), messageID: message.id, plainText: "From the store.", sanitizedHTML: nil)
+        model.bodyLoader = { _ in }
+        model.bodyReader = { $0 == message.id ? body : nil }
+        model.apply(MailSnapshot(accounts: model.accounts, mailboxes: model.mailboxes, threads: model.threads, messages: model.messages,
+                                 bodiedMessageIDs: [], attachments: [], snoozes: []))
+        #expect(try #require(ReadingPaneModel(messageID: message.id, model: model)).body == .loading)
+
+        model.apply(MailSnapshot(accounts: model.accounts, mailboxes: model.mailboxes, threads: model.threads, messages: model.messages,
+                                 bodiedMessageIDs: [message.id], attachments: [], snoozes: []))
+        #expect(try #require(ReadingPaneModel(messageID: message.id, model: model)).body == .paragraphs(["From the store."]))
     }
 
     @Test func messageWithoutABodyShowsItsSnippet() throws {

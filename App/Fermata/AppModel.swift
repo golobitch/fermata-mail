@@ -15,7 +15,12 @@ import Observation
     var mailboxes: [Mailbox] { didSet { listRevision += 1 } }
     var threads: [MailThread]
     var messages: [Message] { didSet { listRevision += 1 } }
+    /// Fixture bodies. In store mode it stays empty and `body(of:)` reads the store.
     var bodies: [MessageBody]
+    /// Store mode: the messages whose body is downloaded (final review, I5).
+    var bodiedMessageIDs: Set<Message.ID> = []
+    /// Store mode: reads one body from the store.
+    var bodyReader: ((Message.ID) -> MessageBody?)?
     var attachments: [Attachment] { didSet { listRevision += 1 } }
     var snoozes: [Snooze] { didSet { listRevision += 1 } }
     var calendars: [EventCalendar]
@@ -104,9 +109,17 @@ import Observation
         mailboxes = snapshot.mailboxes
         threads = snapshot.threads
         messages = snapshot.messages
-        bodies = snapshot.bodies
+        bodies = []
+        bodiedMessageIDs = snapshot.bodiedMessageIDs
         attachments = snapshot.attachments
         snoozes = snapshot.snoozes
+    }
+
+    /// The message's body: from the fixtures, or in store mode read from the store once the
+    /// snapshot says it is there, so a view showing it updates when it arrives.
+    func body(of id: Message.ID) -> MessageBody? {
+        guard let bodyReader else { return bodies.first { $0.messageID == id } }
+        return bodiedMessageIDs.contains(id) ? bodyReader(id) : nil
     }
 
     /// Whether a missing body is on its way (store mode) rather than simply absent (fixtures).

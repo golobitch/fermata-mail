@@ -32,7 +32,7 @@ struct FermataApp: App {
     /// Store mode (tasks 1.8 and 1.9): Mail reads the local database and the accounts in it
     /// sync; the other screens keep fixtures.
     private static func openStore(for model: AppModel) -> StoreFeed? {
-        model.apply(MailSnapshot(accounts: [], mailboxes: [], threads: [], messages: [], bodies: [], attachments: [], snoozes: []))
+        model.apply(MailSnapshot(accounts: [], mailboxes: [], threads: [], messages: [], bodiedMessageIDs: [], attachments: [], snoozes: []))
         model.navigator.selectedMessageID = nil
         do {
             let keychain = Keychain(store: .dataProtection)
@@ -43,6 +43,7 @@ struct FermataApp: App {
             model.apply(try store.snapshot())
             model.searcher = { text in (try? store.search(text)) ?? [] }
             model.bodyLoader = { id in Task { await controller.loadBody(of: id) } }
+            model.bodyReader = { id in try? store.body(of: id) }
             model.syncController = controller
             Task { await controller.start() }
             return StoreFeed(store: store, model: model)

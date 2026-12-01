@@ -32,7 +32,7 @@ struct AccountOption: Identifiable, Hashable {
         to = draft?.to ?? []
         subject = draft?.subject ?? ""
 
-        let text = model.bodies.first { $0.messageID == draftID }?.plainText ?? ""
+        let text = model.body(of: draftID)?.plainText ?? ""
         let paragraphs = ReadingPaneModel.paragraphs(of: text)
         let split = min(model.screens.composeFreeTimesAfterParagraph, paragraphs.count)
         paragraphsBefore = Array(paragraphs.prefix(split))

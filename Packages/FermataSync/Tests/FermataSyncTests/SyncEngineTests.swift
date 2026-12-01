@@ -174,7 +174,7 @@ struct SyncEngineTests {
 
         #expect(await backend.bodyCalls == ["new", "mid", "old"])
         let snapshot = try store.snapshot()
-        #expect(snapshot.bodies.count == 3)
+        #expect(snapshot.bodiedMessageIDs.count == 3)
         #expect(snapshot.messages.allSatisfy { $0.snippet == "snippet" })
     }
 
@@ -188,11 +188,11 @@ struct SyncEngineTests {
         let worker = worker(backend)
 
         await #expect(throws: BackendError.self) { try await worker.runPass() }
-        #expect(try store.snapshot().bodies.count == 1)
+        #expect(try store.snapshot().bodiedMessageIDs.count == 1)
         try await worker.runPass()
 
         #expect(await backend.bodyCalls == ["new", "mid", "mid", "old"])
-        #expect(try store.snapshot().bodies.count == 3)
+        #expect(try store.snapshot().bodiedMessageIDs.count == 3)
     }
 
     @Test func requestedBodyGoesFirst() async throws {
@@ -225,8 +225,8 @@ struct SyncEngineTests {
         #expect(await backend.bodyCalls == ["new", "mid", "old"])
         let snapshot = try store.snapshot()
         let mid = try #require(snapshot.messages.first { $0.messageIDHeader == "<mid>" })
-        #expect(snapshot.bodies.count == 2)
-        #expect(!snapshot.bodies.contains { $0.messageID == mid.id })
+        #expect(snapshot.bodiedMessageIDs.count == 2)
+        #expect(!snapshot.bodiedMessageIDs.contains(mid.id))
     }
 
     /// A body asked for after the message moved on another device: that copy is skipped, and

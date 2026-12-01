@@ -10,7 +10,7 @@ struct StoreFeedTests {
                               address: "you@example.test", colorHex: "#F09A1A", syncsMail: true, syncsCalendar: false)
         var message = try #require(model.messages.first)
         message.accountID = account.id
-        return MailSnapshot(accounts: [account], mailboxes: [], threads: [], messages: [message], bodies: [],
+        return MailSnapshot(accounts: [account], mailboxes: [], threads: [], messages: [message], bodiedMessageIDs: [],
                             attachments: [], snoozes: snoozes)
     }
 

@@ -8,20 +8,21 @@ public struct MailSnapshot: Sendable, Equatable {
     public var threads: [MailThread]
     /// Newest first.
     public var messages: [Message]
-    /// Only bodies already downloaded.
-    public var bodies: [MessageBody]
+    /// Messages whose body is downloaded. The bodies themselves stay in the database and are
+    /// read one at a time with `body(of:)`: all of them would be hundreds of MB per snapshot.
+    public var bodiedMessageIDs: Set<Message.ID>
     public var attachments: [Attachment]
     public var snoozes: [Snooze]
 
     public init(
         accounts: [Account], mailboxes: [Mailbox], threads: [MailThread], messages: [Message],
-        bodies: [MessageBody], attachments: [Attachment], snoozes: [Snooze]
+        bodiedMessageIDs: Set<Message.ID>, attachments: [Attachment], snoozes: [Snooze]
     ) {
         self.accounts = accounts
         self.mailboxes = mailboxes
         self.threads = threads
         self.messages = messages
-        self.bodies = bodies
+        self.bodiedMessageIDs = bodiedMessageIDs
         self.attachments = attachments
         self.snoozes = snoozes
     }
@@ -366,6 +367,11 @@ public struct MailStore: Sendable {
 
     // MARK: Reading
 
+    /// The downloaded body of one message, or `nil` while there is none.
+    public func body(of message: Message.ID) throws -> MessageBody? {
+        try writer.read { db in try MessageBodyRecord.filter(Column("message_id") == message).fetchOne(db)?.model }
+    }
+
     public func snapshot() throws -> MailSnapshot {
         try writer.read(Self.snapshot)
     }
@@ -374,7 +380,8 @@ public struct MailStore: Sendable {
     public func snapshots() -> AsyncThrowingStream<MailSnapshot, any Error> {
         let observation = ValueObservation.tracking(Self.snapshot).removeDuplicates()
         let writer = self.writer
-        return AsyncThrowingStream { continuation in
+        // The newest only, here too: a busy main actor never queues whole snapshots.
+        return AsyncThrowingStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
             let task = Task {
                 do {
                     for try await snapshot in observation.values(in: writer, bufferingPolicy: .bufferingNewest(1)) {
@@ -412,7 +419,7 @@ public struct MailStore: Sendable {
             },
             threads: try ThreadRecord.order(Column("last_message_at").desc).fetchAll(db).map(\.model),
             messages: messages,
-            bodies: try MessageBodyRecord.order(sql: "rowid").fetchAll(db).map(\.model),
+            bodiedMessageIDs: Set(try UUID.fetchAll(db, sql: "SELECT message_id FROM message_body")),
             attachments: try AttachmentRecord.order(sql: "rowid").fetchAll(db).map(\.model),
             snoozes: try SnoozeRecord.order(sql: "rowid").fetchAll(db).map(\.model))
     }
