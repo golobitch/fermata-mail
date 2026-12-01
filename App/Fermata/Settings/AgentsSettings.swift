@@ -41,8 +41,8 @@ struct AgentsSettings: View {
                             Text(AgentsSettingsModel.accessMeta(for: account)).font(.system(size: 12)).foregroundStyle(Theme.secondary)
                         }
                         Spacer(minLength: 0)
-                        Toggle("Search and read", isOn: $model.accounts[index].agentRead).toggleStyle(.checkbox)
-                        Toggle("Queue changes", isOn: $model.accounts[index].agentQueue).toggleStyle(.checkbox)
+                        Toggle("Search and read", isOn: AccountsSettingsModel.switchBinding(model, account.id, \.agentRead)).toggleStyle(.checkbox)
+                        Toggle("Queue changes", isOn: AccountsSettingsModel.switchBinding(model, account.id, \.agentQueue)).toggleStyle(.checkbox)
                     }
                     .font(.system(size: 12))
                     .padding(.vertical, 8)

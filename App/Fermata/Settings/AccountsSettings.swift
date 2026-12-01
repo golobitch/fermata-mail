@@ -22,8 +22,8 @@ struct AccountsSettings: View {
                         if index > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
                         row(colorHex: account.colorHex, label: account.displayName, meta: meta(for: account),
                             status: AccountsSettingsModel.status(for: account, now: model.now, model.calendar)) {
-                            Toggle("Mail", isOn: $model.accounts[index].syncsMail).toggleStyle(.checkbox)
-                            Toggle("Calendar", isOn: $model.accounts[index].syncsCalendar).toggleStyle(.checkbox)
+                            Toggle("Mail", isOn: AccountsSettingsModel.switchBinding(model, account.id, \.syncsMail)).toggleStyle(.checkbox)
+                            Toggle("Calendar", isOn: AccountsSettingsModel.switchBinding(model, account.id, \.syncsCalendar)).toggleStyle(.checkbox)
                             if let controller = model.syncController {
                                 if AccountsSettingsModel.offersSignInAgain(account) {
                                     Button("Sign in again") {
