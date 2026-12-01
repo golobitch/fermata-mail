@@ -30,12 +30,14 @@ public struct SyncCursor: Sendable, Hashable, Codable {
 public struct MailChangeSet: Sendable {
     public var upserted: [IncomingMessage]
     public var removedRemoteUIDs: [String]
+    public var flagChanges: [FlagChange]
     public var cursor: SyncCursor
     public var hasMore: Bool
 
-    public init(upserted: [IncomingMessage], removedRemoteUIDs: [String], cursor: SyncCursor, hasMore: Bool) {
+    public init(upserted: [IncomingMessage], removedRemoteUIDs: [String], flagChanges: [FlagChange] = [], cursor: SyncCursor, hasMore: Bool) {
         self.upserted = upserted
         self.removedRemoteUIDs = removedRemoteUIDs
+        self.flagChanges = flagChanges
         self.cursor = cursor
         self.hasMore = hasMore
     }

@@ -88,3 +88,28 @@ struct ThreadingTests {
         #expect(thread.lastMessageAt == MailStoreTests.now.addingTimeInterval(2 * 86_400))
     }
 }
+
+/// Task 1.5: a flag change reaches only a copy the store knows; an unknown UID adds nothing.
+struct FlagChangeTests {
+    @Test func flagChangesTouchOnlyKnownCopies() throws {
+        let store = MailStore(try AppDatabase.inMemory())
+        let account = MailStoreTests.account()
+        let inbox = MailStoreTests.inbox(account)
+        try store.save(account)
+        try store.saveMailboxes([inbox], for: account.id)
+        try store.apply(MailboxChanges(
+            accountID: account.id, mailboxID: inbox.id, upserted: [MailStoreTests.incoming("7-1", header: "<a@x>")],
+            removedRemoteUIDs: [], cursor: "c1", resyncGeneration: nil, finishesResync: false))
+
+        try store.apply(MailboxChanges(
+            accountID: account.id, mailboxID: inbox.id, upserted: [], removedRemoteUIDs: [],
+            flagChanges: [FlagChange(remoteUID: "7-1", isRead: true, isFlagged: false),
+                          FlagChange(remoteUID: "7-99", isRead: true, isFlagged: true)],
+            cursor: "c2", resyncGeneration: nil, finishesResync: false))
+
+        let messages = try store.snapshot().messages
+        #expect(messages.count == 1)
+        #expect(messages.first?.isRead == true)
+        #expect(messages.first?.isFlagged == false)
+    }
+}

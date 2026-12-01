@@ -158,7 +158,7 @@ actor AccountWorker {
             }
             try store.apply(MailboxChanges(
                 accountID: accountID, mailboxID: mailbox.id, upserted: changes.upserted,
-                removedRemoteUIDs: changes.removedRemoteUIDs, cursor: changes.cursor.rawValue,
+                removedRemoteUIDs: changes.removedRemoteUIDs, flagChanges: changes.flagChanges, cursor: changes.cursor.rawValue,
                 resyncGeneration: position.fullPassGeneration,
                 finishesResync: position.fullPassGeneration != nil && !changes.hasMore))
             position.cursor = changes.cursor.rawValue

@@ -133,6 +133,12 @@ public struct MailStore: Sendable {
             for incoming in changes.upserted {
                 try upsert(incoming, changes, db, &touched)
             }
+            for change in changes.flagChanges {
+                try db.execute(sql: """
+                    UPDATE message SET is_read = ?, is_flagged = ?
+                    WHERE id = (SELECT message_id FROM message_mailbox WHERE mailbox_id = ? AND remote_uid = ?)
+                    """, arguments: [change.isRead, change.isFlagged, changes.mailboxID, change.remoteUID])
+            }
             for uid in changes.removedRemoteUIDs {
                 try MessageMailboxRecord
                     .filter(Column("mailbox_id") == changes.mailboxID && Column("remote_uid") == uid)
