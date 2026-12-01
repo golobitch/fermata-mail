@@ -1,0 +1,59 @@
+import SwiftUI
+
+/// The Settings scene: a sidebar with Accounts and Agents (Accounts.dc.html, Agents.dc.html).
+struct SettingsView: View {
+    @Environment(AppModel.self) private var model
+    /// The window's title band, which the Settings scene adds above any content size.
+    @State private var titleBand: CGFloat = 0
+
+    var body: some View {
+        let pane = model.navigator.settingsPane
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                Color.clear.frame(height: Theme.headerHeight)
+                Text("Settings")
+                    .font(Theme.labelBold).foregroundStyle(Theme.secondary)
+                    .padding(.horizontal, 8).padding(.bottom, 8)
+                row("Accounts", .accounts, isSelected: pane == .accounts)
+                row("Agents", .agents, isSelected: pane == .agents)
+                Spacer()
+                LinkButton(link: pane == .accounts ? .backToMail : .backToApprovals) {
+                    Label(pane == .accounts ? "Back to mail" : "Back to approvals", systemImage: "chevron.left")
+                        .font(Theme.body)
+                        .padding(.horizontal, 8)
+                        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.bottom, 12)
+            .frame(width: Theme.settingsSidebarWidth)
+            .frame(maxHeight: .infinity)
+            .background(Theme.sidebar)
+            Rectangle().fill(Theme.sidebarBorder).frame(width: 1)
+            Group {
+                switch pane {
+                case .accounts: PlaceholderScreen(title: "Accounts")
+                case .agents: PlaceholderScreen(title: "Agents")
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .foregroundStyle(Theme.text)
+        .background(Theme.content)
+        .frame(width: 1000, height: (pane == .accounts ? 740 : 800) - titleBand)
+        .ignoresSafeArea()
+        .background(WindowAccessor { window in
+            titleBand = window.frame.height - window.contentLayoutRect.height
+        })
+    }
+
+    private func row(_ title: String, _ target: SettingsPane, isSelected: Bool) -> some View {
+        LinkButton(link: .settingsPane(target)) {
+            Text(title)
+                .font(.system(size: 13, weight: isSelected ? .semibold : .regular))
+                .padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                .background(isSelected ? Theme.selectedRow : .clear, in: RoundedRectangle(cornerRadius: 6))
+        }
+    }
+}
