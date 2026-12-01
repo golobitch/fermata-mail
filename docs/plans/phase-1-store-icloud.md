@@ -1,0 +1,708 @@
+# Phase 1: Store and iCloud mail, read-only — Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Real mail from the owner's iCloud account on screen, synced into a local store that works offline.
+
+**Architecture:**
+- **`FermataCore`** gains a GRDB store: schema, threading, full-text search and an observable snapshot.
+- **`FermataSync`** gains the Keychain wrapper, the read half of the backend protocol, the sync engine (one worker per account), and the IMAP backend.
+- **The app** observes the store and never touches the network.
+
+The IMAP library is decided first (task 1.3). The tasks it shapes (1.4, 1.5, 1.9) get their steps only after the owner approves that decision.
+
+**Tech Stack:** Swift 6.4, GRDB 7 (SQLite with FTS5), Security framework (Keychain), WKWebView, Swift Testing, and the IMAP library chosen in task 1.3.
+
+**Spec:** [`docs/SPEC.md`](../SPEC.md), sections 3 to 6; [`PLAN.md`](../../PLAN.md), phase 1.
+
+**Status:** approved by the owner on 2026-12-01, with the answers below. Task 1.3's decision still needs approval (gate 2). Phase 0 passed its Done-when the same day.
+
+## How this plan is staged
+
+1. **Gate 1, passed 2026-12-01.** The owner reviewed this plan, including the spike design in task 1.3, and answered its three questions (answers below).
+2. **Task 1.3 runs first.** It ends in a decision record (filled in under task 1.3) that needs your approval.
+3. **While you consider the decision,** I work on the tasks that do not depend on it, in this order:
+   - 1.0a and 1.0b;
+   - 1.1 and 1.2;
+   - 1.7, then 1.6, then 1.8.
+4. **Gate 2, after you approve the decision.** I write the steps for 1.4, 1.5 and 1.9 around the chosen library and bring them to you before starting them. Until then, those three tasks below list scope and proofs only.
+5. **Task 1.10 is yours, any time.** It blocks phase 3, not phase 1.
+
+## Answers from the owner (2026-12-01)
+
+1. **Signing: the owner has an Apple developer team.** The app signs with it (automatic signing), and secrets go in the data-protection keychain. Task 1.2 makes the switch.
+2. **Message bodies download in the background.** Once headers are in, text bodies download newest first; opening a message moves its body to the front. Attachments stay on the server until opened. Search therefore covers body text offline. Spec section 5 is updated. Task 1.6 schedules the downloads, and 1.4 and 1.5 decide how only the text parts are fetched.
+3. **The remote-content allow list goes to phase 2,** as task 2.7 in `PLAN.md`. Phase 1 blocks remote content for every sender.
+
+## Calls made in this plan
+
+Open to change at review.
+
+1. **Snooze leaves `Message` (task 1.0b).** It becomes its own Fermata-only record, keyed by account plus the RFC 5322 `Message-ID` header.
+   - A resync can rebuild message rows (RF-2), and the phone will give the same message a different UUID. The header is the only key that means the same message on both devices.
+   - The cheaper alternative, a `snoozeModifiedAt` field on `Message`, fails both cases.
+2. **Primary keys.** Every table keeps a UUID primary key, as the phase 0 models do. The only Fermata-only table in this phase is `snooze`. The schema test holds the list, and later phases add to it.
+3. **Mailbox membership is a join table** carrying the server's UID for that copy. One message can sit in several mailboxes.
+   - When `UIDVALIDITY` changes, the mailbox's memberships are rebuilt and matched by `Message-ID`. Message rows and their UUIDs survive.
+   - Messages without a `Message-ID` header are never merged.
+4. **Threading uses headers only:** `Message-ID`, `In-Reply-To` and `References`. Two messages with the same subject but no references stay apart, because a wrong merge is worse than a split thread. Threading runs inside the store's write transaction, so a thread is never half-built. Gmail's own thread IDs take precedence in phase 3.
+5. **Search ignores diacritics.** FTS5 uses `unicode61 remove_diacritics 2`, so "soca" finds "Soča".
+6. **Message HTML has three locks** (task 1.8):
+   - page scripts off;
+   - a Content-Security-Policy that allows only `data:` images and inline styles;
+   - a `WKContentRuleList` that blocks every other load.
+
+   A non-persistent website data store is used, and link clicks open in the default browser. `cid:` inline images are not shown in phase 1.
+7. **The fixture path stays.**
+   - With `-fixtures`, with any `-screen` or `-snapshot` launch, and in every app test, the app runs on `FixtureSet` as in phase 0.
+   - Otherwise Mail reads the store.
+   - Calendar, Subscriptions, Needs approval and Agents stay on fixtures until their phases. Their account lookups fall back to the fixture accounts.
+8. **The live spike is yours to run.** It signs in to iCloud with your app-specific password, which only you enter. I write the code and read its redacted report.
+9. **The network entitlement waits for task 1.9.** That is the first task where the app itself syncs, so `com.apple.security.network.client` joins the app's entitlements in `project.yml` then.
+10. **`MailBackend` grows in halves.** This phase declares only its read methods. `apply` and `send` join in tasks 2.2 and 2.3, under the names `PLAN.md` fixes.
+
+## Global Constraints
+
+- macOS 27.0; iOS 27.0 for `FermataCore` and `FermataSync`, which must build for both using only API on both. Manifests use `// swift-tools-version: 6.4`.
+- Swift 6 language mode, strict concurrency, in every package.
+- `FermataCore` and `FermataSync` import no UI framework (no SwiftUI, AppKit, UIKit, WebKit). GRDB, Security and Foundation are fine.
+- Fermata-only state uses UUID primary keys and a modified-at timestamp.
+- All provider traffic goes through `FermataSync`. The App target imports no networking API for mail or calendar.
+- Secrets live only in the Keychain: never in SQLite, UserDefaults, logs, error messages, fixtures or spike reports.
+- Message bodies render with JavaScript disabled and remote content blocked.
+- No analytics, no telemetry, no Fermata server.
+- Tests run headless with `swift test` (packages) or `xcodebuild test` (app). No test touches a live account. Live checks are manual and listed per task.
+- UI copy in British English.
+- Commits: commitizen style, grouped by functionality, no attribution lines. Run `scripts/check.sh` before every commit that touches code.
+
+**Commands used below:**
+- **Package tests:** `TZ=America/Los_Angeles swift test --package-path Packages/<Package> --filter <Suite>`
+- **App tests:** `scripts/generate-project.sh && xcodebuild test -quiet -project App/Fermata.xcodeproj -scheme Fermata -destination 'platform=macOS' -derivedDataPath build/DerivedData -only-testing:FermataTests/<Suite>`
+
+## Review Focus
+
+Failure modes this phase implies but no `PLAN.md` proof covers. Each is pinned to a test in its task.
+
+1. **RF1-1 First sync interrupted.** Quitting, sleep or a network drop part-way through a large mailbox. Sync resumes from the last saved batch, with no duplicates and no restart from zero. Pinned in 1.6.
+2. **RF1-2 Remote loads by any route.** `img`, CSS `url()`, `@import`, `<link>`, `iframe`, video `poster`, `<meta http-equiv=refresh>` and form posts. None leaves the Mac. Pinned in 1.8.
+3. **RF1-3 A message moved or copied on another device.** One message row with the right mailboxes; its snooze is kept. Pinned in 1.6.
+4. **RF1-4 Search text containing FTS5 syntax.** Quotes, `AND`/`OR`/`NOT`, `-`, `*`, `:` and parentheses are searched literally and never raise an error. Pinned in 1.7.
+5. **RF1-5 A database written by a newer build** (after a downgrade). Opening refuses with a clear error and leaves the file byte-for-byte unchanged. Pinned in 1.1.
+
+`PLAN.md`'s RF-2 (cursor reset) is pinned in 1.5 and 1.6, RF-3 (sign-in expires) in 1.6, and RF-4 (hostile MIME) in 1.4.
+
+## File Structure
+
+```
+Spikes/IMAPSpike/                    task 1.3 only; deleted when the decision is recorded
+Packages/FermataCore/
+  Package.swift                      + GRDB (exact version)
+  Sources/FermataCore/Models/        Snooze.swift (new); Message (no snoozedUntil); OutboxAction (labelled payload);
+                                     Account (+ syncStatus); IncomingMessage.swift, MailboxChanges.swift (new)
+  Sources/FermataCore/Store/         AppDatabase.swift   open, migrate, newer-schema refusal
+                                     Migrations.swift    named migrations, schema
+                                     Records.swift       row <-> model mapping (internal)
+                                     MailStore.swift     transactional writes, reads, observation
+                                     Threading.swift     header threading inside the write transaction
+  Sources/FermataCore/Search/        SearchIndex.swift   FTS5 table upkeep and query building
+  Sources/FermataFixtures/           FixtureSet gains snoozes; agents.json payload key renamed
+  Tests/FermataCoreTests/            StoreMigrationTests, MailStoreTests, ThreadingTests, SearchIndexTests
+Packages/FermataSync/
+  Package.swift                      + test target; + IMAP library after 1.3
+  Sources/FermataSync/Secrets/       Keychain.swift
+  Sources/FermataSync/Backends/      Backend.swift (read half of MailBackend, Remote* types, BackendError)
+                                     Standards/ (1.4, 1.5: after the decision)
+  Sources/FermataSync/Engine/        SyncEngine.swift, AccountWorker.swift, Backoff.swift
+  Tests/FermataSyncTests/            KeychainTests, SyncEngineTests, FakeMailBackend.swift
+App/Fermata/
+  Store/StoreFeed.swift              store snapshots -> AppModel, on the main actor
+  Mail/MessageBodyView.swift         WKWebView wrapper with the three locks
+  Mail/BodyPolicy.swift              CSP, content rule list JSON, link policy
+App/FermataTests/                    MessageBodyViewTests, StoreFeedTests, MessageListModelTests (+ search, snooze)
+```
+
+---
+
+## Task 1.3: IMAP library decision (first; output is a decision)
+
+**What you approve:** the library `FermataSync` builds its IMAP client on, the exact version pinned, and what we write ourselves. **Time box:** two working days for steps 1 to 4. Step 5 is your live run.
+
+### Desk research (2026-12-01)
+
+Sources: each project's GitHub repository (README, `Package.swift`, releases, issues), Apple's iCloud Mail settings page, and two public reports of iCloud's IMAP capabilities. The URLs are at the end of this task.
+
+| | `apple/swift-nio-imap` | `Cocoanetics/SwiftMail` | `MailCore/mailcore2` |
+| --- | --- | --- | --- |
+| **Licence** | Apache-2.0 | BSD-2-Clause | BSD-style |
+| **Latest release** | 0.5.0, 13 Nov 2026 | 1.18.0, 21 Nov 2026 | 0.6.4, 1 Aug 2020 |
+| **Activity in 2026** | 62 commits; Apple maintainers | 308 commits; one maintainer | 19 commits, none on IMAP |
+| **Language mode** | Swift 6 | Swift 5 (tools 5.9) | Objective-C++ |
+| **What it is** | Three layers: a parser and encoder (`NIOIMAPCore`); client and server channel handlers (`NIOIMAP`); and an async connection (`IMAPCommands`) with TLS, tagging, IDLE and auth, but no reconnection | Full client on top of swift-nio-imap: IMAP actor with IDLE and recovery, SMTP, MIME/EML parser | Full client: IMAP, SMTP, MIME |
+| **TLS** | NIOSSL; `IMAPCommands` hard-codes `clientDefault` (issue #883) | NIOSSL | OpenSSL |
+| **Replays a transcript without a socket** | Yes (`EmbeddedChannel`) | Yes (`EmbeddedChannel`) | No |
+| **Its own statement or known risks** | README: "not yet ready for use in production". #895: a BODYSTRUCTURE over 8 KiB throws (fixed on `main`, not yet released). #860: BYE during IDLE never reaches the client | Pins an unreleased swift-nio-imap commit for the #895 fix. QRESYNC only partly supported. No COMPRESS | Binary xcframework from 2020; no Swift 6 |
+
+**iCloud** (`imap.mail.me.com:993`, TLS, app-specific password):
+- It accepts `AUTHENTICATE PLAIN` (2022 report).
+- After login it advertises `CONDSTORE ENABLE QRESYNC UIDPLUS ESEARCH ID IDLE LIST-STATUS` and others (report of July 2026).
+- It does not advertise `MOVE`, `SPECIAL-USE` or `COMPRESS`. `MOVE` is reported to work anyway.
+- Without `SPECIAL-USE`, mailbox roles must come from names ("Sent Messages", "Deleted Messages", "Drafts", "Junk", "Archive").
+- Quirks reported in 2021 and not confirmed since:
+  - `ENABLE` without an untagged `ENABLED`;
+  - a QRESYNC `SELECT` returning sequence number −1;
+  - `UID FETCH n:*` returning nothing.
+- Connection limits and the IDLE timeout are not documented. The spike measures them.
+
+### Options
+
+- **A. swift-nio-imap as the protocol layer, our own session on top.**
+  - We use `NIOIMAPCore` and `NIOIMAP`'s client handler in our own channel pipeline. The pipeline runs over swift-nio-transport-services (Network.framework TLS: system trust store, TLS 1.2 minimum, no BoringSSL).
+  - We write the session ourselves: connect, authenticate, command and response correlation, IDLE with a watchdog, reconnection.
+  - Variant: if the spike shows that `IMAPCommands` lets us choose the transport and TLS policy, we use it and write less.
+- **B. SwiftMail.** It is the most complete: IMAP, SMTP and MIME in one package. Against it:
+  - It builds in Swift 5 mode, so its types reach our strict code without checked `Sendable`.
+  - It has one maintainer.
+  - It pins an unreleased commit of the library it is built on.
+  - RF-4 (hostile MIME) would then depend on a third party's parser.
+- **Not spiked:**
+  - **MailCore2:** no release since August 2020, an Objective-C++ binary, and no way to replay transcripts.
+  - **Writing our own IMAP parser:** the parser is the hardest part, and A gives us Apple's.
+
+**Recommendation: A, if the spike passes.** We would own the parts where the known bugs are (connection life, IDLE, reconnection, TLS policy). The hard part, parsing, stays with Apple and stays in Swift 6 mode. The cost is code we write and maintain: the session now, SMTP in phase 2 (a small protocol), and MIME in 1.4, which `PLAN.md` already planned to write. If A fails a gate below and B passes, the record says B and why.
+
+### Gates
+
+A candidate must pass all of these:
+
+1. **Builds as `FermataSync` builds:** Swift 6 mode, strict concurrency, for macOS 27 and for generic iOS 27, with no warnings from our code.
+2. **The replay tests (step 2) pass without a socket.**
+3. **Live, against iCloud (step 5), every step succeeds:**
+   - signs in;
+   - lists every mailbox with non-ASCII names intact;
+   - `SELECT` returns `UIDVALIDITY`, `UIDNEXT` and `HIGHESTMODSEQ`;
+   - fetches headers and BODYSTRUCTURE for the newest 1,000 INBOX messages with zero parse errors;
+   - `CHANGEDSINCE` picks up a flag you set on the phone;
+   - IDLE reports a message you send within 60 s;
+   - a dropped or timed-out IDLE is noticed and reconnected within 30 min.
+4. **TLS 1.2 or later is enforced,** and the server certificate is checked against the system trust store.
+5. **Permissive licence;** every transitive dependency is listed; nothing contacts any host other than the mail server.
+
+Weighed, but not gates: how much code we must own, maintenance signals, API churn before 1.0, and fit for SMTP (2.3) and MIME (1.4).
+
+### Steps
+
+- [ ] **Step 1: Scaffold the spike.** `Spikes/IMAPSpike/Package.swift` (tools 6.4, macOS 27 and iOS 27, Swift 6 mode) has:
+  - targets `SpikeA` and `SpikeB` (libraries, one per candidate);
+  - an executable `imap-spike`;
+  - a test target `IMAPSpikeTests`.
+
+  Dependencies, each pinned exactly:
+  - swift-nio-imap: 0.5.0, or the `main` commit with the #849 fix if 0.5.0 lacks it;
+  - swift-nio-transport-services;
+  - SwiftMail 1.18.x.
+
+  `check.sh` does not build `Spikes/`.
+- [ ] **Step 2: Write the replay tests first.** A hand-written synthetic transcript in `Tests/IMAPSpikeTests/Transcripts/session.txt` contains no real mail:
+  - the greeting;
+  - CAPABILITY and `AUTHENTICATE PLAIN`;
+  - `SELECT INBOX (CONDSTORE)`, returning `UIDVALIDITY 1700000000`, `UIDNEXT 4242` and `HIGHESTMODSEQ 99001`;
+  - a `UID FETCH` of three messages with header fields and one 12 KiB BODYSTRUCTURE;
+  - `IDLE` with `* 4243 EXISTS`, then `* BYE`.
+
+  `replaysTheSession` runs once per candidate (parameterised) and asserts:
+  - the parsed UIDVALIDITY, UIDNEXT and HIGHESTMODSEQ;
+  - three messages with their `Message-ID`s;
+  - the 12 KiB BODYSTRUCTURE is parsed, not rejected;
+  - the EXISTS is surfaced;
+  - the BYE ends the session with a "server closed" error, not a hang.
+- [ ] **Step 3: Run it.** `swift test --package-path Spikes/IMAPSpike` Expected: FAIL (no session code yet).
+- [ ] **Step 4: Implement the minimum.** In `SpikeA`, a session over the `NIOIMAP` client handler with a swift-nio-transport-services bootstrap; first try `IMAPCommands` with an injected transport and TLS policy. In `SpikeB`, the same flow through SwiftMail's API.
+  - Run the tests: record pass or fail per candidate as evidence. Do not force a pass.
+  - Build `SpikeA` and `SpikeB` for generic iOS with `xcodebuild build -scheme SpikeA -destination 'generic/platform=iOS'` (and the same for `SpikeB`).
+  - Count the lines of session code each candidate needed.
+- [ ] **Step 5: The live run (owner).**
+  1. Store the app-specific password yourself: `security add-generic-password -s com.fermata-mail.imap-spike -a <your iCloud address> -w`. It prompts for the password, which then never appears in shell history.
+  2. Run `swift run --package-path Spikes/IMAPSpike imap-spike A --address <address>`, then the same with `B`.
+  3. The tool prompts you to flag a message on the phone and to send yourself a mail, then idles for 30 minutes.
+
+  The tool tries the full address as the user name, then the local part. Each run writes `build/spike/<candidate>.md` (`build/` is gitignored) containing:
+  - capabilities before and after login;
+  - mailbox count;
+  - timings for each step;
+  - parse errors, with every quoted string and literal replaced by its length;
+  - IDLE latency and drop behaviour.
+
+  The report contains no password, address, subject or body. Delete the Keychain item afterwards: `security delete-generic-password -s com.fermata-mail.imap-spike`.
+- [ ] **Step 6: Fill in the decision record** below from the test results and both reports, and ask for your approval.
+- [ ] **Step 7: After approval, one commit.** It contains:
+  - the record;
+  - `PLAN.md`'s tech stack line updated;
+  - the spec's section 9 row "IMAP library" updated;
+  - `Spikes/` deleted (git keeps it).
+
+  `git commit -m "docs(plans): record the IMAP library decision"`
+
+### Decision record
+
+To be filled in at step 6.
+
+| | |
+| --- | --- |
+| Chosen | |
+| Version pinned | |
+| What we write ourselves | |
+| Gate results, A | |
+| Gate results, B | |
+| iCloud as observed (capabilities, quirks, IDLE drop time, user name form) | |
+| Consequences for 1.4, 1.5, 1.9 and 2.3 | |
+| Risks and how we watch them | |
+| **Approved by the owner** | name, date |
+
+**Sources:**
+- https://github.com/apple/swift-nio-imap (README, `Package.swift`, releases, issues #849, #858, #860, #883, #895)
+- https://github.com/Cocoanetics/SwiftMail (README, `Package.swift`, releases)
+- https://github.com/MailCore/mailcore2
+- https://support.apple.com/en-us/102525
+- https://codeberg.org/astoff/minimail/issues/6
+- https://sourceforge.net/p/isync/mailman/message/37680640/
+- https://developer.apple.com/forums/thread/694251
+
+---
+
+## Task 1.0a: Name the event payload in a queued action
+
+**Files:**
+- Modify: `Packages/FermataCore/Sources/FermataCore/Models/OutboxAction.swift`
+- Modify: `Packages/FermataCore/Sources/FermataFixtures/Resources/agents.json` (the `upsertEvent` object's key `_0` becomes `event`)
+- Modify: `Packages/FermataCore/Tests/FermataCoreTests/ModelCodingTests.swift`
+- Modify: `App/Fermata/Approvals/ApprovalsModel.swift`, only if the compiler asks.
+
+**Interfaces:**
+- Produces: `case upsertEvent(event: EventDraft, calendarID: UUID)`
+
+- [ ] **Step 1: Write the failing test.** `upsertEventEncodesNamedKeys` encodes `OutboxAction` with `.upsertEvent(event: draft, calendarID: id)`. It asserts that the JSON object under `kind.upsertEvent` has exactly the keys `["calendarID", "event"]`, and that the value decodes back equal.
+- [ ] **Step 2: Run it.** `TZ=America/Los_Angeles swift test --package-path Packages/FermataCore --filter ModelCodingTests` Expected: compile error (no `event:` label), then, once the test compiles, FAIL on the keys (`_0`).
+- [ ] **Step 3: Implement.** Add the label and rename the key in `agents.json`.
+- [ ] **Step 4: Run the FermataCore tests.** Expected: PASS. `FixtureSetTests` still counts 3 pending outbox actions.
+- [ ] **Step 5: Commit.** `git commit -m "fix(core): give the queued event payload a named key"`
+
+## Task 1.0b: Snooze becomes its own Fermata-only record
+
+**Files:**
+- Create: `Packages/FermataCore/Sources/FermataCore/Models/Snooze.swift`
+- Modify: `Message.swift` (remove `snoozedUntil`); `FixtureSet.swift` (`snoozes: [Snooze]`, empty in the fixtures)
+- Modify: `App/Fermata/AppModel.swift` (`snoozes`, and `listRevision` bumps on change); `App/Fermata/Mail/MessageListModel.swift` (the `.snoozed` selection)
+- Test: `ModelCodingTests`, `App/FermataTests/MessageListModelTests.swift`
+
+**Interfaces:**
+- Produces:
+
+  ```swift
+  public struct Snooze: Codable, Sendable, Hashable, Identifiable {
+      public let id: UUID
+      public var accountID: UUID
+      public var messageIDHeader: String   // RFC 5322 Message-ID: the same on every device
+      public var until: Date
+      public var modifiedAt: Date
+  }
+  ```
+
+  Also `AppModel.snoozes: [Snooze]`.
+
+- [ ] **Step 1: Write the failing tests.**
+  - `snoozeRoundTrips` (Codable, all fields).
+  - `snoozedSelectionListsSnoozedMessages`: add a `Snooze` for Ana's message's header in the fixture model. `MessageListModel.rows(.snoozed, …)` then holds exactly that message.
+  - `snoozeForAnotherAccountDoesNotMatch`: same header, other account; no rows.
+- [ ] **Step 2: Run them.** Package and app test commands, suites `ModelCodingTests` and `MessageListModelTests`. Expected: compile errors, then FAIL.
+- [ ] **Step 3: Implement.** Remove `Message.snoozedUntil` and fix each call site the compiler names.
+- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [ ] **Step 5: Commit.** `git commit -m "refactor(core): keep snoozes as their own record keyed by Message-ID"`
+
+## Task 1.1: Database and migrations
+
+**Files:**
+- Modify: `Packages/FermataCore/Package.swift`: add `.package(url: "https://github.com/groue/GRDB.swift", exact: "<latest 7.x at task start>")`, and make `FermataCore` depend on product `GRDB`. Commit `Package.resolved`.
+- Modify: `Account.swift`: add `syncStatus: SyncStatus` (default `.ok`), with `enum SyncStatus: Codable, Sendable, Hashable { case ok, needsSignIn, failing(reason: String) }`.
+- Create: `Store/AppDatabase.swift`, `Store/Migrations.swift`, `Store/Records.swift`, `Store/MailStore.swift`, `Models/IncomingMessage.swift`, `Models/MailboxChanges.swift`.
+- Test: `Packages/FermataCore/Tests/FermataCoreTests/StoreMigrationTests.swift`, `MailStoreTests.swift`.
+
+**Schema** (migration `"v1"`, snake_case columns, UUIDs as GRDB's default 16-byte blobs, dates as GRDB's default):
+
+| Table | Columns | Notes |
+| --- | --- | --- |
+| `account` | `id` PK, `provider`, `service_name`, `display_name`, `address`, `color_hex`, `syncs_mail`, `syncs_calendar`, `agent_read` (default 0), `agent_queue` (default 0), `last_synced_at`, `sync_status` (JSON) | |
+| `mailbox` | `id` PK, `account_id` → account ON DELETE CASCADE, `name`, `role`, `provider_id`, `unread_count` | unique (`account_id`, `provider_id`) |
+| `thread` | `id` PK, `account_id` → account CASCADE, `provider_id`, `subject`, `last_message_at` | |
+| `message` | `id` PK, `account_id` → account CASCADE, `thread_id` → thread, `provider_id`, `message_id_header` (NULL when the mail has none), `from_address` (JSON), `to_addresses` (JSON), `cc_addresses` (JSON), `subject`, `snippet`, `date`, `is_read`, `is_flagged`, `list_unsubscribe`, `list_unsubscribe_post`, `list_id`, `authentication` | indexes: `date`; `thread_id`; (`account_id`, `message_id_header`) |
+| `message_mailbox` | `message_id` → message CASCADE, `mailbox_id` → mailbox CASCADE, `remote_uid` TEXT, `resync_generation` INTEGER | PK (`message_id`, `mailbox_id`); unique (`mailbox_id`, `remote_uid`) |
+| `message_reference` | `message_id` → message CASCADE, `header` | for threading; index on `header` |
+| `message_body` | `id` PK, `message_id` → message CASCADE UNIQUE, `plain_text`, `sanitized_html` | |
+| `attachment` | `id` PK, `message_id` → message CASCADE, `filename`, `mime_type`, `byte_count`, `local_path` | |
+| `sync_state` | `id` PK, `account_id` → account CASCADE, `mailbox_id` → mailbox CASCADE, `calendar_id`, `cursor`, `resync_generation`, `updated_at` | unique (`account_id`, `mailbox_id`) |
+| `snooze` | `id` PK, `account_id` → account CASCADE, `message_id_header`, `until`, `modified_at` | Fermata-only; unique (`account_id`, `message_id_header`); no foreign key to `message`, so it outlives a resync |
+
+**Interfaces:**
+- Produces, for 1.6, 1.7, 1.8 and 1.9:
+
+  ```swift
+  public final class AppDatabase: Sendable {
+      public enum OpenError: Error, Equatable { case newerSchema(unknownMigrations: [String]) }
+      public static func open(at url: URL) throws -> AppDatabase      // DatabasePool, WAL, migrates forward
+      public static func inMemory() throws -> AppDatabase              // DatabaseQueue, for tests
+      public static let fermataOnlyTables: [String]                    // ["snooze"]; later phases append
+  }
+
+  public struct MailStore: Sendable {
+      public init(_ database: AppDatabase)
+      public func save(_ account: Account) throws
+      public func deleteAccount(_ id: Account.ID) throws               // cascades; snoozes too
+      public func setSyncStatus(_ status: Account.SyncStatus, for id: Account.ID) throws
+      public func saveMailboxes(_ mailboxes: [Mailbox], for account: Account.ID) throws // replaces the list; matched by provider_id, so UUIDs stay
+      public func apply(_ changes: MailboxChanges) throws              // one transaction; in 1.1 each new message gets its own thread
+      public func saveBody(_ body: MessageBody, attachments: [Attachment] = []) throws
+      public func save(_ snooze: Snooze) throws
+      public func syncState(account: Account.ID, mailbox: Mailbox.ID) throws -> SyncState?
+      public func snapshot() throws -> MailSnapshot
+      public func snapshots() -> AsyncThrowingStream<MailSnapshot, Error> // coalesced; at most one per 250 ms
+  }
+
+  public struct MailSnapshot: Sendable, Equatable {
+      public var accounts: [Account]; public var mailboxes: [Mailbox]; public var threads: [MailThread]
+      public var messages: [Message]; public var bodies: [MessageBody]; public var attachments: [Attachment]
+      public var snoozes: [Snooze]
+  }
+  ```
+
+  `MailSnapshot.bodies` holds only bodies already fetched. The write types, whose rules 1.6 completes:
+
+  ```swift
+  public struct IncomingMessage: Sendable, Hashable {
+      public var remoteUID: String                 // this copy's RemoteMessage.ID raw value; the engine hands it back to fetchBody
+      public var messageIDHeader: String?
+      public var inReplyTo: String?
+      public var references: [String]
+      public var providerThreadID: String?         // Gmail, phase 3; nil for IMAP
+      public var from: EmailAddress; public var to: [EmailAddress]; public var cc: [EmailAddress]
+      public var subject: String; public var snippet: String; public var date: Date
+      public var isRead: Bool; public var isFlagged: Bool
+      public var listUnsubscribe: String?; public var listUnsubscribePost: String?; public var listID: String?
+      public var authentication: Message.AuthenticationResult?
+  }
+  public struct MailboxChanges: Sendable {
+      public var accountID: Account.ID
+      public var mailboxID: Mailbox.ID
+      public var upserted: [IncomingMessage]
+      public var removedRemoteUIDs: [String]
+      public var cursor: String                    // saved in the same transaction (RF1-1)
+      public var resyncGeneration: Int?            // set during a full resync: memberships written carry it
+      public var finishesResync: Bool              // drops this mailbox's memberships with an older generation
+  }
+  ```
+
+- [ ] **Step 1: Write the failing tests.** In `StoreMigrationTests`:
+  - `migratesFromEmpty`: every table above exists.
+  - `migratingTwiceIsANoOp`.
+  - `fermataOnlyTablesHaveUUIDKeyAndModifiedAt`: from `PRAGMA table_info`, each of `AppDatabase.fermataOnlyTables` has `id` as its only primary key column and a NOT NULL `modified_at`.
+  - `everyEntityTableHasAUUIDKey`: all tables except `message_mailbox` and `message_reference`.
+  - **RF1-5** `refusesADatabaseFromANewerBuild`: write a file database, insert `"v99"` into `grdb_migrations`, close it, and hash the file. `AppDatabase.open(at:)` throws `.newerSchema(unknownMigrations: ["v99"])`, and the file's hash is unchanged.
+
+  In `MailStoreTests`, `roundTripsOneRowPerTable`: save a fixture account and mailbox, `apply` one `IncomingMessage` with two recipients, then save a body, an attachment and a snooze. `snapshot()` returns each with the same field values, the message in that mailbox and in a new thread, and the sync state holding the batch's cursor.
+
+  `deletingAnAccountRemovesEverythingItOwns`: no rows remain in any table for it.
+- [ ] **Step 2: Run them.** Package test command, suites `StoreMigrationTests` and `MailStoreTests`. Expected: compile errors, then FAIL.
+- [ ] **Step 3: Implement.** For `apply(_:)`, write only what the round trip needs; 1.6 drives the rest. Check the newer-schema case before migrating: compare `try migrator.appliedIdentifiers(db)` with the known list, inside a read.
+- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0, including the iOS build of `FermataCore` with GRDB.
+- [ ] **Step 5: Commit.** `git commit -m "feat(store): add the GRDB database, schema and mail store"`
+
+## Task 1.2: Keychain wrapper
+
+**Files:**
+- Modify: `Packages/FermataSync/Package.swift` (add the test target `FermataSyncTests`).
+- Create: `Packages/FermataSync/Sources/FermataSync/Secrets/Keychain.swift`, `Tests/FermataSyncTests/KeychainTests.swift`.
+- Delete: `Sources/FermataSync/FermataSync.swift` (the placeholder), if nothing else remains in it.
+- Modify: `App/project.yml`, so the app signs with the owner's team:
+  - `DEVELOPMENT_TEAM`, `CODE_SIGN_STYLE: Automatic` and `CODE_SIGN_IDENTITY: Apple Development`, replacing `-`;
+  - the entitlement `keychain-access-groups: [$(AppIdentifierPrefix)com.fermata-mail.Fermata]`, which the data-protection keychain needs.
+
+  The team ID is read from your Apple Development certificate. It is not a secret, but I confirm it with you before committing it.
+- Modify: `scripts/check.sh`: pass `-allowProvisioningUpdates` to `xcodebuild` if the development profile has to be created.
+- Test: `App/FermataTests/AppKeychainTests.swift`.
+
+**Interfaces:**
+- Produces:
+
+  ```swift
+  public struct Keychain: Sendable {
+      public enum Kind: String, Sendable { case appPassword, refreshToken }
+      public enum Store: Sendable { case dataProtection, fileBased }   // the app: .dataProtection; package tests: .fileBased
+      public struct Failure: Error, Equatable { public let status: OSStatus }   // never carries the secret
+      public init(service: String = "com.fermata-mail.Fermata", store: Store)
+      public func set(_ secret: String, account: Account.ID, kind: Kind) throws
+      public func get(account: Account.ID, kind: Kind) throws -> String?
+      public func delete(account: Account.ID, kind: Kind) throws       // no error when absent
+  }
+  ```
+
+  Each item is a generic password: service `"<service>.<kind>"`, account the account's UUID string, accessible after first unlock, not synchronised.
+
+- [ ] **Step 1: Write the failing tests.** Each test uses `Keychain(service: "com.fermata-mail.tests.\(UUID())", store: .fileBased)` and deletes its items in `defer`.
+  - `setThenGetReturnsTheSecret`
+  - `setTwiceReplaces`
+  - `getMissingIsNil`
+  - `deleteMissingDoesNotThrow`
+  - `accountsAndKindsAreSeparate`
+  - `failureDescriptionNeverContainsTheSecret`: `set` through `store: .dataProtection` fails in an unsigned test process (`errSecMissingEntitlement`). The test asserts that it threw, and that `String(describing:)` of the error does not contain the secret.
+
+  In the signed app's test host, `appUsesTheDataProtectionKeychain`: `set`, `get` and `delete` round-trip through `store: .dataProtection` with a test service name.
+- [ ] **Step 2: Run them.** `TZ=America/Los_Angeles swift test --package-path Packages/FermataSync --filter KeychainTests`, and the app test command for `AppKeychainTests`. Expected: compile errors, then FAIL. The app test fails with `errSecMissingEntitlement` until the signing change lands.
+- [ ] **Step 3: Implement** with `SecItemAdd` / `SecItemUpdate` / `SecItemCopyMatching` / `SecItemDelete`. `.dataProtection` sets `kSecUseDataProtectionKeychain`. Make the `project.yml` signing change, then regenerate.
+- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0. It now runs `FermataSync` tests and builds it for iOS.
+- [ ] **Step 5: Commit in two parts.** `git commit -m "build(app): sign with the developer team for the data-protection keychain"` for `project.yml` and `check.sh`, then `git commit -m "feat(sync): add the Keychain wrapper for account secrets"`.
+
+## Task 1.7: Search
+
+**Files:**
+- Create: `Packages/FermataCore/Sources/FermataCore/Search/SearchIndex.swift`
+- Modify: `Migrations.swift` (migration `"v1-search"`: FTS5 table `message_search(message_id UNINDEXED, subject, sender, body)`, tokenizer `unicode61 remove_diacritics 2`); `MailStore.swift` (keep the index current in `apply` and `saveBody`, and drop a message's entry when the message goes).
+- Test: `Packages/FermataCore/Tests/FermataCoreTests/SearchIndexTests.swift`
+
+**Interfaces:**
+- Produces: `MailStore.search(_ text: String, limit: Int = 200) throws -> [Message.ID]`, ordered by `bm25`, then newest first.
+- Query building:
+  - split the input on whitespace;
+  - wrap every token in double quotes, doubling any quote inside it;
+  - add `*` after the last token;
+  - join with spaces, which FTS5 reads as AND.
+
+- [ ] **Step 1: Write the failing tests.** All on `AppDatabase.inMemory()` with a few saved messages:
+  - `findsBySubjectWord`
+  - `findsBySenderNameAndAddress`
+  - `findsBodyWordsOnceTheBodyIsSaved`
+  - `ignoresDiacritics`: "soca" finds "Soča", and "Soča" finds "Soca".
+  - `matchesAPrefixOfTheLastWord`: "roadm" finds "roadmap".
+  - `blankQueryFindsNothing`
+  - `removedMessageLeavesTheIndex`
+  - **RF1-4** `queryOperatorsAreTakenLiterally`, parameterised over `"`, `AND`, `OR x`, `NOT x`, `a-b`, `*`, `(x`, `subject:x`, `"unclosed`: none throws.
+- [ ] **Step 2: Run them.** Expected: compile error, then FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [ ] **Step 5: Commit.** `git commit -m "feat(store): add full-text search over subject, sender and body"`
+
+## Task 1.6: Sync engine, read side
+
+**Files:**
+- Create in `FermataCore`: `Store/Threading.swift` and `Tests/FermataCoreTests/ThreadingTests.swift`. `MailStore.apply` gains the full semantics.
+- Create in `FermataSync`: `Backends/Backend.swift`, `Engine/SyncEngine.swift`, `Engine/AccountWorker.swift`, `Engine/Backoff.swift`, `Tests/FermataSyncTests/FakeMailBackend.swift` and `SyncEngineTests.swift`.
+
+**Interfaces:**
+- Consumes: `MailStore`, `AppDatabase`, `IncomingMessage`, `MailboxChanges` (1.1); `Keychain` is not used here (1.9 wires it).
+- Produces in `FermataCore`: the full semantics of `MailStore.apply(_:)` for the types 1.1 defined, and the queue of bodies still to download:
+
+  ```swift
+  public struct BodyRequest: Sendable, Hashable { public var messageID: Message.ID; public var remoteUID: String }
+  extension MailStore {
+      public func bodyQueue(account: Account.ID, limit: Int) throws -> [BodyRequest]   // messages without a body, newest first
+  }
+  ```
+
+  `apply` rules, all in one transaction:
+  - An upsert whose account already holds its `Message-ID` header reuses that message row and adds or updates the membership. Without a header, the message is matched only by (`mailbox`, `remoteUID`).
+  - A message left with no memberships is deleted. Snoozes are not touched.
+  - Threading runs as in call 4.
+- Produces in `FermataSync`, with the read half of `PLAN.md`'s `MailBackend`:
+
+  ```swift
+  public struct RemoteMailbox: Sendable, Hashable, Identifiable {
+      public struct ID: Sendable, Hashable, Codable { public var rawValue: String }
+      public var id: ID; public var name: String; public var role: Mailbox.Role?
+  }
+  public struct SyncCursor: Sendable, Hashable, Codable { public var rawValue: String }   // opaque to the engine
+  public struct MailChangeSet: Sendable {
+      public var upserted: [IncomingMessage]; public var removedRemoteUIDs: [String]
+      public var cursor: SyncCursor; public var hasMore: Bool                            // batches resume (RF1-1)
+  }
+  public struct RemoteMessage { public struct ID: Sendable, Hashable, Codable { public var rawValue: String } }
+  public struct RawMessage: Sendable { public var bytes: Data }
+  public enum BackendError: Error { case needsSignIn, cursorInvalid, rateLimited(retryAfter: Duration),
+                                    transient(underlying: any Error), permanent(underlying: any Error) }
+  public protocol MailBackend: Sendable {
+      var accountID: Account.ID { get }
+      func listMailboxes() async throws -> [RemoteMailbox]
+      func fetchChanges(in mailbox: RemoteMailbox.ID, since cursor: SyncCursor?) async throws -> MailChangeSet
+      func fetchBody(of message: RemoteMessage.ID) async throws -> RawMessage
+  }
+  public struct ParsedAttachment: Sendable, Hashable { public var filename: String; public var mimeType: String; public var byteCount: Int }
+  public struct ParsedBody: Sendable, Hashable {
+      public var plainText: String?; public var sanitizedHTML: String?; public var snippet: String
+      public var attachments: [ParsedAttachment]
+  }
+  public typealias BodyParser = @Sendable (RawMessage) -> ParsedBody   // never throws: 1.4 returns a fallback body (RF-4)
+  public actor SyncEngine {
+      public init(store: MailStore, backend: @escaping @Sendable (Account) -> (any MailBackend)?,
+                  parseBody: @escaping BodyParser,
+                  clock: any Clock<Duration> = ContinuousClock(), pollInterval: Duration = .seconds(300))
+      public func start() async                        // one AccountWorker per account that syncs mail
+      public func stop() async
+      public func syncNow(account: Account.ID) async   // IDLE (1.5) and the menu command call this
+      public func resync(mailbox: Mailbox.ID) async    // drops the cursor; next pass is a full resync (1.9)
+      public func loadBody(of message: Message.ID) async  // moves that body to the front of the queue (1.9)
+  }
+  ```
+
+  Engine rules:
+  - **`needsSignIn`:** sets the account to `.needsSignIn`, stops that worker and keeps its data (RF-3).
+  - **`transient`:** backoff of 1, 2, 4 … s, capped at 5 min on the injected clock. The status stays `.ok`.
+  - **`rateLimited`:** waits `retryAfter`.
+  - **`cursorInvalid`:** starts a full resync of that mailbox with a new generation (RF-2).
+  - **`permanent`:** sets `.failing(reason:)` and moves on to the next mailbox.
+  - **Bodies:** after each header pass, the worker downloads bodies from `bodyQueue` in batches of 25, newest first, parses each with `parseBody`, and saves it with its attachments' metadata. A due header pass or a `loadBody` request is taken between batches. A `permanent` error on one body skips that message until the next launch; a `transient` one backs off as above.
+
+- [ ] **Step 1: Write the failing threading tests** (`ThreadingTests`, `FermataCore`, on an in-memory store):
+  - `replyJoinsItsParentsThread`
+  - `childArrivingBeforeParentStillJoins`
+  - `aMessageThatBridgesTwoThreadsMergesThem`: into the oldest.
+  - `sameSubjectWithoutReferencesStaysApart`
+  - `threadsNeverCrossAccounts`
+  - `threadKeepsRootSubjectAndLatestDate`
+- [ ] **Step 2: Run them.** Expected: compile errors, then FAIL.
+- [ ] **Step 3: Implement** `Threading.swift` and `apply`'s membership and threading rules.
+- [ ] **Step 4: Run them.** Expected: PASS.
+- [ ] **Step 5: Write the failing engine tests.** `SyncEngineTests` uses a scripted `FakeMailBackend` (per-call results, including thrown errors), a test clock and an in-memory store.
+  - `firstSyncReachesAKnownStoreState`: two mailboxes, three batches each.
+  - **RF1-1** `interruptedFirstSyncResumesWithoutDuplicates`: a transient failure after batch 2. The next pass asks for batch 3 with batch 2's cursor, and the final count is exact.
+  - **RF-3** `needsSignInKeepsDataAndOtherAccountsSync`
+  - `transientErrorsBackOffWithoutNeedingSignIn`: retries at 1 s, then 2 s, on the test clock.
+  - **RF-2** `cursorResetRebuildsTheMailboxKeepingRowsAndSnoozes`: same `Message-ID`s and new UIDs. Message UUIDs are unchanged, a message gone from the server is gone, and the snooze remains.
+  - **RF1-3** `messageMovedElsewhereKeepsItsRow`: removed from INBOX, present in Archive with a new UID. One row, membership `[Archive]`.
+  - **RF1-3** `copyInTwoMailboxesIsOneMessage`
+  - `messagesWithoutMessageIDStayDistinct`
+  - `resyncMailboxStartsAFullPass`
+  - `bodiesDownloadNewestFirstAfterHeaders`
+  - `bodyDownloadResumesWhereItStopped`
+  - `requestedBodyGoesFirst`
+  - `aBodyThatFailsDoesNotStopTheRest`
+- [ ] **Step 6: Run them.** `TZ=America/Los_Angeles swift test --package-path Packages/FermataSync --filter SyncEngineTests` Expected: compile errors, then FAIL.
+- [ ] **Step 7: Implement** `SyncEngine`, `AccountWorker` and `Backoff`.
+- [ ] **Step 8: Run `scripts/check.sh`.** Expected: exit 0.
+- [ ] **Step 9: Commit in two parts.** `git commit -m "feat(store): thread mail by headers and rebuild mailboxes on resync"` for the `FermataCore` part, then `git commit -m "feat(sync): add the read-side sync engine with one worker per account"`.
+
+## Task 1.8: Wire the Mail screen to the store
+
+**Files:**
+- Create: `App/Fermata/Store/StoreFeed.swift`, `App/Fermata/Mail/MessageBodyView.swift`, `App/Fermata/Mail/BodyPolicy.swift`.
+- Modify:
+  - `AppModel.swift`: `apply(_ snapshot: MailSnapshot)` replaces accounts, mailboxes, threads, messages, bodies, attachments and snoozes. Fixture events, calendars, suggestions, subscriptions, outbox and agents stay. `account(_:)` falls back to the fixture accounts.
+  - `FermataApp.swift`:
+    - With `-fixtures`, `-screen` or `-snapshot`, the app runs as in phase 0.
+    - Otherwise it opens `AppDatabase` at `Application Support/Fermata/fermata.sqlite` in the container and starts a `StoreFeed`.
+    - If the database is newer than the build (RF1-5), an alert says "This copy of Fermata is older than your mail database. Install the newer version to open it." and the app quits without touching the file.
+  - `LaunchOptions.swift`: add `-fixtures`.
+  - `ReadingPane.swift`: `MessageBodyView` when the body has sanitised HTML, the phase 0 paragraphs otherwise, and "Loading…" while the body is missing. Opening a message without a body calls `AppModel.requestBody(_ id: Message.ID)`, a no-op closure until 1.9 connects it to the engine.
+  - `MessageListColumn.swift` and `MessageListModel.swift`: the search field filters by `MailStore.search`. A new parameter, `matching: Set<Message.ID>?`, is `nil` when the field is empty.
+- Test: `App/FermataTests/MessageBodyViewTests.swift`, `StoreFeedTests.swift`, `MessageListModelTests.swift`.
+
+**Interfaces:**
+- Consumes: `MailStore.snapshots()`, `MailStore.search(_:limit:)`, `MailSnapshot` (1.1, 1.7).
+- Produces:
+  - `MessageBodyView(html: String, openLink: @escaping (URL) -> Void)`.
+  - `BodyPolicy.contentSecurityPolicy`: `"default-src 'none'; img-src data:; style-src 'unsafe-inline'"`, injected as the first element of `<head>`.
+  - `BodyPolicy.ruleListJSON`: block every URL, then allow `^data:` and `^about:blank$`.
+  - `BodyPolicy.decide(url: URL, isLinkActivation: Bool, isInitialLoad: Bool) -> Decision`: `.allow` for the initial `about:blank` load only; `.openExternally(url)` for link activation of `http`, `https` and `mailto`; `.cancel` for everything else.
+
+  The web view uses `WKWebsiteDataStore.nonPersistent()`, `allowsContentJavaScript = false`, and no JavaScript bridge.
+
+- [ ] **Step 1: Write the failing tests.**
+
+  `MessageBodyViewTests`, on an offscreen web view. Every remote URL in these tests uses a scheme `fermata-probe:` served by a `WKURLSchemeHandler` that counts requests; since the policy allows only `data:`, it stands for any remote host.
+  - `pageScriptsDoNotRun`: `<script>document.title='ran'</script>`. The title read with `evaluateJavaScript` in `.defaultClient` is not "ran".
+  - **RF1-2** `noRemoteLoadByAnyRoute`: one page with `img src`, CSS `background:url()`, `@import`, `<link rel=stylesheet>`, `<iframe>`, `<video poster>`, `<meta http-equiv=refresh>` and a self-submitting `<form>`. The counting handler records 0 requests after load plus 1 s.
+  - `dataImagesStillShow`: `naturalWidth > 0`.
+  - `linkActivationOpensExternally`: `BodyPolicy.decide` returns `.openExternally` for a clicked https link and `.cancel` for a non-user navigation.
+
+  `StoreFeedTests`:
+  - `snapshotReplacesMailButKeepsFixtureCalendars`
+  - `snoozesArriveWithTheSnapshot`
+
+  `MessageListModelTests`:
+  - `searchMatchesNarrowTheList`
+  - `emptySearchShowsEverything`
+- [ ] **Step 2: Run them.** App test command, the three suites. Expected: compile errors, then FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0, with the boundary check confirming that `App/Fermata` still imports no networking API.
+- [ ] **Step 5: Manual check.** Launch without arguments: Mail shows an empty store with "No message selected", and Calendar still shows fixture data. Launch with `-screen mail`: the phase 0 screen, unchanged (compare with a `-snapshot`).
+- [ ] **Step 6: Commit in two parts.** `git commit -m "feat(mail): render message bodies with scripts and remote content blocked"` for the body view and policy, then `git commit -m "feat(mail): show mail from the local store"`.
+
+---
+
+## Tasks shaped by the decision (steps after gate 2)
+
+Scope and proofs are fixed now. The steps, the files under `Backends/Standards/` and the library calls are written after you approve task 1.3.
+
+### Task 1.4: MIME parsing
+
+Turns a `RawMessage` into the following:
+- headers, including the four list headers and `Authentication-Results` (pass, fail or no result);
+- plain text;
+- sanitised HTML: scripts, event attributes, `<meta http-equiv>`, `<base>`, forms and remote URLs removed;
+- attachment metadata;
+- a snippet.
+
+It handles charsets, RFC 2047 encoded words, RFC 2231 parameters, and CRLF bodies (from the backlog).
+
+**Proofs:** fixture `.eml` tests, all synthetic, including **RF-4**. Each of these yields a message with a fallback body, never a crash or a stall:
+- an unknown charset;
+- a missing boundary;
+- a 50 MB attachment (parsed in bounded memory);
+- 30 levels of nesting.
+
+The decision settles whether the chosen library's MIME support is used or we write our own.
+
+### Task 1.5: `IMAPBackend` read path
+
+`listMailboxes`, `fetchChanges` and `fetchBody` against recorded transcripts, which are synthetic and based on the spike's observed shapes:
+- mailbox roles come from names when `SPECIAL-USE` is absent;
+- CONDSTORE/QRESYNC are used where advertised;
+- batches of a fixed size, newest first;
+- push through IDLE calls `SyncEngine.syncNow`;
+- `fetchBody` for background downloads fetches text parts only, and attachments stay on the server until opened.
+
+**Proofs:** transcript tests, including **RF-2**: a `UIDVALIDITY` change throws `cursorInvalid`, and the engine's full pass leaves no duplicate rows and keeps snoozes. Also the iCloud quirks the spike observes.
+
+### Task 1.9: Add iCloud account flow
+
+In Accounts settings:
+- the address and app-specific password are entered;
+- the password goes to the Keychain;
+- the credentials are checked with a sign-in before saving;
+- the first sync shows progress;
+- "needs sign-in" offers a fresh password.
+
+There is a "Resync this mailbox" command, and the network client entitlement is added. `AppModel.requestBody` calls `SyncEngine.loadBody(of:)`, and the engine gets 1.4's parser. Removing an account deletes its store rows and its Keychain items.
+
+**Proofs:**
+- model tests for the form states;
+- a store test that a removed account leaves nothing behind;
+- a test that writes a known secret through the flow and finds it nowhere in the SQLite file.
+
+**Live check (owner):** add the account and watch the first sync finish.
+
+### Task 1.10: Ask both Workspace admins (owner)
+
+Not code; it blocks phase 3. Ask the GateHub and Interledger admins whether an OAuth client with `gmail.modify`, `gmail.send` and `calendar.events` will be allowed or marked Trusted. Record each answer in the spec, section 4.
+
+---
+
+## Done-when check
+
+`PLAN.md`: the whole iCloud mailbox is synced, survives a restart, and search finds an old message with the network off.
+
+- [ ] Run `scripts/check.sh`. Expected: exit 0.
+- [ ] **Owner, live:** add the iCloud account (1.9) and let the first sync finish. The message count per mailbox matches the iCloud web app.
+- [ ] **Owner, live:** quit and relaunch. The mail is there at once, before any sync, and no full resync starts.
+- [ ] **Owner, live:** once the background download has finished, turn Wi-Fi off. Search for a word from the body of a message more than a year old: it is found, and opening it shows the body.
+- [ ] **Owner, live:** flag a message and archive another on the phone. Both changes appear in Fermata within the poll or IDLE interval.
+- [ ] Record the outcome under "Done-when result" and get the owner's sign-off before phase 2 starts.
+
+## Done-when result
+
+Not run yet.

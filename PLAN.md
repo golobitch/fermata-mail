@@ -166,10 +166,12 @@ public struct OutboxAction: Codable, Sendable, Identifiable {
 
 **Goal:** Real mail on screen from a real account, offline-capable.
 
+**Step plan:** [`docs/plans/phase-1-store-icloud.md`](docs/plans/phase-1-store-icloud.md) (draft; task 1.3's decision comes first)
+
 - [ ] **1.0a Name the event payload in a queued action.** `OutboxAction.Kind.upsertEvent` encodes its associated values as `_0` and `calendarID`; give the event a label so stored JSON has named keys. Proof: an encoding test asserts the keys. Carried from the phase 0 review; must land before any outbox action is persisted.
 - [ ] **1.0b Snooze gets a modified-at.** `Message.snoozedUntil` is Fermata-only state (spec section 5) with no modified-at of its own; give it one, so v2 can sync it through CloudKit. Proof: a test asserts that setting or clearing a snooze stamps the time. Carried from the phase 0 review; must land before task 1.1 fixes the schema.
 - [ ] **1.1 Database and migrations.** GRDB setup, schema for `account`, `mailbox`, `thread`, `message`, `message_body`, `attachment`, `sync_state`. Proof: migration test creates the schema from empty and round-trips one row per table; a schema test asserts every Fermata-only table has a UUID primary key and a modified-at column.
-- [ ] **1.2 Keychain wrapper.** `Keychain.set/get/delete(account:kind:)`. Proof: unit test against a test keychain service name.
+- [ ] **1.2 Keychain wrapper.** `Keychain.set/get/delete(account:kind:)`. The app signs with the owner's developer team and uses the data-protection keychain. Proof: unit test against a test keychain service name; an app test round-trips through the data-protection keychain.
 - [ ] **1.3 IMAP library decision.** Spike `swift-nio-imap` against the iCloud account: login, LIST, FETCH headers, IDLE. Write the outcome into `docs/plans/phase-1-*.md`. This is the one task whose output is a decision.
 - [ ] **1.4 MIME parsing.** Headers, multipart, charsets, attachments, the four list headers. Proof: fixture `.eml` tests, including **RF-4** (unknown charset, missing boundary, 50 MB attachment, deep nesting all yield a message with a fallback body and no crash).
 - [ ] **1.5 `IMAPBackend` read path.** `listMailboxes`, `fetchChanges`, `fetchBody` against recorded transcripts. Proof: transcript tests, including **RF-2** (a `UIDVALIDITY` change triggers a full mailbox resync with no duplicate rows and snooze state kept).
@@ -191,6 +193,7 @@ public struct OutboxAction: Codable, Sendable, Identifiable {
 - [ ] **2.4 Snooze and undo send.** Local timers persisted in the store. Proof: time-travel tests with an injected clock; the undo window is 10 s.
 - [ ] **2.5 Compose, real.** Rich text editor (AppKit), drafts saved to the store and synced, attachments, recipient autocomplete from past mail, account picker.
 - [ ] **2.6 Keyboard map.** Every list and reading-pane action has a shortcut; documented in Settings.
+- [ ] **2.7 Remote-content allow list.** A per-sender allow list (Fermata-only: UUID key, modified-at), with "Load remote content" and "Always for this sender" in the reading pane. A listed sender's images load; scripts never run. Proof: policy tests: an unlisted sender loads nothing; a listed sender loads images but no scripts or frames.
 
 **Done when:** one full day of iCloud mail is handled in Fermata only, and actions taken with the network off apply after reconnecting.
 
