@@ -15,7 +15,7 @@ The IMAP library was decided first (task 1.3, approved 2026-12-01): swift-nio-im
 
 **Spec:** [`docs/SPEC.md`](../SPEC.md), sections 3 to 6; [`PLAN.md`](../../PLAN.md), phase 1.
 
-**Status:** approved by the owner on 2026-12-01, with the answers below. Task 1.3's decision still needs approval (gate 2). Phase 0 passed its Done-when the same day.
+**Status:** approved by the owner on 2026-12-01, with the answers below. Task 1.3 is done and its decision was approved the same day. The steps for 1.4, 1.5 and 1.9 were added afterwards and wait for the owner's review. Phase 0 passed its Done-when the same day.
 
 ## How this plan is staged
 
@@ -110,7 +110,8 @@ Packages/FermataSync/
   Package.swift                      + test target; + swift-nio-imap 0.5.0, swift-nio-transport-services 1.28.0
   Sources/FermataSync/Secrets/       Keychain.swift
   Sources/FermataSync/Backends/      Backend.swift (read half of MailBackend, Remote* types, BackendError)
-                                     Standards/ (1.4, 1.5: after the decision)
+                                     Standards/IMAP/ (1.5: session, backend, IDLE watcher, iCloud sign-in check)
+  Sources/FermataSync/MIME/          MIMEParser, HeaderParser, Charsets, TransferDecoding, HTMLSanitizer, Snippet (1.4)
   Sources/FermataSync/Engine/        SyncEngine.swift, AccountWorker.swift, Backoff.swift
   Tests/FermataSyncTests/            KeychainTests, SyncEngineTests, FakeMailBackend.swift
 App/Fermata/
@@ -358,7 +359,7 @@ Filled in on 2026-12-01 from the replay tests and the owner's live run against i
       public func setSyncStatus(_ status: Account.SyncStatus, for id: Account.ID) throws
       public func saveMailboxes(_ mailboxes: [Mailbox], for account: Account.ID) throws // replaces the list; matched by provider_id, so UUIDs stay
       public func apply(_ changes: MailboxChanges) throws              // one transaction; in 1.1 each new message gets its own thread
-      public func saveBody(_ body: MessageBody, attachments: [Attachment] = []) throws
+      public func saveBody(_ body: MessageBody, attachments: [Attachment] = [], snippet: String? = nil) throws   // a snippet replaces the message's
       public func save(_ snooze: Snooze) throws
       public func syncState(account: Account.ID, mailbox: Mailbox.ID) throws -> SyncState?
       public func snapshot() throws -> MailSnapshot
@@ -521,7 +522,7 @@ Filled in on 2026-12-01 from the replay tests and the owner's live run against i
       public var cursor: SyncCursor; public var hasMore: Bool                            // batches resume (RF1-1)
   }
   public struct RemoteMessage { public struct ID: Sendable, Hashable, Codable { public var rawValue: String } }
-  public struct RawMessage: Sendable { public var bytes: Data }
+  public struct RawMessage: Sendable { public var bytes: Data; public var omittedAttachments: [ParsedAttachment] = [] }
   public enum BackendError: Error { case needsSignIn, cursorInvalid, rateLimited(retryAfter: Duration),
                                     transient(underlying: any Error), permanent(underlying: any Error) }
   public protocol MailBackend: Sendable {
@@ -554,7 +555,7 @@ Filled in on 2026-12-01 from the replay tests and the owner's live run against i
   - **`rateLimited`:** waits `retryAfter`.
   - **`cursorInvalid`:** starts a full resync of that mailbox with a new generation (RF-2).
   - **`permanent`:** sets `.failing(reason:)` and moves on to the next mailbox.
-  - **Bodies:** after each header pass, the worker downloads bodies from `bodyQueue` in batches of 25, newest first, parses each with `parseBody`, and saves it with its attachments' metadata. A due header pass or a `loadBody` request is taken between batches. A `permanent` error on one body skips that message until the next launch; a `transient` one backs off as above.
+  - **Bodies:** after each header pass, the worker downloads bodies from `bodyQueue` in batches of 25, newest first, parses each with `parseBody`, and saves it with its attachments' metadata and snippet. A due header pass or a `loadBody` request is taken between batches. A `permanent` error on one body skips that message until the next launch; a `transient` one backs off as above.
 
 - [ ] **Step 1: Write the failing threading tests** (`ThreadingTests`, `FermataCore`, on an in-memory store):
   - `replyJoinsItsParentsThread`
@@ -633,57 +634,277 @@ Filled in on 2026-12-01 from the replay tests and the owner's live run against i
 
 ---
 
-## Tasks shaped by the decision (steps after gate 2)
+## Tasks shaped by the decision
 
-Scope and proofs are fixed now. The steps, the files under `Backends/Standards/` and the library calls are written after you approve task 1.3.
+Steps written on 2026-12-01, after the owner approved candidate A. They start from the spike's session and replay server, which git keeps: `git show ee5170f:Spikes/IMAPSpike/A/Sources/SpikeA/IMAPSessionA.swift`, and `Spikes/IMAPSpike/Shared/Sources/SpikeReplay/` in the same commit.
 
 ### Task 1.4: MIME parsing
 
-Turns a `RawMessage` into the following:
-- headers, including the four list headers and `Authentication-Results` (pass, fail or no result);
-- plain text;
-- sanitised HTML: scripts, event attributes, `<meta http-equiv>`, `<base>`, forms and remote URLs removed;
-- attachment metadata;
-- a snippet.
+**Files:**
+- Create `Packages/FermataSync/Sources/FermataSync/MIME/`:
+  - `MIMEParser.swift` (the entry point);
+  - `HeaderParser.swift` (unfolding, RFC 2047 encoded words, RFC 2231 parameters, address lists, dates);
+  - `Charsets.swift` (IANA name to encoding through `CFStringConvertIANACharSetNameToEncoding`; an unknown charset decodes as UTF-8, lossily);
+  - `TransferDecoding.swift` (base64, quoted-printable, 7bit, 8bit, binary);
+  - `HTMLSanitizer.swift`, `Snippet.swift`.
+- Create tests: `Tests/FermataSyncTests/MIMEParserTests.swift`, `HeaderParserTests.swift`, `HTMLSanitizerTests.swift`, with synthetic fixtures in `Tests/FermataSyncTests/Fixtures/mime/*.eml` (no real mail; Slovenian text for the charset cases).
+- Modify `Package.swift`: the test target copies `Fixtures`.
 
-It handles charsets, RFC 2047 encoded words, RFC 2231 parameters, and CRLF bodies (from the backlog).
+**Call:** MIME sits in `FermataSync/MIME/`, not under `Backends/Standards/`, because both backends parse raw messages (Gmail returns RFC 822 in phase 3).
 
-**Proofs:** fixture `.eml` tests, all synthetic, including **RF-4**. Each of these yields a message with a fallback body, never a crash or a stall:
-- an unknown charset;
-- a missing boundary;
-- a 50 MB attachment (parsed in bounded memory);
-- 30 levels of nesting.
+**Interfaces:**
+- Consumes: `RawMessage`, `ParsedBody`, `ParsedAttachment` and `BodyParser` (1.6). `RawMessage` gains `omittedAttachments: [ParsedAttachment]`: parts the backend left on the server, described from BODYSTRUCTURE. The parser appends them to `ParsedBody.attachments`.
+- Produces:
 
-The decision settles whether the chosen library's MIME support is used or we write our own.
+  ```swift
+  public enum MIMEParser {
+      public static func parse(_ raw: RawMessage) -> ParsedBody        // a BodyParser: never throws, never hangs
+  }
+  public struct ParsedHeaders: Sendable, Equatable {
+      public var from: EmailAddress?; public var to: [EmailAddress]; public var cc: [EmailAddress]
+      public var subject: String; public var date: Date?
+      public var messageID: String?; public var inReplyTo: String?; public var references: [String]
+      public var listUnsubscribe: String?; public var listUnsubscribePost: String?; public var listID: String?
+      public var authentication: Message.AuthenticationResult?
+  }
+  public enum HeaderParser { public static func parse(_ header: Data) -> ParsedHeaders }   // 1.5 parses fetched header fields
+  public enum HTMLSanitizer { public static func sanitize(_ html: String) -> String }
+  ```
+
+**Rules:**
+- **Plain text:** the first `text/plain`, or text derived from the HTML (tags stripped, entities decoded).
+- **Sanitised HTML:** the first `text/html`, sanitised.
+- **Attachments:** a leaf counts as an attachment when it has `Content-Disposition: attachment`, a filename, or a type that isn't text. Its byte count comes from the encoded length, and its body is never decoded, so memory stays bounded.
+- **Depth:** parsing stops at 20 levels of nested multiparts.
+- **Fallback:** a message with nothing readable gets the plain text "Fermata couldn't read this message." (RF-4).
+- **Authentication result** (spec section 7), from the top-most `Authentication-Results` header:
+  - `dmarc=pass` gives pass;
+  - `dmarc=fail`, or both `spf=fail` and `dkim=fail`, gives fail;
+  - anything else gives no result;
+  - no header gives `nil`.
+- **Snippet:** the first 200 characters of the plain text, with whitespace collapsed, quoted (`>`) lines skipped, and everything after a `-- ` signature line dropped.
+- **Sanitiser removes:**
+  - `script` (with its content), `iframe`, `object`, `embed`, `link`, `base`, and `meta http-equiv`;
+  - every `on…` attribute;
+  - `javascript:` and `vbscript:` URLs;
+  - `form` (its text stays).
+- **Sanitiser keeps:** inline styles and remote `src` and `href`. The viewer (1.8) blocks every load, and the allow list (2.7) may later allow images.
+
+- [ ] **Step 1: Write the failing tests.**
+
+  `HeaderParserTests`:
+  - `unfoldsFoldedHeaders`
+  - `decodesEncodedWords`: `=?UTF-8?B?…?=` and `=?ISO-8859-2?Q?…?=` both give "Šola".
+  - `parsesAddressLists`: quoted names, groups, an address with no name.
+  - `readsTheFourListHeaders`
+  - `readsReferencesInOrder`
+  - `authenticationResults`, parameterised: pass, fail, no result, missing.
+  - `parsesDates`: with and without a weekday, and obsolete zone names; `nil` for garbage.
+
+  `MIMEParserTests`:
+  - `plainUTF8`
+  - `quotedPrintableLatin2`
+  - `htmlOnlyDerivesPlainText`
+  - `alternativeKeepsBoth`
+  - `attachmentWithRFC2231FilenameIsListed`: "Poročilo.pdf".
+  - `crlfAndLFBodiesReadAlike`
+  - `snippetSkipsQuotesAndSignature`
+  - `omittedAttachmentsAreListed`
+  - **RF-4** `unknownCharsetFallsBackToUTF8`
+  - **RF-4** `missingBoundaryReadsAsText`
+  - **RF-4** `fiftyMegabyteAttachmentIsListedNotDecoded`: the message is generated in the test. Parsing takes under 2 s, and the byte count is within 1 % of 50 MB.
+  - **RF-4** `thirtyLevelsOfNestingStopAtTwenty`: a fallback body, no crash.
+  - **RF-4** `garbageNeverCrashes`, parameterised: empty input, headers only, binary bytes, a lone boundary.
+
+  `HTMLSanitizerTests`:
+  - `removesScriptsAndTheirContent`
+  - `removesEventAttributes`: `onload`, `OnClick`.
+  - `removesJavascriptURLs`
+  - `removesMetaRefreshAndBase`
+  - `removesFramesObjectsEmbedsAndLinks`
+  - `dropsFormsButKeepsTheirText`
+  - `keepsInlineStylesAndRemoteImages`
+  - `survivesUnclosedTagsAndComments`
+- [ ] **Step 2: Run them.** `TZ=America/Los_Angeles swift test --package-path Packages/FermataSync --filter "MIMEParserTests|HeaderParserTests|HTMLSanitizerTests"` Expected: compile errors, then FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [ ] **Step 5: Commit in two parts.** `git commit -m "feat(sync): parse MIME messages with fallbacks for broken mail"`, then `git commit -m "feat(sync): sanitise message HTML"`.
 
 ### Task 1.5: `IMAPBackend` read path
 
-`listMailboxes`, `fetchChanges` and `fetchBody` against recorded transcripts, which are synthetic and based on the spike's observed shapes:
-- mailbox roles come from names when `SPECIAL-USE` is absent;
-- CONDSTORE/QRESYNC are used where advertised;
-- batches of a fixed size, newest first;
-- push through IDLE calls `SyncEngine.syncNow`;
-- `fetchBody` for background downloads fetches text parts only, and attachments stay on the server until opened.
+**Files:**
+- Modify `Packages/FermataSync/Package.swift`:
+  - add swift-nio-imap `exact: "0.5.0"`, swift-nio-transport-services `exact: "1.28.0"` and swift-nio `from: "2.105.0"`;
+  - `FermataSync` depends on `NIOIMAP`, `NIOCore`, `NIOConcurrencyHelpers` and `NIOTransportServices`;
+  - the test target depends on `NIOEmbedded`.
+- Create `Sources/FermataSync/Backends/Standards/IMAP/`:
+  - `IMAPSession.swift`: from the spike, with timeouts on an injected clock;
+  - `IMAPConnector.swift`, `IMAPBackend.swift`, `IMAPCursor.swift`, `IMAPMessageRef.swift`;
+  - `MailboxRoles.swift`, `IMAPIdleWatcher.swift`, `IMAPErrors.swift`.
+- Create `Tests/FermataSyncTests/IMAP/`:
+  - `ReplayServer.swift`: from the spike;
+  - `ManualClock.swift`;
+  - `Transcripts.swift`: synthetic, shaped like iCloud's responses in the spike;
+  - `IMAPBackendTests.swift`, `IMAPIdleWatcherTests.swift`.
+- Modify `Engine/AccountWorker.swift` (1.6): when the backend also conforms to `MailPushing`, the worker runs a pass for each change it yields.
 
-**Proofs:** transcript tests, including **RF-2**: a `UIDVALIDITY` change throws `cursorInvalid`, and the engine's full pass leaves no duplicate rows and keeps snoozes. Also the iCloud quirks the spike observes.
+**Interfaces:**
+- Consumes: `MailBackend`, `RemoteMailbox`, `SyncCursor`, `MailChangeSet`, `RawMessage`, `BackendError` (1.6); `HeaderParser` (1.4).
+- Produces:
+
+  ```swift
+  public struct IMAPServerSettings: Sendable, Equatable {
+      public var host: String; public var port: Int; public var user: String
+      public static func iCloud(address: String) -> IMAPServerSettings   // imap.mail.me.com:993, user = the full address
+  }
+  public enum IMAPConnector: Sendable {
+      case network                                                     // Network.framework, TLS 1.2 or later
+      case channel(@Sendable () async throws -> any Channel)           // tests: a NIOAsyncTestingChannel
+  }
+  public protocol MailPushing: Sendable {
+      func changes() -> AsyncStream<RemoteMailbox.ID>                   // ends when the backend stops
+  }
+  public final class IMAPBackend: MailBackend, MailPushing {
+      public init(accountID: Account.ID, server: IMAPServerSettings,
+                  password: @escaping @Sendable () throws -> String,   // read from the Keychain at each connect
+                  connector: IMAPConnector = .network, clock: any Clock<Duration> = ContinuousClock())
+  }
+  ```
+
+  Internal encodings:
+  - `RemoteMessage.ID` and `IncomingMessage.remoteUID` are `"<uidValidity>-<uid>-<mailbox>"`, with the mailbox last, so dashes in its name are harmless.
+  - `SyncCursor` is JSON: `{uidValidity, highestModSeq, uidNext, pendingUIDs}`. `pendingUIDs` is a UID set, present only during a first sync.
+
+**Rules:**
+- **Sign-in.** AUTHENTICATE PLAIN with SASL-IR. `NO [AUTHENTICATIONFAILED]` means `needsSignIn`. The backend never keeps the password, and no error carries it.
+- **Mailboxes.**
+  - `LIST "" "*"` with names decoded from modified UTF-7; `\Noselect` mailboxes are skipped.
+  - Roles come from SPECIAL-USE when advertised. Otherwise they come from names:
+    - inbox: INBOX;
+    - sent: "Sent Messages" or "Sent";
+    - drafts: "Drafts";
+    - trash: "Deleted Messages" or "Trash";
+    - junk: "Junk" or "Spam";
+    - archive: "Archive".
+  - iCloud's "Notes" is not listed.
+- **First sync** (cursor `nil`):
+  1. SELECT with CONDSTORE.
+  2. `UID SEARCH RETURN (ALL) ALL` (ESEARCH) to get every UID.
+  3. UID FETCH in batches of 200, newest first, with `UID FLAGS MODSEQ INTERNALDATE RFC822.SIZE` and `BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID IN-REPLY-TO REFERENCES LIST-ID LIST-UNSUBSCRIBE LIST-UNSUBSCRIBE-POST AUTHENTICATION-RESULTS)]`.
+
+  The date comes from the Date header, or INTERNALDATE when it is missing or unreadable. `hasMore` stays true while UIDs remain.
+- **Incremental sync.**
+  - A changed UIDVALIDITY throws `cursorInvalid` (RF-2).
+  - With QRESYNC advertised, ENABLE QRESYNC once per connection. Treat it as on even without an untagged ENABLED (iCloud sends none). Then `UID FETCH 1:* (UID FLAGS MODSEQ) (CHANGEDSINCE m VANISHED)` gives flag changes and removals.
+  - Without QRESYNC: CHANGEDSINCE for flags, and a UID SEARCH compared with the store for removals.
+  - New UIDs (from the cursor's UIDNEXT up) are fetched with headers.
+- **Bodies.**
+  - `fetchBody` SELECTs the mailbox only when another one is selected. A changed UIDVALIDITY is `permanent` for that message; the next pass resyncs the mailbox.
+  - When `RFC822.SIZE` is 1 MiB or less, the body is fetched whole (`BODY.PEEK[]`); the parser keeps attachment metadata only.
+  - Larger messages fetch `BODY.PEEK[HEADER]` plus each `text/plain` and `text/html` leaf (`BODY.PEEK[n.MIME]` and `BODY.PEEK[n]`), rebuilt as one multipart/mixed message. The other leaves go into `omittedAttachments`, described from BODYSTRUCTURE.
+- **Protocol handling.** A 1 MiB client-handler buffer; one command at a time; 60 s allowed per response.
+- **Error mapping.**
+  - `transient`: a BYE (as `.fatal` or an untagged `bye`), or a closed connection.
+  - `rateLimited(retryAfter: .seconds(60))`: `NO [UNAVAILABLE]` or `NO [LIMIT]`.
+  - `permanent`: a parse error.
+- **Push** (`MailPushing`).
+  - IDLE runs on INBOX over a second connection, and restarts every 25 minutes.
+  - A DONE unanswered after 30 s means the connection is dead: reconnect with backoff.
+  - EXISTS, EXPUNGE, VANISHED and FETCH each yield INBOX's ID, coalesced to at most one every 2 s.
+
+- [ ] **Step 1: Write the failing tests.** All transcripts are synthetic.
+
+  `IMAPBackendTests`:
+  - `signsInWithPlainAndTheFullAddress`
+  - `refusedSignInNeedsSignIn`
+  - `listsMailboxesWithRolesFromNames`: iCloud's ten names; Notes hidden; `\Noselect` skipped; `&AWA-ola` decodes to "Šola".
+  - `firstSyncFetchesNewestFirstInBatches`: 450 UIDs give batches of 200, 200 and 50, with `hasMore` true, true, false, and the sync resumes from the second cursor.
+  - `headersBecomeIncomingMessages`: an encoded-word subject, references and list headers; a missing Date falls back to INTERNALDATE.
+  - `incrementalSyncReadsChangedSinceAndVanished`
+  - `qresyncWorksWithoutAnEnabledResponse`
+  - **RF-2** `uidValidityChangeThrowsCursorInvalid`
+  - `smallBodyIsFetchedWhole`
+  - `largeBodyFetchesTextPartsOnly`: a 5 MB message; only parts 1.1 and 1.2 are fetched, and the PDF is in `omittedAttachments`.
+  - `seventeenKilobyteBodyStructureParses`
+  - `byeInEitherFormIsTransient`
+  - `closedConnectionIsTransient`
+  - `passwordIsInNoError`
+
+  `IMAPIdleWatcherTests` (on `ManualClock`):
+  - `newMailYieldsInbox`
+  - `idleRestartsEvery25Minutes`
+  - `unansweredDoneReconnects`
+  - `byeDuringIdleReconnects`
+
+  `SyncEngineTests`: `pushedChangeRunsAPass`.
+- [ ] **Step 2: Run them.** `TZ=America/Los_Angeles swift test --package-path Packages/FermataSync --filter "IMAP|SyncEngineTests"` Expected: compile errors, then FAIL.
+- [ ] **Step 3: Implement.** Start from the spike's session and replay server.
+- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0, including the iOS build of `FermataSync` with swift-nio-imap.
+- [ ] **Step 5: Commit in three parts.**
+  1. `git commit -m "build(sync): add swift-nio-imap and swift-nio-transport-services"`
+  2. `git commit -m "feat(sync): add the IMAP session and the read path of IMAPBackend"`
+  3. `git commit -m "feat(sync): push new mail through IDLE"`
 
 ### Task 1.9: Add iCloud account flow
 
-In Accounts settings:
-- the address and app-specific password are entered;
-- the password goes to the Keychain;
-- the credentials are checked with a sign-in before saving;
-- the first sync shows progress;
-- "needs sign-in" offers a fresh password.
+**How iCloud sign-in works for other apps (2026-12-01).** Any app can use an app-specific password. Apple also runs "Auth 2.0 for iCloud Mail, Calendar, and Contacts", which lets users authorise an app with their Apple Account. That is a closed pilot: developers can register interest through a form, there is no public documentation, and Outlook is the only known participant. iCloud already advertises `AUTH=XOAUTH2`. Phase 1 builds the app-specific password flow. The Keychain wrapper's `refreshToken` kind and the session's SASL support leave room to add Apple's sign-in once the programme opens.
 
-There is a "Resync this mailbox" command, and the network client entitlement is added. `AppModel.requestBody` calls `SyncEngine.loadBody(of:)`, and the engine gets 1.4's parser. Removing an account deletes its store rows and its Keychain items.
+**Files:**
+- Create:
+  - `App/Fermata/Settings/AddICloudAccountModel.swift`, `AddICloudAccountSheet.swift`;
+  - `App/Fermata/Store/SyncController.swift`: owns `AppDatabase`, `MailStore`, `SyncEngine` and `Keychain` for the app;
+  - tests `App/FermataTests/AddICloudAccountModelTests.swift`, `SyncControllerTests.swift`;
+  - in `FermataSync`, `Backends/Standards/IMAP/ICloudSignIn.swift`: `verify(address:password:connector:) async throws`, which connects, signs in and logs out.
+- Modify:
+  - `App/project.yml`: the entitlement `com.apple.security.network.client`;
+  - `AccountsSettings.swift`: "Add account" opens the sheet. The account row shows sync progress, plus "Needs sign-in" with "Sign in again", and "Remove".
+  - `FermataApp.swift`: `SyncController` starts with the app in store mode;
+  - the Mailbox menu: "Resync This Mailbox", calling `SyncEngine.resync(mailbox:)`;
+  - `AppModel.requestBody`: calls `SyncEngine.loadBody(of:)`, and the engine gets `MIMEParser.parse`.
 
-**Proofs:**
-- model tests for the form states;
-- a store test that a removed account leaves nothing behind;
-- a test that writes a known secret through the flow and finds it nowhere in the SQLite file.
+**Interfaces:**
 
-**Live check (owner):** add the account and watch the first sync finish.
+```swift
+@Observable final class AddICloudAccountModel {
+    enum State: Equatable { case editing, checking, failed(String), added(Account.ID) }
+    var address: String
+    var password: String
+    var state: State
+    var canSubmit: Bool                 // an address with "@" and a password, while not checking
+    var passwordWarning: String?        // set when the password lacks the app-specific shape
+    func submit() async                 // verify, then Keychain, then store, then start syncing; always clears `password`
+}
+```
+
+**Copy:**
+- Sheet title: "Add iCloud account".
+- Fields: "iCloud email address" and "App-specific password".
+- Help text: "Use your main iCloud Mail address. iCloud needs an app-specific password for mail apps other than Apple's: make one at account.apple.com, under Sign-In and Security, App-Specific Passwords." It sits next to a button, "Open account.apple.com".
+- Warning: "This doesn't look like an app-specific password (four groups of four letters)."
+- Errors:
+  - "iCloud refused that password. Check that it is an app-specific password, not your Apple Account password."
+  - "Couldn't reach iCloud. Check your connection and try again."
+- New accounts take the first colour from the account palette that no other account uses. Agent access starts off.
+
+- [ ] **Step 1: Write the failing tests.**
+
+  `AddICloudAccountModelTests`, with a fake verifier and a test Keychain service:
+  - `submitNeedsBothFields`
+  - `nonAppSpecificPasswordWarns`
+  - `refusedSignInShowsTheRefusalAndStoresNothing`
+  - `successfulSignInStoresTheSecretAndTheAccount`: provider `.iCloud`, `syncsMail` true, agent flags false.
+  - `passwordIsClearedAfterSubmit`
+
+  `SyncControllerTests`:
+  - `removingAnAccountLeavesNothingBehind`: store rows and Keychain items.
+  - `secretNeverReachesTheDatabaseFile`: add an account with a known secret, then scan the SQLite file and its `-wal` for the secret's bytes. None are found.
+  - `resyncDropsTheCursor`
+  - `needsSignInShowsOnTheAccountRow`
+- [ ] **Step 2: Run them.** App test command, the two suites. Expected: compile errors, then FAIL.
+- [ ] **Step 3: Implement,** including the entitlement in `project.yml`, then regenerate.
+- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [ ] **Step 5: Commit in two parts.** `git commit -m "feat(settings): add an iCloud account with an app-specific password"`, then `git commit -m "feat(mail): resync a mailbox on request"`.
+- [ ] **Step 6: Live check (owner).** Launch without `-fixtures` and add the iCloud account with a new app-specific password. The first sync finishes, the inbox shows, and a mail sent from the phone appears within a minute.
 
 ### Task 1.10: Ask both Workspace admins (owner)
 
