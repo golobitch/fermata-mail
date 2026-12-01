@@ -1,0 +1,42 @@
+# Backlog
+
+Known small issues that no phase task covers yet. Each entry says where the issue lives and which phase is likely to open that code anyway; take it up then, or in phase 8 (hardening). Delete an entry in the commit that fixes it.
+
+Unless marked otherwise, entries come from the phase 0 final review (2026-12-01). Two items from that review are not here: they became tasks 1.0a and 1.0b of phase 1, because they must be settled before anything is persisted.
+
+## Locale and dates
+
+- **Host-locale digits.** `Text("\(n)")` formats counts with the host locale's digits, and no scene root sets `.environment(\.locale)`. Likely home: 1.8 (Mail screen on the store).
+- **The week-number test can't catch a leak.** The "Week 49" test passes whatever week numbering the host calendar uses. Add 28 Dec 2026, which is week 53 under ISO 8601 rules and week 1 in US numbering. Likely home: phase 4.
+- **Day labels without a year.** Labels such as "Thu 3 Dec" stay ambiguous for mail older than a year. Likely home: 1.8.
+
+## Layout
+
+- **A long account label squeezes the sender.** In a message row, a very long account label can shrink the sender's name to zero width. Likely home: 1.8.
+- **The Needs approval queue doesn't scroll.** Many queued actions overflow the queue column at the minimum height. Likely home: 7.8. (Found at sign-off, 2026-12-01.)
+- **"Insert my free times" truncates in narrow windows.** At the 1100 pt minimum the reply bar's button reads "Inse…". It read "Insert…" before the list column kept its width. Likely home: 5.7. (Found at sign-off, 2026-12-01.)
+- **The agent server control is a checkbox.** In Agents settings it should be a switch. Likely home: 7.9.
+
+## State and identity
+
+- **The "awaiting approval" test is written twice**, in `SidebarCounts` and `ApprovalsModel`. Likely home: 2.1 (outbox).
+- **Bindings capture array indexes.** Views bind to `AppModel` through array indexes, and editing private notes doesn't update `Event.modifiedAt`. Likely home: 4.7 (Calendar on the store).
+- **Identity taken from display strings.** Examples: `Theme.accountColour(named:)`, `id: \.title`, `id: \.self` and `id: \.address`. Likely home: the phase that wires each screen to the store.
+- **`lastUsed` parses formatted text.** It reads `AppFormat.relative`'s output instead of a date. Likely home: 7.9.
+
+## Message text
+
+- **Edge cases from real mail:**
+  - a message with no recipients shows "to " with nothing after it;
+  - a whitespace-only subject isn't treated as missing;
+  - bodies with CRLF line endings.
+
+  Likely home: 1.4 (MIME) and 1.8.
+
+## Build and code hygiene
+
+- **`check.sh`'s import check misses some forms:** `public import`, `@_exported import`, and scoped imports such as `import struct SwiftUI.Color` in `FermataCore` and `FermataSync`.
+- **Fixture IDs use `%012d` with `Int`.** `String(format:)` expects a 32-bit argument for `%d`; use `%012ld` or build the string without a format.
+- **`init?(coder:)` calls `fatalError`** in `MessageCellView.swift`, three times.
+- **Debug launch options work in Release.** `-screen` and `-syntheticMessages` are read in Release builds too.
+- **`MiniMonth.Cell ==` ignores `date`.**

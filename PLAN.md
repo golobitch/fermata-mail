@@ -55,6 +55,7 @@ fermata/
   docs/
     SPEC.md
     plans/                         step-level plan per phase, written at phase start
+      backlog.md                   small known issues no phase task covers yet
   design/
     mock/                          UI mock sources, one file per screen (layout reference)
   Packages/
@@ -163,6 +164,8 @@ public struct OutboxAction: Codable, Sendable, Identifiable {
 
 **Goal:** Real mail on screen from a real account, offline-capable.
 
+- [ ] **1.0a Name the event payload in a queued action.** `OutboxAction.Kind.upsertEvent` encodes its associated values as `_0` and `calendarID`; give the event a label so stored JSON has named keys. Proof: an encoding test asserts the keys. Carried from the phase 0 review; must land before any outbox action is persisted.
+- [ ] **1.0b Snooze gets a modified-at.** `Message.snoozedUntil` is Fermata-only state (spec section 5) with no modified-at of its own; give it one, so v2 can sync it through CloudKit. Proof: a test asserts that setting or clearing a snooze stamps the time. Carried from the phase 0 review; must land before task 1.1 fixes the schema.
 - [ ] **1.1 Database and migrations.** GRDB setup, schema for `account`, `mailbox`, `thread`, `message`, `message_body`, `attachment`, `sync_state`. Proof: migration test creates the schema from empty and round-trips one row per table; a schema test asserts every Fermata-only table has a UUID primary key and a modified-at column.
 - [ ] **1.2 Keychain wrapper.** `Keychain.set/get/delete(account:kind:)`. Proof: unit test against a test keychain service name.
 - [ ] **1.3 IMAP library decision.** Spike `swift-nio-imap` against the iCloud account: login, LIST, FETCH headers, IDLE. Write the outcome into `docs/plans/phase-1-*.md`. This is the one task whose output is a decision.
