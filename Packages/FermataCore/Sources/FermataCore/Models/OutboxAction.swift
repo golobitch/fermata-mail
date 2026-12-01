@@ -10,7 +10,7 @@ public struct OutboxAction: Codable, Sendable, Hashable, Identifiable {
         case flag(messageIDs: [UUID], isFlagged: Bool)
         case snooze(messageIDs: [UUID], until: Date)
         case rsvp(eventID: UUID, response: InviteResponse)
-        case upsertEvent(EventDraft, calendarID: UUID)
+        case upsertEvent(event: EventDraft, calendarID: UUID)
         case unsubscribe(subscriptionIDs: [UUID], alsoArchive: Bool)
     }
 

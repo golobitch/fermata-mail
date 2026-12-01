@@ -15,7 +15,7 @@ struct ModelCodingTests {
         .flag(messageIDs: [UUID()], isFlagged: true),
         .snooze(messageIDs: [UUID()], until: start),
         .rsvp(eventID: UUID(), response: .tentative),
-        .upsertEvent(draft, calendarID: UUID()),
+        .upsertEvent(event: draft, calendarID: UUID()),
         .unsubscribe(subscriptionIDs: [UUID()], alsoArchive: true),
     ]
 
@@ -35,6 +35,19 @@ struct ModelCodingTests {
                 }
             }
         }
+    }
+
+    /// Stored outbox rows must have named keys (task 1.0a): the queued event is "event", not "_0".
+    @Test func upsertEventEncodesNamedKeys() throws {
+        let action = OutboxAction(
+            id: UUID(), accountID: UUID(), kind: .upsertEvent(event: Self.draft, calendarID: UUID()), origin: .user,
+            needsApproval: false, approvedAt: nil, state: .queued, createdAt: Self.start, modifiedAt: Self.start)
+        let data = try JSONEncoder().encode(action)
+        let object = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let kind = try #require(object["kind"] as? [String: Any])
+        let payload = try #require(kind["upsertEvent"] as? [String: Any])
+        #expect(payload.keys.sorted() == ["calendarID", "event"])
+        #expect(try JSONDecoder().decode(OutboxAction.self, from: data) == action)
     }
 
     @Test func newAccountHasAgentAccessOff() {

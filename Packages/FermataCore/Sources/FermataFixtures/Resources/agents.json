@@ -118,7 +118,7 @@
    "accountID": "00000001-0000-0000-0000-000000000002",
    "kind": {
     "upsertEvent": {
-     "_0": {
+     "event": {
       "title": "Saturday hike with Marko",
       "start": "2026-12-05T08:00:00+01:00",
       "end": "2026-12-05T12:00:00+01:00",
