@@ -20,12 +20,13 @@ struct ComposeDraftTests {
 
     static let ana = EmailAddress(name: "Ana Novak", address: "ana@example.test")
 
-    static func setUp() throws -> Setup {
+    static func setUp(draftFiles: URL? = nil) throws -> Setup {
         let test = try TestController()
         let account = iCloudAccount()
         try test.controller.store.save(account)
         let model = try fixtureModel()
         model.syncController = test.controller
+        model.draftFilesFolder = draftFiles ?? FileManager.default.temporaryDirectory.appending(path: "fermata-drafts-\(UUID())", directoryHint: .isDirectory)
         model.apply(try test.controller.store.snapshot())
         let compose = ComposeModel(start: ReplyBuilder.new(account: account), model: model, saveDelay: .milliseconds(50))
         return Setup(test: test, model: model, compose: compose, account: account)

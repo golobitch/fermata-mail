@@ -2,6 +2,7 @@ import AppKit
 import FermataCore
 import Foundation
 import Observation
+import UniformTypeIdentifiers
 
 /// "Work — Google Workspace", for the From picker.
 struct AccountOption: Identifiable, Hashable {
@@ -31,7 +32,7 @@ struct AccountOption: Identifiable, Hashable {
     let initialText: NSAttributedString?
     private var inReplyTo: String?
     private var references: [String] = []
-    private var attachments: [DraftAttachment] = []
+    private(set) var attachments: [DraftAttachment] = [] { didSet { scheduleSave() } }
     private var latestText: NSAttributedString?
     private var finished = false
     private var lastServerSave: Date?
@@ -148,6 +149,56 @@ struct AccountOption: Identifiable, Hashable {
         saveTask?.cancel()
         finished = true
         controller.discardDraft(draftID, messageIDHeader: messageIDHeader, account: fromAccountID)
+        if let folder = filesFolder { try? FileManager.default.removeItem(at: folder) }
+    }
+
+    // MARK: Attachments (task 2.5c)
+
+    /// This draft's own folder for copied files.
+    private var filesFolder: URL? {
+        guard let draftID, let model else { return nil }
+        return model.draftFilesFolder.appending(path: draftID.uuidString, directoryHint: .isDirectory)
+    }
+
+    /// Copies the file into the draft's folder, so the draft keeps it whatever happens to the original.
+    func attach(_ source: URL) throws {
+        guard let folder = filesFolder else { return }
+        let files = FileManager.default
+        try files.createDirectory(at: folder, withIntermediateDirectories: true)
+        let name = source.lastPathComponent
+        var target = folder.appending(path: name)
+        var copy = 2
+        while files.fileExists(atPath: target.path) {
+            let stem = (name as NSString).deletingPathExtension
+            let ext = (name as NSString).pathExtension
+            target = folder.appending(path: ext.isEmpty ? "\(stem) \(copy)" : "\(stem) \(copy).\(ext)")
+            copy += 1
+        }
+        let accessing = source.startAccessingSecurityScopedResource()
+        defer { if accessing { source.stopAccessingSecurityScopedResource() } }
+        try files.copyItem(at: source, to: target)
+        let size = (try? files.attributesOfItem(atPath: target.path)[.size] as? Int) ?? 0
+        let type = UTType(filenameExtension: target.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+        attachments.append(DraftAttachment(id: UUID(), filename: target.lastPathComponent, mimeType: type, byteCount: size, localPath: target.path))
+    }
+
+    func removeAttachment(_ id: DraftAttachment.ID) {
+        guard let index = attachments.firstIndex(where: { $0.id == id }) else { return }
+        try? FileManager.default.removeItem(atPath: attachments[index].localPath)
+        attachments.remove(at: index)
+    }
+
+    /// The warning under the attachments when the message outgrows the server's limit.
+    var sizeWarning: String? {
+        guard let account = model?.accounts.first(where: { $0.id == fromAccountID }), account.provider == .iCloud else { return nil }
+        return Self.sizeWarning(total: attachments.reduce(0) { $0 + $1.byteCount }, limit: Self.iCloudSizeLimit, service: account.serviceName)
+    }
+
+    /// iCloud's SMTP limit, from its EHLO SIZE (checked 2026-12-01); the sync layer reads the live value.
+    static let iCloudSizeLimit = 28_319_744
+
+    static func sizeWarning(total: Int, limit: Int, service: String) -> String? {
+        total > limit ? "This message is larger than \(service) accepts (\(limit / 1_048_576) MB)." : nil
     }
 
     private func scheduleSave() {

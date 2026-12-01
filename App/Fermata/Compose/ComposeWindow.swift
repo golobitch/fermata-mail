@@ -1,3 +1,4 @@
+import AppKit
 import FermataCore
 import SwiftUI
 
@@ -61,9 +62,10 @@ struct ComposeWindow: View {
             ComposeEditor(compose: compose)
                 .padding(.horizontal, 4)
                 .frame(maxHeight: .infinity)
+            if !compose.attachments.isEmpty { attachmentChips(compose) }
 
             HStack(spacing: 6) {
-                footerTool("Attach", "paperclip", isOn: false)
+                footerTool("Attach", "paperclip", isOn: false) { if compose.isStoreDraft { pickFiles(compose) } }
                 footerTool("Free times", "calendar", isOn: true)
                 footerTool("Signature", "signature", isOn: false)
                 Spacer()
@@ -76,6 +78,52 @@ struct ComposeWindow: View {
         }
         .foregroundStyle(Theme.text)
         .background(.white)
+        .dropDestination(for: URL.self) { urls, _ in
+            guard compose.isStoreDraft else { return false }
+            for url in urls where url.isFileURL { try? compose.attach(url) }
+            return true
+        }
+    }
+
+    /// Task 2.5c: each attached file with its size, a × to remove it, and the size warning.
+    private func attachmentChips(_ compose: ComposeModel) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            FlowLayout(spacing: 6, rowSpacing: 6) {
+                ForEach(compose.attachments) { attachment in
+                    HStack(spacing: 6) {
+                        Image(systemName: "paperclip").font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                        Text(attachment.filename).font(Theme.body).lineLimit(1)
+                        Text(ByteCountFormatter.string(fromByteCount: Int64(attachment.byteCount), countStyle: .file))
+                            .font(Theme.label).foregroundStyle(Theme.secondary)
+                        Button {
+                            compose.removeAttachment(attachment.id)
+                        } label: {
+                            Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Remove \(attachment.filename)")
+                    }
+                    .padding(.horizontal, 9)
+                    .frame(height: 26)
+                    .background(Theme.field, in: RoundedRectangle(cornerRadius: 6))
+                }
+            }
+            if let warning = compose.sizeWarning {
+                Text(warning).font(Theme.label).foregroundStyle(Color(hex: "#B3261E"))
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func pickFiles(_ compose: ComposeModel) {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.prompt = "Attach"
+        guard panel.runModal() == .OK else { return }
+        for url in panel.urls { try? compose.attach(url) }
     }
 
     private var discardLabel: some View {
@@ -91,8 +139,8 @@ struct ComposeWindow: View {
             .background(Theme.accent, in: RoundedRectangle(cornerRadius: 7))
     }
 
-    private func footerTool(_ title: String, _ icon: String, isOn: Bool) -> some View {
-        Button {} label: {
+    private func footerTool(_ title: String, _ icon: String, isOn: Bool, action: @escaping () -> Void = {}) -> some View {
+        Button(action: action) {
             Label(title, systemImage: icon)
                 .font(Theme.body)
                 .foregroundStyle(Theme.text)

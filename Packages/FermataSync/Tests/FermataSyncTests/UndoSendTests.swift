@@ -137,4 +137,22 @@ struct UndoSendTests {
         #expect(try store.outbox(account: account.id).first { $0.id == send.id }?.state == .failed(reason: "This draft is no longer there."))
         #expect(await backend.sent.isEmpty)
     }
+
+    /// Task 2.5c: once sent, the draft's copied files go too.
+    @Test func sentDraftsFilesAreRemoved() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        let folder = FileManager.default.temporaryDirectory.appending(path: "fermata-draft-\(UUID())", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(path: "a.txt")
+        try Data("hello".utf8).write(to: file)
+        var (draft, _) = try queueSend()
+        draft.attachments = [DraftAttachment(id: UUID(), filename: "a.txt", mimeType: "text/plain", byteCount: 5, localPath: file.path)]
+        try store.save(draft)
+        clock.advance(by: .seconds(10))
+
+        try await runner(backend).runNext()
+
+        #expect(await backend.sent.count == 1)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
 }

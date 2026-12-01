@@ -168,6 +168,7 @@ actor OutboxRunner {
             _ = try await backend.send(message)
             // Its copy in Drafts goes too; if that fails, only a stale draft is left behind.
             try? await backend.apply(.deleteDraft(messageIDHeader: draft.messageIDHeader))
+            Self.removeFiles(of: draft)
         case .saveDraft(let draftID):
             // Sent or deleted since it was queued: nothing to save.
             guard let draft = try store.draft(draftID) else { return }
@@ -176,6 +177,17 @@ actor OutboxRunner {
             try await backend.apply(.deleteDraft(messageIDHeader: header))
         case .snooze, .rsvp, .upsertEvent, .unsubscribe:
             throw OutboxFailure.notSupported
+        }
+    }
+
+    /// Task 2.5c: a sent draft's copied files go, and their folder once it is empty.
+    static func removeFiles(of draft: Draft) {
+        let files = FileManager.default
+        for attachment in draft.attachments {
+            let url = URL(filePath: attachment.localPath)
+            try? files.removeItem(at: url)
+            let folder = url.deletingLastPathComponent()
+            if (try? files.contentsOfDirectory(atPath: folder.path))?.isEmpty == true { try? files.removeItem(at: folder) }
         }
     }
 

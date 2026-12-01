@@ -52,6 +52,8 @@ targets:
         # WebKit's helper processes need it to show any page, local HTML included (task 1.8).
         # Message bodies still load nothing: BodyPolicy blocks every request.
         com.apple.security.network.client: true
+        # Task 2.5c: files the person picks to attach (and, in 2.8, where they save attachments).
+        com.apple.security.files.user-selected.read-write: true
         keychain-access-groups:
           - $(AppIdentifierPrefix)com.fermata-mail.Fermata
     dependencies:

@@ -39,6 +39,12 @@ import Observation
         let until: Date
     }
     var pendingSend: PendingSend?
+    /// Where a draft's attached files are copied, one folder per draft (task 2.5c).
+    var draftFilesFolder: URL = {
+        let support = (try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true))
+            ?? FileManager.default.temporaryDirectory
+        return support.appending(path: "Fermata/Drafts", directoryHint: .isDirectory)
+    }()
     /// The editor text a new draft opens with (a reply's marked quote), until its window takes it.
     var composeTexts: [Draft.ID: NSAttributedString] = [:]
     var syncStates: [SyncState]
