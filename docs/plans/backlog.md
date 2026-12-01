@@ -51,7 +51,6 @@ Unless marked otherwise, entries come from the phase 0 final review (2026-12-01)
 - **A message whose only part is an attachment is fetched whole and reads as unreadable.** A single-part 50 MB PDF downloads in full just to list it, and its body shows "Fermata couldn't read this message." Skip the fetch using BODYSTRUCTURE, and show an empty body with the attachment. Likely home: 2.x or 8.4.
 - **The date labels freeze at launch in store mode.** `AppModel.now` is the launch time, so after midnight Today and the date labels show the day before until a relaunch. Likely home: 1.x follow-up or 8.4.
 - **"0 unread across 1 accounts".** The message list subtitle doesn't make "account" singular.
-- **The database opening fails into a crash loop.** Any open error other than a newer schema (disk full, a corrupt file) hits `fatalError` in `FermataApp`. Show an alert instead. Likely home: 8.4.
 - **Search stops at 200 results without saying so** (`MailStore.search`).
 - **VACUUM would break search.** The search index shares `message`'s implicit rowid, which VACUUM may renumber. Never VACUUM, or give `message` an explicit integer key. Likely home: 8.4.
 

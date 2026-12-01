@@ -35,10 +35,7 @@ struct FermataApp: App {
         model.apply(MailSnapshot(accounts: [], mailboxes: [], threads: [], messages: [], bodiedMessageIDs: [], attachments: [], snoozes: []))
         model.navigator.selectedMessageID = nil
         do {
-            let keychain = Keychain(store: .dataProtection)
-            let controller = SyncController(
-                database: try AppDatabase.open(at: try databaseURL()), keychain: keychain,
-                backend: SyncController.backends(keychain: keychain))
+            let controller = try StoreLauncher.open(at: try databaseURL(), keychain: Keychain(store: .dataProtection))
             let store = controller.store
             model.apply(try store.snapshot())
             model.searcher = { text in (try? store.search(text)) ?? [] }
@@ -47,18 +44,18 @@ struct FermataApp: App {
             model.syncController = controller
             Task { await controller.start() }
             return StoreFeed(store: store, model: model)
-        } catch AppDatabase.OpenError.newerSchema {
-            // RF1-5: leave the file alone and say why.
+        } catch {
+            // Task 2.0b: say what happened and quit, rather than crash on every launch.
+            let content = StoreLauncher.alert(for: error)
             DispatchQueue.main.async {
                 let alert = NSAlert()
-                alert.messageText = "This copy of Fermata is older than your mail database."
-                alert.informativeText = "Install the newer version to open it."
+                alert.messageText = content.message
+                alert.informativeText = content.information
+                alert.addButton(withTitle: "Quit")
                 alert.runModal()
                 NSApp.terminate(nil)
             }
             return nil
-        } catch {
-            fatalError("The mail database could not be opened: \(error)")
         }
     }
 
