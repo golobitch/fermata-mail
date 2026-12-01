@@ -16,6 +16,7 @@ actor AccountWorker {
     private let pollInterval: Duration
 
     private var loop: Task<Void, Never>?
+    private var pushListener: Task<Void, Never>?
     private var pollTimer: Task<Void, Never>?
     private var passRequested = false
     private var wake: CheckedContinuation<Void, Never>?
@@ -38,11 +39,20 @@ actor AccountWorker {
         guard loop == nil else { return }
         passRequested = true
         loop = Task { await run() }
+        // A backend that hears changes as they happen (IMAP IDLE) runs a pass for each.
+        if let pushing = backend as? any MailPushing {
+            pushListener = Task { [weak self] in
+                for await _ in pushing.changes() {
+                    await self?.requestPass()
+                }
+            }
+        }
     }
 
     func stop() async {
         loop?.cancel()
         pollTimer?.cancel()
+        pushListener?.cancel()
         wake?.resume()
         wake = nil
         await loop?.value

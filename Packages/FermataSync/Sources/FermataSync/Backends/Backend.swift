@@ -103,6 +103,13 @@ public enum BackendError: Error {
     case permanent(underlying: any Error)
 }
 
+/// A backend that also hears about changes as they happen (task 1.5: IMAP IDLE). The engine runs
+/// a pass for each mailbox it yields.
+public protocol MailPushing: Sendable {
+    /// Ends when the backend stops.
+    func changes() -> AsyncStream<RemoteMailbox.ID>
+}
+
 /// The read half of PLAN.md's `MailBackend`; `apply` and `send` join in tasks 2.2 and 2.3.
 public protocol MailBackend: Sendable {
     var accountID: Account.ID { get }

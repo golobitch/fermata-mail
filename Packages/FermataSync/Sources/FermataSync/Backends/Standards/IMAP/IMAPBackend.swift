@@ -3,8 +3,9 @@ import Foundation
 import NIOIMAP
 
 /// The read path of iCloud and other IMAP accounts (task 1.5): mailboxes, changes in batches,
-/// and bodies. The password is read at each sign-in and never kept.
-public actor IMAPBackend: MailBackend {
+/// bodies, and new mail through IDLE. One connection for commands, one more for IDLE. The
+/// password is read at each sign-in and never kept.
+public actor IMAPBackend: MailBackend, MailPushing {
     static let batchSize = 200
     /// Messages up to this size are fetched whole; larger ones fetch their text parts only.
     static let wholeBodyLimit = 1 << 20
@@ -88,6 +89,13 @@ public actor IMAPBackend: MailBackend {
             }
             return try await textParts(of: ref.uid, structure: structure, session: session)
         }
+    }
+
+    // MARK: MailPushing
+
+    /// New mail in the INBOX, heard through IDLE on a second connection.
+    public nonisolated func changes() -> AsyncStream<RemoteMailbox.ID> {
+        IMAPIdleWatcher(server: server, password: password, connector: connector, clock: clock).start()
     }
 
     // MARK: Connection

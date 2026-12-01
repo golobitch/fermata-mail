@@ -277,6 +277,23 @@ struct SyncEngineTests {
         await engine.stop()
     }
 
+    /// Task 1.5: a change pushed by the backend (IMAP IDLE) runs a pass without waiting for the poll.
+    @Test func pushedChangeRunsAPass() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        await backend.script("INBOX", Self.batch([Self.mail("1", header: "<1>")], cursor: "c1"),
+                             Self.batch([Self.mail("2", header: "<2>")], cursor: "c2"))
+        let clock = ManualClock()
+        let engine = SyncEngine(store: store, backend: { _ in backend }, parseBody: Self.parse, clock: clock)
+        await engine.start()
+        let store = self.store
+        #expect(try await eventually("first pass") { try store.snapshot().messages.count == 1 })
+
+        backend.push("INBOX")
+
+        #expect(try await eventually("pushed pass") { try store.snapshot().messages.count == 2 })
+        await engine.stop()
+    }
+
     @Test func resyncMailboxStartsAFullPass() async throws {
         let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
         await backend.script("INBOX", Self.batch([Self.mail("1", header: "<1>")], cursor: "c1"),
