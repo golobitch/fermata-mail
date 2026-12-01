@@ -1,11 +1,25 @@
 import SwiftUI
 
-/// Placeholder until task 0.4.
+/// The Mail screen: message list | reading pane | Today rail (Main.dc.html).
 struct MailScreen: View {
-    var body: some View { PlaceholderScreen(title: "Mail") }
+    @Environment(AppModel.self) private var model
+    @State private var filter: MessageFilter = .all
+
+    var body: some View {
+        let selection: MailboxSelection = {
+            if case .mail(let selection) = model.navigator.screen { return selection }
+            return .allInboxes
+        }()
+        HStack(spacing: 0) {
+            MessageListColumn(selection: selection, filter: $filter)
+                .frame(minWidth: 280, idealWidth: 330, maxWidth: 330)
+            Rectangle().fill(Theme.hairline).frame(width: 1)
+            Color.white.frame(minWidth: 280, maxWidth: .infinity)
+        }
+    }
 }
 
-/// A screen that only shows its name; tasks 0.4 to 0.8 replace each one.
+/// A screen that only shows its name; tasks 0.5 to 0.8 replace each one.
 struct PlaceholderScreen: View {
     let title: String
 
