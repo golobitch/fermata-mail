@@ -32,16 +32,17 @@ struct SettingsView: View {
             Rectangle().fill(Theme.sidebarBorder).frame(width: 1)
             Group {
                 switch pane {
-                case .accounts: PlaceholderScreen(title: "Accounts")
-                case .agents: PlaceholderScreen(title: "Agents")
+                case .accounts: AccountsSettings()
+                case .agents: AgentsSettings()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .foregroundStyle(Theme.text)
         .background(Theme.content)
-        .frame(width: 1000, height: (pane == .accounts ? 740 : 800) - titleBand)
-        .ignoresSafeArea()
+        // Full height, extending up under the title band; the window sizes from the shorter frame.
+        .frame(width: 1000, height: pane == .accounts ? 740 : 800)
+        .frame(width: 1000, height: (pane == .accounts ? 740 : 800) - titleBand, alignment: .bottom)
         .background(WindowAccessor { window in
             titleBand = window.frame.height - window.contentLayoutRect.height
         })
