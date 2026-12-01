@@ -320,6 +320,33 @@ struct SyncEngineTests {
         await engine.stop()
     }
 
+    /// A resync asked for while a pass is fetching that mailbox must not empty it (final review, C1).
+    @Test func resyncDuringAFetchKeepsTheMail() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        await backend.serve("INBOX", [Self.mail("1", header: "<1>"), Self.mail("2", header: "<2>"), Self.mail("3", header: "<3>")])
+        let engine = SyncEngine(store: store, backend: { _ in backend }, parseBody: Self.parse, clock: ManualClock())
+        await engine.start()
+        let store = self.store
+        let accountID = account.id
+        #expect(try await eventually("first sync") { try store.snapshot().messages.count == 3 })
+        let inbox = try mailbox("INBOX")
+
+        await backend.hold("INBOX")
+        backend.push("INBOX")
+        #expect(try await eventually("a pass is fetching the inbox") { await backend.heldCount == 1 })
+        await engine.resync(mailbox: inbox.id)
+        await backend.release()
+
+        #expect(try await eventually("the inbox is fetched again from the start") {
+            await backend.fetchCalls.dropFirst(2).contains { $0.cursor == nil }
+        })
+        #expect(try await eventually("the full pass finished") {
+            try store.syncPosition(account: accountID, mailbox: inbox.id).fullPassGeneration == nil
+        })
+        #expect(try store.snapshot().messages.count == 3)
+        await engine.stop()
+    }
+
     @Test func resyncMailboxStartsAFullPass() async throws {
         let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
         await backend.script("INBOX", Self.batch([Self.mail("1", header: "<1>")], cursor: "c1"),

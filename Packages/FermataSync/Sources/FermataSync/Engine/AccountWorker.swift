@@ -21,6 +21,9 @@ actor AccountWorker {
     private var passRequested = false
     private var wake: CheckedContinuation<Void, Never>?
     private var priority: [Message.ID] = []
+    /// Mailboxes to rebuild at the start of their next sync ("Resync This Mailbox").
+    private var resyncRequested: Set<Mailbox.ID> = []
+    /// Bodies that failed for good this launch; tried again after a restart.
     /// Bodies that failed for good this launch; tried again after a restart.
     private var skipped: Set<Message.ID> = []
     private var backoff = Backoff()
@@ -63,6 +66,13 @@ actor AccountWorker {
     func requestPass() {
         passRequested = true
         wakeUp()
+    }
+
+    /// Rebuilds the mailbox in the next pass. The full pass starts when that pass reaches the
+    /// mailbox, so a fetch already under way can't write an incremental cursor over it.
+    func resync(_ mailbox: Mailbox.ID) {
+        resyncRequested.insert(mailbox)
+        requestPass()
     }
 
     /// Downloads this message's body before the others.
@@ -149,7 +159,9 @@ actor AccountWorker {
 
     private func sync(_ mailbox: Mailbox) async throws {
         var position = try store.syncPosition(account: accountID, mailbox: mailbox.id)
-        if position.cursor == nil && position.fullPassGeneration == nil {
+        if resyncRequested.remove(mailbox.id) != nil {
+            position = SyncPosition(cursor: nil, fullPassGeneration: try store.beginFullPass(account: accountID, mailbox: mailbox.id))
+        } else if position.cursor == nil && position.fullPassGeneration == nil {
             position.fullPassGeneration = try store.beginFullPass(account: accountID, mailbox: mailbox.id)
         }
         var resets = 0

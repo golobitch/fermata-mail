@@ -51,11 +51,15 @@ public actor SyncEngine {
         await workers[account]?.requestPass()
     }
 
-    /// Drops the mailbox's cursor so the next pass rebuilds it ("Resync This Mailbox").
+    /// Rebuilds the mailbox from the server in the next pass ("Resync This Mailbox"). A running
+    /// worker starts the full pass itself, between fetches; without one the store is marked now.
     public func resync(mailbox: Mailbox.ID) async {
         guard let account = try? store.accountID(ofMailbox: mailbox) else { return }
-        _ = try? store.beginFullPass(account: account, mailbox: mailbox)
-        await workers[account]?.requestPass()
+        if let worker = workers[account] {
+            await worker.resync(mailbox)
+        } else {
+            _ = try? store.beginFullPass(account: account, mailbox: mailbox)
+        }
     }
 
     /// Downloads the message's body before any other.
