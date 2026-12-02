@@ -1,6 +1,7 @@
 import AppKit
 import Testing
 @testable import Fermata
+@testable import FermataScreens
 
 /// Final review #3: the hosted free-times block follows its attachment through layout,
 /// not only when the attachment's cell happens to draw.

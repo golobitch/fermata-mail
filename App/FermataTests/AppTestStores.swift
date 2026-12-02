@@ -2,6 +2,7 @@ import FermataCore
 import FermataSync
 import Foundation
 @testable import Fermata
+@testable import FermataScreens
 
 /// A sync controller on a fresh database file and a Keychain service of its own; no account
 /// syncs unless the test hands over a backend.

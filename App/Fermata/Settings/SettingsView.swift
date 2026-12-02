@@ -1,3 +1,4 @@
+import FermataScreens
 import SwiftUI
 
 /// The Settings scene: a sidebar with Accounts and Agents (Accounts.dc.html, Agents.dc.html).

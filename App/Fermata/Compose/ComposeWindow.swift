@@ -1,5 +1,6 @@
 import AppKit
 import FermataCore
+import FermataScreens
 import SwiftUI
 
 /// The Compose window, 760 x 700 (Compose.dc.html). In store mode it edits the draft it was

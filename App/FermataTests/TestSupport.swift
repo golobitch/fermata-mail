@@ -2,6 +2,7 @@ import FermataCore
 import FermataFixtures
 import Foundation
 @testable import Fermata
+@testable import FermataScreens
 
 /// A fresh app model on the fixture set, as every test needs one.
 func fixtureModel(syntheticMessageCount: Int = 0) throws -> AppModel {

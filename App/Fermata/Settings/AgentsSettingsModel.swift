@@ -1,5 +1,6 @@
 import FermataAgent
 import FermataCore
+import FermataScreens
 import Foundation
 
 /// Labels for the Agents pane (Agents.dc.html).

@@ -1,4 +1,5 @@
 import AppKit
+import FermataScreens
 import SwiftUI
 
 /// The main window: sidebar, divider, current screen.

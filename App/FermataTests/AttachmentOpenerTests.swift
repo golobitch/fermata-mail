@@ -3,6 +3,7 @@ import FermataSync
 import Foundation
 import Testing
 @testable import Fermata
+@testable import FermataScreens
 
 /// Task 2.8: an attachment opens with the default app, fetched first if it isn't on disk yet.
 struct AttachmentOpenerTests {

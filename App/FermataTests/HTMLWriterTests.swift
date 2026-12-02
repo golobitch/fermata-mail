@@ -3,6 +3,7 @@ import FermataCore
 import FermataSync
 import Testing
 @testable import Fermata
+@testable import FermataScreens
 
 /// Task 2.5a: the editor's text written as clean HTML and a plain-text twin (plan call 8).
 struct HTMLWriterTests {

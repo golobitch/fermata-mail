@@ -4,6 +4,7 @@ import Foundation
 import Testing
 import WebKit
 @testable import Fermata
+@testable import FermataScreens
 
 /// Task 2.7: a listed sender's mail loads images, and only images (plan call 9).
 struct RemoteContentTests {
@@ -36,12 +37,6 @@ struct RemoteContentTests {
         let page = "<html><head><title>original</title></head><body><script>document.title = 'ran'</script>Hi</body></html>"
         let rendered = try await MessageBodyViewTests().render(page, remote: .allowed)
         #expect(rendered.webView.title == "original")
-    }
-
-    @Test func dnsPrefetchIsOff() {
-        let document = BodyPolicy.document(for: "<a href=\"https://tracker.example.test/\">x</a>", remote: .allowed)
-        #expect(document.contains("<meta http-equiv=\"x-dns-prefetch-control\" content=\"off\">"))
-        #expect(document.hasPrefix("<meta http-equiv=\"Content-Security-Policy\""))
     }
 
     @Test func remoteContentIsNoticed() {

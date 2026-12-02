@@ -3,6 +3,7 @@ import FermataCore
 import Foundation
 import Testing
 @testable import Fermata
+@testable import FermataScreens
 
 /// Task 2.5b: in store mode Compose edits a real draft: saved as you type, saved to the server
 /// on close, sent after the undo window.

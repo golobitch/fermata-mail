@@ -4,6 +4,7 @@ import FermataFixtures
 import Foundation
 import Testing
 @testable import Fermata
+@testable import FermataScreens
 
 /// Task 2.0c: in store mode, Today and the date labels move on at midnight without a relaunch.
 struct DayClockTests {

@@ -1,4 +1,5 @@
 import AppKit
+import FermataScreens
 import SwiftUI
 
 /// "Times that work for me" (Compose.dc.html): offered slots are filled, the rest dashed.

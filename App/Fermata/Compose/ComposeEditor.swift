@@ -1,4 +1,5 @@
 import AppKit
+import FermataScreens
 import SwiftUI
 
 /// The message body: an AppKit NSTextView (spec section 3), on TextKit 1 so the inline

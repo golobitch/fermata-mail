@@ -1,4 +1,5 @@
 import FermataCore
+import FermataScreens
 import SwiftUI
 
 /// The event inspector, 280 wide on the rail colour (Calendar.dc.html, aside).

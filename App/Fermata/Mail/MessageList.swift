@@ -1,5 +1,6 @@
 import AppKit
 import FermataCore
+import FermataScreens
 import SwiftUI
 
 /// The message list: a view-based NSTableView behind a SwiftUI wrapper (spec section 3:

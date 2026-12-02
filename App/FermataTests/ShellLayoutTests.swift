@@ -3,6 +3,7 @@ import FermataCore
 import SwiftUI
 import Testing
 @testable import Fermata
+@testable import FermataScreens
 
 /// The owner's Done-when review (2026-12-01): at the 1100 x 700 minimum nothing overflows,
 /// and the list columns keep their width while the pane beside them gives way (RF0-5).

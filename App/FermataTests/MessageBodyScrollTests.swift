@@ -4,6 +4,7 @@ import SwiftUI
 import Testing
 import WebKit
 @testable import Fermata
+@testable import FermataScreens
 
 /// Bug 1 (2026-12-02): a long message didn't scroll with the pointer over its body. The body
 /// is as tall as its page inside the reading pane's scroll view, and the web view kept every

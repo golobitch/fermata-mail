@@ -11,8 +11,9 @@ IOS_SCHEMES=(
   "FermataCore:FermataCore"
   "FermataCore:FermataFixtures"
   "FermataSync:FermataSync"
+  "FermataScreens:FermataScreens"
 )
-PACKAGES=(FermataCore FermataSync FermataAgent)
+PACKAGES=(FermataCore FermataSync FermataScreens FermataAgent)
 LOG_DIR=build/logs
 mkdir -p "$LOG_DIR"
 
@@ -21,12 +22,12 @@ fail() { printf 'FAILED: %s\n' "$1" >&2; exit 1; }
 
 section "boundaries"
 ui_imports='^[[:space:]]*(@preconcurrency[[:space:]]+)?import[[:space:]]+(SwiftUI|AppKit|UIKit|WebKit)([[:space:]]|$)'
-if grep -rEn "$ui_imports" Packages/FermataCore/Sources Packages/FermataSync/Sources; then
-  fail "FermataCore and FermataSync must not import a UI framework"
+if grep -rEn "$ui_imports" Packages/FermataCore/Sources Packages/FermataSync/Sources Packages/FermataScreens/Sources; then
+  fail "FermataCore, FermataSync and FermataScreens must not import a UI framework"
 fi
 network='URLSession|^[[:space:]]*import[[:space:]]+Network([[:space:]]|$)'
-if grep -rEn "$network" App/Fermata; then
-  fail "the App target must not use a networking API; provider traffic goes through FermataSync"
+if grep -rEn "$network" App/Fermata Packages/FermataScreens/Sources; then
+  fail "the App target and FermataScreens must not use a networking API; provider traffic goes through FermataSync"
 fi
 echo "ok"
 

@@ -1,6 +1,7 @@
 import AppKit
 import FermataAgent
 import FermataCore
+import FermataScreens
 import SwiftUI
 
 /// The Agents pane (Agents.dc.html): server switch, per-account access, clients, tools.

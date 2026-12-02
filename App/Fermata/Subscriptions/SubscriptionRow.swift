@@ -1,3 +1,4 @@
+import FermataScreens
 import SwiftUI
 
 /// Column widths of the subscriptions table (Subscriptions.dc.html).

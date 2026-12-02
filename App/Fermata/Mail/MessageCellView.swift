@@ -1,4 +1,5 @@
 import AppKit
+import FermataScreens
 
 /// One message row, built from AppKit labels and laid out by hand so 100,000 rows scroll
 /// smoothly (Main.dc.html, messages section: padding 8 10 9 6, three 13 pt lines, chip row).

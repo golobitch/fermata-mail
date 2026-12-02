@@ -1,6 +1,7 @@
 import AppKit
 import Testing
 @testable import Fermata
+@testable import FermataScreens
 
 /// Final review #2: a read message's sender must drop back to medium when its row is deselected.
 struct MessageCellViewTests {

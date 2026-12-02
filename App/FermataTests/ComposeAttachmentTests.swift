@@ -2,6 +2,7 @@ import FermataCore
 import Foundation
 import Testing
 @testable import Fermata
+@testable import FermataScreens
 
 /// Task 2.5c: files attached to a draft are copied into the app's Drafts folder and leave with it.
 struct ComposeAttachmentTests {

@@ -1,3 +1,4 @@
+import FermataScreens
 import SwiftUI
 
 /// The Mail/Calendar segment at the top of the sidebar.

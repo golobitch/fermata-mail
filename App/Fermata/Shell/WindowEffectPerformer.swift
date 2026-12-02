@@ -1,4 +1,5 @@
 import AppKit
+import FermataScreens
 import SwiftUI
 
 /// Turns a link's `WindowEffect` into window actions. Built from a view's environment.

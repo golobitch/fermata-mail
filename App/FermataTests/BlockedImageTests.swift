@@ -3,6 +3,7 @@ import Foundation
 import Testing
 import WebKit
 @testable import Fermata
+@testable import FermataScreens
 
 /// Task 2.7b: a blocked remote image never shows as a broken-image icon. Found in the phase 1
 /// live check: a signature image showed broken.

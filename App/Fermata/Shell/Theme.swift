@@ -27,10 +27,6 @@ enum Theme {
     static let badText = Color(hex: "#7A1410")
     static let nowLine = Color(hex: "#D93025")
 
-    /// Colours for new accounts, in the order they are handed out: the mock's three, then three
-    /// more that stay apart from them and from the accent.
-    static let accountPalette = ["#3B6FE0", "#F09A1A", "#5B2A86", "#2E8B57", "#C2410C", "#B03A78"]
-
     /// Event block colours, keyed by the calendar's account colour.
     static func eventTint(_ baseHex: String) -> (background: Color, text: Color) {
         switch baseHex.uppercased() {

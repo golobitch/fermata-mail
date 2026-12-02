@@ -1,6 +1,7 @@
 import FermataCore
 import Testing
 @testable import Fermata
+@testable import FermataScreens
 
 struct ApprovalsModelTests {
     private func item(_ kind: String, _ approvals: ApprovalsModel) throws -> ApprovalItem {

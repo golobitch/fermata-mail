@@ -1,4 +1,5 @@
 import FermataCore
+import FermataScreens
 import SwiftUI
 
 /// The Mail-mode sidebar (Main.dc.html, nav), shared by every Mail-mode screen.

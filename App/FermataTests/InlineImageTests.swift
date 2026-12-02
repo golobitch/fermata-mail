@@ -5,6 +5,7 @@ import Foundation
 import Testing
 import WebKit
 @testable import Fermata
+@testable import FermataScreens
 
 /// Task 2.7a: inline images come from the message's own parts, as data: URLs; nothing loads
 /// from anywhere else.

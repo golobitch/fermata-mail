@@ -2,6 +2,7 @@ import FermataCore
 import Foundation
 import Testing
 @testable import Fermata
+@testable import FermataScreens
 
 /// Task 2.4: the Snooze menu's times, from the fixture's Monday morning.
 struct SnoozeTimesTests {

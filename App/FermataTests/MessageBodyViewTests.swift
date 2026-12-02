@@ -2,6 +2,7 @@ import AppKit
 import Testing
 import WebKit
 @testable import Fermata
+@testable import FermataScreens
 
 /// Counts every request for `fermata-probe:` URLs. The body policy allows only `data:`, so a
 /// probe URL stands for any remote host.

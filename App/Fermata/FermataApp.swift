@@ -1,6 +1,7 @@
 import AppKit
 import FermataCore
 import FermataFixtures
+import FermataScreens
 import FermataSync
 import SwiftUI
 
