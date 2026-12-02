@@ -18,12 +18,13 @@ Do not start a phase until the one before passes its "Done when".
 
 ## Global Constraints
 
-- macOS only. Deployment target: macOS 27.0, the macOS major on the dev Mac when the project was created (checked 2026-12-01: macOS 27.0.1, Xcode 27.0, Swift 6.4). iOS 27.0 for `FermataCore` and `FermataSync`. Manifests use `// swift-tools-version: 6.4`.
+- macOS only. Deployment target: macOS 27.0, the macOS major on the dev Mac when the project was created (checked 2026-12-01: macOS 27.0.1, Xcode 27.0, Swift 6.4). iOS 27.0 for `FermataCore`, `FermataSync` and `FermataScreens`. Manifests use `// swift-tools-version: 6.4`.
 - Swift 6 language mode, strict concurrency on, in every package.
-- `FermataCore` and `FermataSync` import no UI framework (no SwiftUI, AppKit, WebKit).
-- `FermataCore` and `FermataSync` declare both macOS and iOS in `Package.swift` and must build for both. No macOS-only API in either. `FermataAgent` and the App target are macOS-only. This is preparation for the v2 iPhone app.
+- `FermataCore`, `FermataSync` and `FermataScreens` import no UI framework (no SwiftUI, AppKit, UIKit, WebKit).
+- `FermataCore`, `FermataSync` and `FermataScreens` declare both macOS and iOS in `Package.swift` and must build for both. No macOS-only API in any of them. `FermataAgent` and the App target are macOS-only. This is preparation for the v2 iPhone app.
+- The logic behind the app's screens (models, navigation, formatters, the sync controller) lives in `FermataScreens`. The App target keeps the views and the code that needs AppKit, SwiftUI or WebKit; every `.swift` file in `App/Fermata` imports SwiftUI or AppKit.
 - Fermata-only state (spec section 5) uses UUID primary keys and a modified-at timestamp, never a local row ID, so it can sync through CloudKit in v2.
-- The App target never imports a networking API for mail or calendar. All provider traffic goes through `FermataSync`.
+- The App target and `FermataScreens` never import a networking API for mail or calendar. All provider traffic goes through `FermataSync`.
 - Secrets only in Keychain. Never in SQLite, UserDefaults, logs or fixtures.
 - Every outbox action is idempotent and safe to replay.
 - Message bodies render with JavaScript disabled and remote content blocked unless the sender is on the allow list.
@@ -66,6 +67,8 @@ fermata/
         Outbox/                    OutboxAction.swift, Outbox.swift
         Search/                    SearchIndex.swift
         Dates/                     DateDetector.swift, FreeSlots.swift, Clash.swift, OverlapLayout.swift
+        Policy.swift               the spec's exact values
+        ToolCatalog.swift          MCP tool names by tier (spec section 8), shared by the server and the screens
       Sources/FermataFixtures/     phase 0 sample data (JSON), screen-only values, synthetic mail
       Tests/FermataCoreTests/
       Tests/FermataFixturesTests/
@@ -80,8 +83,12 @@ fermata/
         Invites/                   ICalendar.swift, InviteReply.swift
       Tests/FermataSyncTests/
         Fixtures/                  recorded IMAP transcripts, Gmail JSON, .eml, .ics
+    FermataScreens/                the logic behind the app's screens. No UI framework, no network.
+      Sources/FermataScreens/      AppModel, the *Model types, Navigator, formatters, SyncController
+      Tests/FermataScreensTests/
     FermataAgent/                  MCP server
-      Sources/FermataAgent/        ToolRegistry.swift, Policy.swift, SocketServer.swift, Activity.swift
+      Sources/FermataAgent/        ToolRegistry.swift, Policy.swift, SocketServer.swift, Activity.swift;
+                                   ToolCatalog.swift re-exports FermataCore's ToolCatalog
       Sources/fermata-mcp/         main.swift (stdio shim, no logic)
       Tests/FermataAgentTests/
   App/
@@ -95,7 +102,7 @@ fermata/
       Subscriptions/               SubscriptionsView
       Approvals/                   ApprovalQueueView, TrailView
       Settings/                    AccountsSettings, AgentsSettings
-    FermataTests/                  unit tests for the app's models (xcodebuild test)
+    FermataTests/                  tests that need the app's AppKit, SwiftUI or WebKit code (xcodebuild test)
 ```
 
 ## Interfaces between packages
@@ -136,6 +143,17 @@ public struct OutboxAction: Codable, Sendable, Identifiable {
     public var needsApproval: Bool
     public var approvedAt: Date?
     public var state: State                  // .queued, .running, .done, .failed(reason)
+}
+```
+
+```swift
+// FermataCore/ToolCatalog.swift: phase 7's ToolRegistry registers exactly these names. It lives in
+// FermataCore, not FermataAgent, so Agents settings and the approval queue in FermataScreens build
+// for iOS. FermataAgent keeps the name: `public typealias ToolCatalog = FermataCore.ToolCatalog`.
+public enum ToolCatalog {
+    public static let read: [String]         // runs without asking, in accounts with agent read access on
+    public static let queue: [String]        // writes an outbox row that waits for approval
+    public static let notOffered: [String]   // shown as what no tool can do
 }
 ```
 
@@ -324,7 +342,7 @@ Parked items are listed in the spec, section 2.
 
 After the Mac MVP ships. Outline only; it gets its own spec and plan.
 
-**Prepared during the MVP** (already constraints above): both shared packages build for iOS from task 0.1, and Fermata-only state is UUID-keyed from task 1.1.
+**Prepared during the MVP** (already constraints above): the shared packages build for iOS (`FermataCore` and `FermataSync` from task 0.1, `FermataScreens` from its move out of the app), and Fermata-only state is UUID-keyed from task 1.1.
 
 **Decide first:** whether the phone needs instant new-mail notifications. Without them there is no server. With them there is one, and the privacy wording and Google approval path change. See spec section 2.
 

@@ -18,12 +18,13 @@ A native macOS mail and calendar client with one local store. Read these before 
 
 These mirror "Global Constraints" in `PLAN.md`. When one changes, change both.
 
-- macOS only. Deployment target: macOS 27.0 (the dev Mac's major at project creation). iOS 27.0 for the two shared packages.
+- macOS only. Deployment target: macOS 27.0 (the dev Mac's major at project creation). iOS 27.0 for the three shared packages.
 - Swift 6 language mode, strict concurrency on, in every package. Manifests use `// swift-tools-version: 6.4`.
-- `FermataCore` and `FermataSync` import no UI framework (no SwiftUI, AppKit, UIKit, WebKit).
-- `FermataCore` and `FermataSync` declare both macOS and iOS in `Package.swift` and must build for both, using only API available on both. `FermataAgent` and the App target are macOS-only.
+- `FermataCore`, `FermataSync` and `FermataScreens` import no UI framework (no SwiftUI, AppKit, UIKit, WebKit).
+- `FermataCore`, `FermataSync` and `FermataScreens` declare both macOS and iOS in `Package.swift` and must build for both, using only API available on both. `FermataAgent` and the App target are macOS-only.
+- The logic behind the app's screens (models, navigation, formatters, the sync controller) lives in `FermataScreens`. The App target keeps the views and the code that needs AppKit, SwiftUI or WebKit; every `.swift` file in `App/Fermata` imports SwiftUI or AppKit.
 - Fermata-only state (spec section 5) uses UUID primary keys and a modified-at timestamp, so it can sync through CloudKit in v2.
-- All provider traffic goes through `FermataSync`. The App target imports no networking API for mail or calendar.
+- All provider traffic goes through `FermataSync`. The App target and `FermataScreens` import no networking API for mail or calendar.
 - Secrets live only in the Keychain: never in SQLite, UserDefaults, logs or fixtures.
 - Every outbox action is idempotent and safe to replay.
 - Message bodies render with JavaScript disabled and remote content blocked unless the sender is on the allow list.
