@@ -107,4 +107,16 @@ struct ComposeDraftTests {
             #expect(compose.subject.isEmpty && compose.to.isEmpty)
         }
     }
+
+    /// Final review I3: a send that keeps failing is never silent; it isn't failed for good either.
+    @Test func stalledSendShowsInTheNotice() throws {
+        let setup = try Self.setUp()
+        setup.compose.subject = "Hello"
+        setup.compose.send()
+        let send = try #require(try setup.queued().first)
+        for _ in 0..<3 { try setup.store.retryLater(send.id, at: Date().addingTimeInterval(60)) }
+        setup.model.apply(try setup.store.snapshot())
+
+        #expect(OutboxNotice.text(for: setup.model) == "Couldn't send “Hello” yet. Fermata keeps trying.")
+    }
 }

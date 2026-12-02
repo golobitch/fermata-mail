@@ -223,4 +223,32 @@ struct IMAPWriteTests {
         #expect(try await sending.value == Self.ref(44, "Sent Messages"))
         #expect(await lines(connections).contains { $0.contains("APPEND") && $0.contains("Sent Messages") })
     }
+
+    /// Final review I2: SMTP accepted the message, then the connection dropped while the copy in
+    /// Sent was looked for. The retry finishes the copy and never sends again.
+    @Test func sendIsNotRepeatedAfterTheCopyFails() async throws {
+        let checks = (0..<5).flatMap { _ in Self.select() + Self.search(nil) }
+        let connections = ReplayConnections(
+            Self.signIn() + Self.mailboxes + Self.select() + Self.search(nil) + [.client("SELECT"), .transportError],
+            Self.signIn() + Self.mailboxes + Self.select() + Self.search(nil) + checks
+                + [.client("APPEND"), .server("+ Ready for literal data\r\n"), .literal, .server("<tag> OK APPEND completed\r\n")]
+                + Self.select() + Self.search("44"))
+        let smtp = SMTPReplayConnections(Self.smtpSession)
+        let clock = ManualClock()
+        let backend = backend(connections, smtp: smtp, clock: clock)
+
+        let first = Task { try await backend.send(Self.outgoing()) }
+        #expect(try await eventually("waiting for the copy") { clock.hasSleeper(endingIn: .seconds(1)) })
+        clock.advance(by: .seconds(1))
+        await #expect(throws: BackendError.self) { try await first.value }
+
+        let second = Task { try await backend.send(Self.outgoing()) }
+        for _ in 0..<5 {
+            #expect(try await eventually("waiting for the copy") { clock.hasSleeper(endingIn: .seconds(1)) })
+            clock.advance(by: .seconds(1))
+        }
+
+        #expect(try await second.value == Self.ref(44, "Sent Messages"))
+        #expect(smtp.opened == 1, "sent once")
+    }
 }

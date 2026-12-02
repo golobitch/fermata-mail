@@ -33,6 +33,8 @@ import Observation
     /// Store mode: outbox actions that failed for good, for the notice (task 2.2). The fixture
     /// `outbox` above stays for the Needs approval screen until phase 7.
     var failedActions: [OutboxAction] = []
+    /// Sends that keep failing but are still being tried (final review I3).
+    var stalledSends: [OutboxAction] = []
     /// Task 2.5b: the send waiting out its undo window, for the Sending banner.
     struct PendingSend: Equatable {
         let actionID: OutboxAction.ID
@@ -145,6 +147,7 @@ import Observation
         snoozes = snapshot.snoozes
         failedActions = snapshot.failedActions
         remoteContentSenders = snapshot.remoteContentSenders
+        stalledSends = snapshot.stalledSends
     }
 
     /// The message's body: from the fixtures, or in store mode read from the store once the

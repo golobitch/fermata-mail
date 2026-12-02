@@ -84,6 +84,11 @@ actor OutboxRunner {
         } catch let failure as OutboxFailure {
             try store.markFailed(action.id, reason: OutboxFailure.reason(for: failure))
             return true
+        } catch BackendError.transient where Self.isSend(action) {
+            // Final review I3: a send that can't get through (SMTP blocked while IMAP works)
+            // waits on its own retry time, so the actions after it still run.
+            try store.retryLater(action.id, at: now().addingTimeInterval(Self.sendRetryDelay(afterAttempts: action.attempts + 1)))
+            return true
         } catch {
             try store.markQueued(action.id)
             if case BackendError.transient = error { try store.recordAttempt(action.id) }
@@ -92,6 +97,15 @@ actor OutboxRunner {
         try store.markDone(action.id)
         await onDone(action)
         return true
+    }
+
+    private static func isSend(_ action: OutboxAction) -> Bool {
+        if case .send = action.kind { true } else { false }
+    }
+
+    /// 30 s, doubling, at most 30 minutes.
+    static func sendRetryDelay(afterAttempts attempts: Int) -> TimeInterval {
+        min(30 * pow(2, Double(max(attempts - 1, 0))), 1_800)
     }
 
     // MARK: The loop
@@ -112,9 +126,27 @@ actor OutboxRunner {
                 try? await clock.sleep(for: retryAfter)
             } catch {
                 if Task.isCancelled { return }
-                try? await clock.sleep(for: backoff.next())
+                await pause(for: backoff.next())
             }
         }
+    }
+
+    /// Final review I3: waits out a backoff, unless new work arrives (`wake()`) first.
+    private func pause(for duration: Duration) async {
+        guard !woken, !Task.isCancelled else {
+            woken = false
+            return
+        }
+        let clock = self.clock
+        dueTimer?.cancel()
+        dueTimer = Task { [weak self] in
+            guard (try? await clock.sleep(for: duration)) != nil else { return }
+            await self?.wake()
+        }
+        await withCheckedContinuation { waiter = $0 }
+        dueTimer?.cancel()
+        dueTimer = nil
+        woken = false
     }
 
     /// Until `wake()`, or until the next held action falls due.

@@ -27,6 +27,9 @@ public actor IMAPBackend: MailBackend, MailPushing, PartFetching {
     /// backend, and the actor lets them interleave at every await. Callers take turns, first
     /// come first served, so one command sequence runs at a time on the one connection.
     private var inUse = false
+    /// Final review I2: Message-IDs the SMTP server accepted while the app runs. A retry after
+    /// a later error (a dropped connection while the copy in Sent is made) never sends again.
+    private var accepted: Set<String> = []
     private var waiting: [CheckedContinuation<Void, Never>] = []
     /// UIDVALIDITY of the mailbox the session has selected, for body fetches that skip SELECT.
     private var selectedValidity: UInt32?
@@ -108,7 +111,10 @@ public actor IMAPBackend: MailBackend, MailPushing, PartFetching {
         if let copy = try await perform({ session in try await copy(of: message.messageIDHeader, in: sent, session) }) {
             return copy
         }
-        try await SMTPSending.send(message, server: smtp, password: try password(), connector: smtpConnector, clock: clock)
+        if !accepted.contains(message.messageIDHeader) {
+            try await SMTPSending.send(message, server: smtp, password: try password(), connector: smtpConnector, clock: clock)
+            accepted.insert(message.messageIDHeader)
+        }
         for _ in 0..<Self.sentCopyChecks {
             try await clock.sleep(for: Self.sentCopyInterval)
             if let copy = try await perform({ session in try await copy(of: message.messageIDHeader, in: sent, session) }) {

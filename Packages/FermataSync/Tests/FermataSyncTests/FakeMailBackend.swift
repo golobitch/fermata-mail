@@ -103,7 +103,11 @@ actor FakeMailBackend: MailBackend, MailPushing, PartFetching {
         effect(action)
     }
 
+    private var sendResults: [Result<Void, BackendError>] = []
+    func scriptSend(_ results: Result<Void, BackendError>...) { sendResults += results }
+
     func send(_ message: OutgoingMessage) async throws -> RemoteMessage.ID {
+        if !sendResults.isEmpty, case .failure(let error) = sendResults.removeFirst() { throw error }
         sent.append(message)
         return RemoteMessage.ID(rawValue: "sent-\(sent.count)")
     }

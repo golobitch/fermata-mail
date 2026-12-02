@@ -5,7 +5,12 @@ import SwiftUI
 enum OutboxNotice {
     /// "Couldn't archive “Subject”: reason", for the first failure; `nil` when there is none.
     static func text(for model: AppModel) -> String? {
-        guard let action = model.failedActions.first, case .failed(let reason) = action.state else { return nil }
+        guard let action = model.failedActions.first, case .failed(let reason) = action.state else {
+            // Final review I3: a send that keeps failing says so while it is still being tried.
+            guard let stalled = model.stalledSends.first, case .send(let draftID) = stalled.kind else { return nil }
+            let subject = model.syncController?.draft(draftID)?.subject ?? ""
+            return "Couldn't send “\(subject.isEmpty ? "(No subject)" : subject)” yet. Fermata keeps trying."
+        }
         if case .send(let draftID) = action.kind {
             let subject = model.syncController?.draft(draftID)?.subject ?? ""
             return "Couldn't send “\(subject.isEmpty ? "(No subject)" : subject)”: \(reason)"
@@ -43,7 +48,9 @@ struct OutboxNoticeBar: View {
             HStack(spacing: 10) {
                 Text(text).font(Theme.label).foregroundStyle(Theme.text).lineLimit(2)
                 Spacer(minLength: 0)
-                Button("Dismiss") { MailActions(model: model).dismissFailure() }
+                if !model.failedActions.isEmpty {
+                    Button("Dismiss") { MailActions(model: model).dismissFailure() }
+                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)

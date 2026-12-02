@@ -199,4 +199,49 @@ struct OutboxRunnerTests {
         #expect(try await eventually("refreshed") { await backend.listCalls == 3 })
         await engine.stop()
     }
+
+    // MARK: Stuck actions (final review I3)
+
+    /// A send that can't get through (port 465 blocked, say) waits on its own retry time, so the
+    /// archive queued after it still reaches the server.
+    @Test func aSendThatKeepsFailingDoesNotHoldUpOthers() async throws {
+        let backend = backend()
+        try await synced(backend, [SyncEngineTests.mail("i-1", header: "<one>")])
+        await backend.scriptSend(.failure(SyncEngineTests.lost))
+        let draft = Draft(id: UUID(), accountID: account.id, messageIDHeader: "<d1@example.test>", to: [], cc: [], bcc: [],
+                          subject: "Hello", html: "", plainText: "Hi", attachments: [], inReplyTo: nil, references: [], modifiedAt: Date())
+        try store.save(draft)
+        try store.enqueue(action(.send(draftID: draft.id)))
+        try store.enqueue(action(.archive(messageIDs: [try message("<one>").id])))
+        let runner = runner(backend)
+
+        #expect(try await runner.runNext(), "the failed send is set aside without the runner backing off")
+        try await runner.runNext()
+
+        let states = try store.outbox(account: account.id)
+        #expect(states.map(\.state) == [.queued, .done])
+        #expect(states.first?.attempts == 1)
+        #expect(states.first?.notBefore.map { $0 > Date() } == true, "the send waits its own turn")
+    }
+
+    /// New work doesn't wait out a backoff that an earlier failure started.
+    @Test func wakeCutsTheBackoffShort() async throws {
+        let backend = backend()
+        try await synced(backend, [SyncEngineTests.mail("i-1", header: "<one>"), SyncEngineTests.mail("i-2", header: "<two>")])
+        await backend.scriptApply(.failure(SyncEngineTests.lost))
+        try store.enqueue(action(.flag(messageIDs: [try message("<one>").id], isFlagged: true)))
+        let clock = ManualClock()
+        let runner = runner(backend, clock: clock)
+        await runner.start()
+        #expect(try await eventually("backing off") { clock.hasSleeper(endingIn: .seconds(1)) })
+
+        try store.enqueue(action(.flag(messageIDs: [try message("<two>").id], isFlagged: true)))
+        await runner.wake()
+
+        let store = store, account = account
+        #expect(try await eventually("both applied without the clock moving") {
+            try store.outbox(account: account.id).allSatisfy { $0.state == .done }
+        })
+        await runner.stop()
+    }
 }

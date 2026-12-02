@@ -65,6 +65,15 @@ extension MailStore {
         }
     }
 
+    /// Final review I3: back in the queue, not before `date`, one more attempt counted.
+    public func retryLater(_ id: OutboxAction.ID, at date: Date) throws {
+        try update(id) {
+            $0.state = "queued"
+            $0.notBefore = date
+            $0.attempts += 1
+        }
+    }
+
     public func recordAttempt(_ id: OutboxAction.ID) throws {
         try update(id) { $0.attempts += 1 }
     }
