@@ -11,7 +11,10 @@ Chosen concept: "At rest" — a fermata over two message rows, teal (#0A7C86) on
 | Background | The system's light background; the system's dark background in the dark appearance |
 | `Assets/fermata.svg` | Front group: the arc and the dot, glass on |
 | `Assets/row.svg`, `Assets/faint-row.svg` | Back group: the two rows, glass off. The faint row is its own layer at 40% opacity |
-| Dark appearance | Every layer is filled with #30B4C0. A fill replaces any opacity drawn in a layer's SVG, which is why the faint row's 40% is set on its layer instead |
+| Dark appearance | Every layer is filled with #30B4C0 |
+| Tinted appearance | Every layer is filled with white. The system tints by brightness, so the teal came out dim, worst in tinted dark |
+
+A fill replaces any opacity drawn in a layer's SVG, which is why the faint row's 40% is set on its layer instead.
 
 Open the document in Icon Composer (in Xcode: select `AppIcon.icon`, then "Open with Icon Composer") to adjust glass, shadow or the dark colours by eye.
 

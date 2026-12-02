@@ -59,11 +59,13 @@ import json, os, shutil
 
 # In the dark appearance #0A7C86 renders dull on the dark ground; every layer is filled with this instead.
 DARK_ACCENT = "#30B4C0"
+# The tinted renderings tint by brightness, so teal comes out dim; white gives the brightest glyph.
+TINTED_FILL = "extended-gray:1.00000,1.00000"
 
 def outlined_layers(p):
     """Full-canvas 1024 layers with every shape as a filled path (no strokes).
     Each row comes with its opacity, which goes on the row's own layer: a layer's fill (the dark
-    teal) replaces any opacity drawn in its SVG."""
+    teal, the tinted white) replaces any opacity drawn in its SVG."""
     k = 10.24
     cx, cy = 50 * k, p["cy"] * k
     R, ri, c = (p["r"] + p["sw"] / 2) * k, (p["r"] - p["sw"] / 2) * k, p["sw"] / 2 * k
@@ -75,9 +77,10 @@ def outlined_layers(p):
             for (x, y, w, h, op) in p["rows"]]
     return [arc, dot], rows
 
-def dark_fill():
+def layer_fills():
     r, g, b = (int(DARK_ACCENT[i:i + 2], 16) / 255 for i in (1, 3, 5))
-    return [{"appearance": "dark", "value": {"solid": f"extended-srgb:{r:.5f},{g:.5f},{b:.5f},1.00000"}}]
+    return [{"appearance": "dark", "value": {"solid": f"extended-srgb:{r:.5f},{g:.5f},{b:.5f},1.00000"}},
+            {"appearance": "tinted", "value": {"solid": TINTED_FILL}}]
 
 fermata, rows = outlined_layers(FULL)
 shutil.rmtree("AppIcon.icon", ignore_errors=True)
@@ -89,7 +92,7 @@ for (rect, opacity), (file, name) in zip(rows, [("row.svg", "Row"), ("faint-row.
     entry = {"image-name": file, "name": name, "glass": False}
     if opacity != 1:
         entry["opacity"] = opacity
-    row_layers.append(entry | {"fill-specializations": dark_fill()})
+    row_layers.append(entry | {"fill-specializations": layer_fills()})
 icon = {
     "fill-specializations": [
         {"value": "system-light"},
@@ -99,7 +102,7 @@ icon = {
         {
             "name": "Fermata",
             "layers": [{"image-name": "fermata.svg", "name": "Fermata", "glass": True,
-                        "fill-specializations": dark_fill()}],
+                        "fill-specializations": layer_fills()}],
             "shadow": {"kind": "neutral", "opacity": 0.5},
             "specular": True,
             "translucency": {"enabled": False, "value": 0.5},
