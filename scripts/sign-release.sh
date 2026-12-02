@@ -42,7 +42,8 @@ expires=$(plutil -extract ExpirationDate raw -o - "$WORK/profile.plist")
 [[ "$expires" > "$(date -u +%Y-%m-%dT%H:%M:%SZ)" ]] || fail "the profile expired on $expires"
 
 ENTITLEMENTS="$WORK/Fermata.entitlements"
-sed "s/\$(AppIdentifierPrefix)/$PREFIX./g" App/Fermata/Fermata.entitlements > "$ENTITLEMENTS"
+sed -e "s/\$(AppIdentifierPrefix)/$PREFIX./g" -e "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/$BUNDLE_ID/g" \
+  App/Fermata/Fermata.entitlements > "$ENTITLEMENTS"
 /usr/libexec/PlistBuddy \
   -c "Add :com.apple.application-identifier string $APP_ID" \
   -c "Add :com.apple.developer.team-identifier string $TEAM" "$ENTITLEMENTS" > /dev/null
@@ -55,11 +56,22 @@ sign=(codesign --force --options runtime --sign "$IDENTITY")
 [ "$IDENTITY" = "-" ] || sign+=(--timestamp)
 [ -z "$KEYCHAIN" ] || sign+=(--keychain "$KEYCHAIN")
 
-# Inside out, so each seal covers code that is already signed. Today the packages link statically
-# and the app holds no nested code; a framework or helper added later is signed here.
+# Inside out, so each seal covers code that is already signed. The nested code is Sparkle's
+# (Check for Updates): first the bare executables inside a framework (Autoupdate), then bundles
+# from the deepest up (its XPC services and Updater.app, then Sparkle.framework). Each keeps any
+# entitlements it came with.
+nested_sign=("${sign[@]}" --preserve-metadata=entitlements)
+FRAMEWORKS="$APP/Contents/Frameworks"
+if [ -d "$FRAMEWORKS" ]; then
+  find "$FRAMEWORKS" -type f -perm -u+x -path '*.framework/Versions/*' \
+      ! -path "$FRAMEWORKS/*.app/*" ! -path "$FRAMEWORKS/*.xpc/*" -print0 \
+    | while IFS= read -r -d '' tool; do
+        if file -b "$tool" | grep -q 'Mach-O'; then "${nested_sign[@]}" "$tool"; fi
+      done
+fi
 find "$APP/Contents" -depth -mindepth 2 \
     \( -name '*.framework' -o -name '*.dylib' -o -name '*.xpc' -o -name '*.appex' -o -name '*.app' \) -print0 \
-  | while IFS= read -r -d '' nested; do "${sign[@]}" "$nested"; done
+  | while IFS= read -r -d '' nested; do "${nested_sign[@]}" "$nested"; done
 "${sign[@]}" --entitlements "$ENTITLEMENTS" "$APP"
 
 # The certificate that signed must be one the profile lists. Notarisation would not notice, but

@@ -1,8 +1,8 @@
 name: release
 
 # A tag like v0.1.0 builds the app, signs it with the Developer ID, notarises it and publishes it
-# as a GitHub release. The secrets are Keber's six plus the Developer ID provisioning profile;
-# docs/releasing.md says where each comes from.
+# as a GitHub release, with the feed Check for Updates reads. The secrets are Keber's six plus the
+# Developer ID provisioning profile and the update key; docs/releasing.md says where each comes from.
 on:
   push:
     tags: ['v*']
@@ -50,10 +50,11 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: |
           missing=""
           for name in MACOS_CERT_P12 MACOS_CERT_PASSWORD MACOS_SIGN_IDENTITY MACOS_PROVISIONING_PROFILE \
-                      APPLE_ID APPLE_TEAM_ID APPLE_APP_PASSWORD; do
+                      APPLE_ID APPLE_TEAM_ID APPLE_APP_PASSWORD SPARKLE_PRIVATE_KEY; do
             [ -n "${!name}" ] || missing="$missing $name"
           done
           if [ -n "$missing" ]; then
@@ -124,6 +125,13 @@ jobs:
           ditto -c -k --keepParent "build/DerivedData/Build/Products/Release/Fermata.app" Fermata-macos-arm64.zip
           shasum -a 256 Fermata-macos-arm64.zip > SHA256SUMS
 
+      # Check for Updates in every installed copy reads this from the latest release (SUFeedURL).
+      # It holds this release's zip, signed with the update key so Sparkle can trust it.
+      - name: Update feed
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: scripts/appcast.sh "${{ steps.version.outputs.version }}" "${{ github.run_number }}" Fermata-macos-arm64.zip > appcast.xml
+
       - name: Release notes
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -135,5 +143,6 @@ jobs:
           files: |
             Fermata-macos-arm64.zip
             SHA256SUMS
+            appcast.xml
           body_path: release-notes.md
           make_latest: true

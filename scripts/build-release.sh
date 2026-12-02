@@ -39,4 +39,10 @@ if [ "$built" != "$VERSION" ] || [ "$number" != "$BUILD" ]; then
   echo "build-release: the app says $built ($number), not $VERSION ($BUILD)" >&2
   exit 1
 fi
+# Without the update key, Check for Updates in this release could never install anything.
+key=$(/usr/libexec/PlistBuddy -c 'Print :SUPublicEDKey' "$PLIST" 2>/dev/null || true)
+if [ "$(printf '%s' "$key" | base64 -D 2>/dev/null | wc -c | tr -d ' ')" != 32 ]; then
+  echo "build-release: SPARKLE_PUBLIC_KEY in App/project.yml isn't an update key (docs/releasing.md, \"Updates\")" >&2
+  exit 1
+fi
 echo "$APP"
