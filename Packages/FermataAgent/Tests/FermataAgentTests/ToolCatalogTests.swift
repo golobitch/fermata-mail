@@ -12,7 +12,7 @@ struct ToolCatalogTests {
 
     @Test func queueToolsAreTheSpecs() {
         #expect(ToolCatalog.queue == [
-            "create_draft", "propose_event", "respond_to_invite", "archive_messages", "propose_unsubscribe_sweep",
+            "create_draft", "propose_event", "respond_to_invite", "archive_messages", "propose_unsubscribe_run",
         ])
     }
 

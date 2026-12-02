@@ -10,7 +10,7 @@ public enum ToolCatalog {
 
     /// Writes an outbox row that waits for approval, only in accounts with agent queue access on.
     public static let queue = [
-        "create_draft", "propose_event", "respond_to_invite", "archive_messages", "propose_unsubscribe_sweep",
+        "create_draft", "propose_event", "respond_to_invite", "archive_messages", "propose_unsubscribe_run",
     ]
 
     /// Shown to the user as what no tool can do. No tool exists for these.
