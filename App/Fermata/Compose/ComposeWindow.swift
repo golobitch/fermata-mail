@@ -22,6 +22,7 @@ struct ComposeWindow: View {
             if compose == nil { compose = ComposeModel.open(draftID: draftID, model: model) }
         }
         .onDisappear { compose?.close() }
+        .task(id: compose?.draftID) { await compose?.attachForwardedFiles() }
         .frame(minWidth: 600, minHeight: 500)
         .ignoresSafeArea()
     }

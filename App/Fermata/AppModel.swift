@@ -57,6 +57,8 @@ import Observation
             ?? FileManager.default.temporaryDirectory
         return support.appending(path: "Fermata/Drafts", directoryHint: .isDirectory)
     }()
+    /// A forward's original attachments, until its Compose window fetches them (final review I6).
+    var forwardedAttachments: [Draft.ID: [Attachment]] = [:]
     /// The editor text a new draft opens with (a reply's marked quote), until its window takes it.
     var composeTexts: [Draft.ID: NSAttributedString] = [:]
     var syncStates: [SyncState]

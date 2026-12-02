@@ -26,8 +26,10 @@ struct AccountOption: Identifiable, Hashable {
     var pendingTo = ""
     var pendingCc = ""
     var pendingBcc = ""
-    /// Why Send refused, shown in the window.
+    /// Why Send refused, or a forwarded file couldn't be fetched, shown in the window.
     var sendProblem: String?
+    /// A forward's original attachments, still to fetch and attach (final review I6).
+    private var forwarded: [Attachment] = []
     let paragraphsBefore: [String]
     let paragraphsAfter: [String]
     let freeTimes: FreeTimesModel
@@ -106,7 +108,9 @@ struct AccountOption: Identifiable, Hashable {
         if let controller = model.syncController {
             if let draftID, let draft = controller.draft(draftID) {
                 let text = model.composeTexts.removeValue(forKey: draftID) ?? editorText(html: draft.html, plain: draft.plainText)
-                return ComposeModel(start: ReplyBuilder.Start(draft: draft, text: text), model: model)
+                let compose = ComposeModel(start: ReplyBuilder.Start(draft: draft, text: text), model: model)
+                compose.forwarded = model.forwardedAttachments.removeValue(forKey: draftID) ?? []
+                return compose
             }
             if let newID = MailActions(model: model).startNewMessage(), let draft = controller.draft(newID) {
                 let text = model.composeTexts.removeValue(forKey: newID) ?? NSAttributedString()
@@ -206,6 +210,20 @@ struct AccountOption: Identifiable, Hashable {
         let size = (try? files.attributesOfItem(atPath: target.path)[.size] as? Int) ?? 0
         let type = UTType(filenameExtension: target.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         attachments.append(DraftAttachment(id: UUID(), filename: target.lastPathComponent, mimeType: type, byteCount: size, localPath: target.path))
+    }
+
+    /// Fetches a forward's original files (or takes them from disk) and attaches a copy of each.
+    func attachForwardedFiles() async {
+        let pending = forwarded
+        forwarded = []
+        guard let controller = model?.syncController else { return }
+        for attachment in pending {
+            do {
+                try attach(try await controller.download(attachment))
+            } catch {
+                sendProblem = "Couldn't fetch “\(attachment.filename)” to forward it."
+            }
+        }
     }
 
     func removeAttachment(_ id: DraftAttachment.ID) {

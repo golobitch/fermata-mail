@@ -194,4 +194,27 @@ struct ComposeDraftTests {
         setup.model.apply(try setup.store.snapshot())
         return try #require(setup.model.messages.first { $0.messageIDHeader == header })
     }
+
+    /// Final review I6: a forward carries the original's attachments.
+    @Test func forwardKeepsAttachments() async throws {
+        let setup = try Self.setUp()
+        let message = try Self.draftMessage(setup, header: "<invoice@example.test>", subject: "Invoice")
+        let source = FileManager.default.temporaryDirectory.appending(path: "fermata-forward-\(UUID())", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: source, withIntermediateDirectories: true)
+        let file = source.appending(path: "invoice.pdf")
+        try Data("%PDF-".utf8).write(to: file)
+        let attachment = FermataCore.Attachment(id: UUID(), messageID: message.id, filename: "invoice.pdf", mimeType: "application/pdf",
+                                                byteCount: 5, localPath: file.path, partRef: "2")
+        try setup.store.saveBody(MessageBody(id: UUID(), messageID: message.id, plainText: "See attached.", sanitizedHTML: nil),
+                                 attachments: [attachment])
+        setup.model.apply(try setup.store.snapshot())
+        setup.model.navigator.selectedMessageID = message.id
+
+        let draftID = try #require(MailActions(model: setup.model).startForward())
+        let compose = ComposeModel.open(draftID: draftID, model: setup.model)
+        await compose.attachForwardedFiles()
+
+        #expect(compose.attachments.map(\.filename) == ["invoice.pdf"])
+        #expect(compose.attachments.first.map { $0.localPath != file.path } == true, "a copy of its own")
+    }
 }

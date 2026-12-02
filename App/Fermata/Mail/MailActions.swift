@@ -61,7 +61,10 @@ struct MailActions {
         guard let id = selection.first, let message = message(id),
             let account = model.accounts.first(where: { $0.id == message.accountID })
         else { return nil }
-        return open(ReplyBuilder.forward(message, body: model.body(of: id), from: account.address, calendar: model.calendar))
+        let draftID = open(ReplyBuilder.forward(message, body: model.body(of: id), from: account.address, calendar: model.calendar))
+        // Final review I6: its Compose window fetches and attaches the original's files.
+        if let draftID { model.forwardedAttachments[draftID] = model.attachments.filter { $0.messageID == id } }
+        return draftID
     }
 
     /// From the selected message's account, else the account on screen, else the first.
