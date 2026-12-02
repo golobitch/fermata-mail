@@ -73,6 +73,23 @@ struct IMAPWriteTests {
         #expect(sent.contains { $0.hasSuffix("UID STORE 7 -FLAGS.SILENT (\\Seen)") })
     }
 
+    /// Final review C1: the sync worker, the outbox runner and part fetches share one backend.
+    /// Two callers at once still send one command sequence at a time on its one connection.
+    @Test func concurrentCallersTakeTurns() async throws {
+        let connections = ReplayConnections(Self.signIn()
+            + Self.select() + Self.ok("STORE")
+            + IMAPScript.select(validity: Self.validity, next: 50, exists: 5) + Self.ok("STORE"))
+        let backend = backend(connections)
+
+        async let first: Void = backend.apply(.setFlagged(true, [Self.ref(7)]))
+        async let second: Void = backend.apply(.setSeen(true, [Self.ref(9, "Archive")]))
+        _ = try await (first, second)
+
+        let sent = await lines(connections)
+        #expect(sent.filter { $0.contains(" STORE ") }.count == 2)
+        #expect(await connections.servers.first?.unscripted == [])
+    }
+
     // MARK: Moves
 
     @Test func moveWithoutMOVECopiesThenExpunges() async throws {

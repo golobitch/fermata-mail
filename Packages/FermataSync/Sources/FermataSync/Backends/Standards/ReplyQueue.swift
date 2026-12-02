@@ -1,5 +1,9 @@
 import NIOConcurrencyHelpers
 
+enum ReplyQueueError: Error {
+    case concurrentRead
+}
+
 /// What a server sent, in order, for one reader at a time (IMAP responses, task 1.5; SMTP
 /// lines, task 2.3). A read waits at most `timeout` on the session's clock; once the
 /// connection ends, every read throws the error it ended with.
@@ -54,6 +58,8 @@ final class ReplyQueue<Element: Sendable>: Sendable {
             let (immediate, id): (Result<Element, any Error>?, Int) = state.withLockedValue { state in
                 if !state.buffered.isEmpty { return (.success(state.buffered.removeFirst()), 0) }
                 if let ended = state.ended { return (.failure(ended), 0) }
+                // One reader at a time (final review C1): a second is refused, never left hanging.
+                if state.waiter != nil { return (.failure(ReplyQueueError.concurrentRead), 0) }
                 state.waiterID += 1
                 state.waiter = continuation
                 return (nil, state.waiterID)

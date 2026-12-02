@@ -23,6 +23,11 @@ public actor IMAPBackend: MailBackend, MailPushing, PartFetching {
     private let smtpConnector: SMTPConnector
     private let clock: any Clock<Duration>
     private var session: IMAPSession?
+    /// Final review C1: the sync worker, the outbox runner and part fetches all call this one
+    /// backend, and the actor lets them interleave at every await. Callers take turns, first
+    /// come first served, so one command sequence runs at a time on the one connection.
+    private var inUse = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
     /// UIDVALIDITY of the mailbox the session has selected, for body fetches that skip SELECT.
     private var selectedValidity: UInt32?
 
@@ -172,6 +177,14 @@ public actor IMAPBackend: MailBackend, MailPushing, PartFetching {
     /// Runs `work` on a signed-in session; a broken connection is dropped, so the next call
     /// connects again. Errors come out as `BackendError`.
     private func perform<T>(_ work: (IMAPSession) async throws -> T) async throws -> T {
+        if inUse {
+            await withCheckedContinuation { waiting.append($0) }
+        } else {
+            inUse = true
+        }
+        defer {
+            if waiting.isEmpty { inUse = false } else { waiting.removeFirst().resume() }
+        }
         do {
             return try await work(try await connected())
         } catch {
