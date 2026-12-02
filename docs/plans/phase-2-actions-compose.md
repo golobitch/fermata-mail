@@ -147,16 +147,16 @@ static func detail(for account: Account) -> String?   // the reason, when the st
 - "The server refused to list mailboxes."
 - "“<mailbox>”: the server refused a request."
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `repeatedConnectionFailuresShowOnTheAccount`: `listMailboxes` throws `.transient` three times. After the second failed pass the status is still `.ok`; after the third it is `.failing(reason: "Couldn't connect to the server. Fermata keeps trying.")`. A fourth, clean pass sets `.ok`.
   - `refusedMailboxListShowsAtOnce`: `listMailboxes` throws `.permanent`, so the first pass sets "The server refused to list mailboxes.", and the worker still schedules another pass.
   - `refusedMailboxShowsItsName`: a mailbox named "Archive" throws `.permanent`, so the reason is "“Archive”: the server refused a request."
   - `untrustedCertificateIsPermanent` (IMAP): the transport fails with `NWError.tls(errSSLXCertChainInvalid)`, so `listMailboxes` throws `.permanent`, and `SyncFailure.reason` gives "The server's certificate isn't trusted."
   - `failingAccountShowsItsReason` (app): `detail(for:)` returns the reason; it returns `nil` for `.ok` and `.needsSignIn`.
-- [ ] **Step 2: Run them.** Package test command (`SyncEngineTests`, `IMAPBackendTests`), then the app command (`SettingsModelTests`). Expected: compile errors, then FAIL.
-- [ ] **Step 3: Implement.** A clean pass resets the count; `needsSignIn` keeps its own path.
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit, and delete the backlog entry in it.** `git commit -m "fix(sync): show failing syncs and their reason on the account row"`
+- [x] **Step 2: Run them.** Package test command (`SyncEngineTests`, `IMAPBackendTests`), then the app command (`SettingsModelTests`). Expected: compile errors, then FAIL.
+- [x] **Step 3: Implement.** A clean pass resets the count; `needsSignIn` keeps its own path.
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit, and delete the backlog entry in it.** `git commit -m "fix(sync): show failing syncs and their reason on the account row"`
 
 ## Task 2.0b: A database that won't open gets an alert, not a crash
 
@@ -182,14 +182,14 @@ enum StoreLauncher {
 - "The file may be damaged, or the disk may be full. Your mail is still on the server. Fermata will quit now."
 - One button, "Quit".
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `corruptFileThrowsInsteadOfCrashing`: 4 KiB of random bytes in a temporary `fermata.sqlite`. `open(at:)` throws, and the file is byte-for-byte unchanged afterwards.
   - `alertNamesTheProblemNotTheError`: `alert(for:)` on that error gives the copy above, and neither string contains the error's own description.
   - `newerSchemaKeepsItsAlert`: `AppDatabase.OpenError.newerSchema` gives "This copy of Fermata is older than your mail database."
-- [ ] **Step 2: Run them.** App test command, `StoreLauncherTests`. Expected: compile error, then FAIL.
-- [ ] **Step 3: Implement.** `FermataApp.openStore` calls `StoreLauncher`, and the `fatalError` goes.
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit, and delete the backlog entry in it.** `git commit -m "fix(app): explain a mail database that won't open instead of crashing"`
+- [x] **Step 2: Run them.** App test command, `StoreLauncherTests`. Expected: compile error, then FAIL.
+- [x] **Step 3: Implement.** `FermataApp.openStore` calls `StoreLauncher`, and the `fatalError` goes.
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit, and delete the backlog entry in it.** `git commit -m "fix(app): explain a mail database that won't open instead of crashing"`
 
 ## Task 2.0c: Dates roll over at midnight
 
@@ -210,14 +210,14 @@ From the backlog: in store mode `AppModel.now` is the launch time, so after midn
 }
 ```
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `dayChangeMovesNow`: post `.NSCalendarDayChanged` on a private centre, so `tick` gets the injected date.
   - `wakeMovesNow`: the same, for `NSWorkspace.didWakeNotification` on the workspace centre.
   - `todayFollowsTheClock`: a store-mode `AppModel` at 1 Dec 2026, 23:59 (America/Los_Angeles), and a message from 1 Dec, 09:00. The list's section is "Today". After a tick to 2 Dec, 00:01, it is "Yesterday", and the Today rail's date label reads "Wed 2 Dec".
-- [ ] **Step 2: Run them.** App test command, `DayClockTests`. Expected: compile error, then FAIL.
-- [ ] **Step 3: Implement.** Anything cached by `now` (the list cache's day sections) is rebuilt on a tick.
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit, and delete the backlog entry in it.** `git commit -m "fix(app): move Today and the date labels on at midnight"`
+- [x] **Step 2: Run them.** App test command, `DayClockTests`. Expected: compile error, then FAIL.
+- [x] **Step 3: Implement.** Anything cached by `now` (the list cache's day sections) is rebuilt on a tick.
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit, and delete the backlog entry in it.** `git commit -m "fix(app): move Today and the date labels on at midnight"`
 
 ## Task 2.0d: The sanitiser models raw-text elements
 
@@ -227,15 +227,15 @@ From the backlog: `<style><a title="</style><img onerror=…>">` comes out as a 
 
 The rule, from the HTML parsing standard: the content of `script`, `style`, `xmp`, `iframe`, `noembed`, `noframes`, `noscript` and `plaintext` (raw text), and of `textarea` and `title` (escapable raw text), runs to the first matching end tag, case-insensitive, with no markup inside. `plaintext` runs to the end of the document.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `rawTextEndsAtItsEndTag` (one case per element above): `<E><a title="</E><img src=x onerror=alert(1)>">` → the output contains no `onerror` and no `alert(`.
   - `keptStyleTextHasNoMarkup`: the text inside any `style` element left in the output contains no `<`.
   - `endTagMatchIsCaseInsensitive`: `<STYLE>x</sTyLe><img onerror=y>` → no `onerror`.
   - `plaintextRunsToTheEnd`: `<plaintext><img onerror=x>` → no `<img` element in the output.
-- [ ] **Step 2: Run them.** `TZ=America/Los_Angeles swift test --package-path Packages/FermataSync --filter "HTMLSanitizerTests|HostileHTMLTests"` Expected: FAIL on the raw-text cases.
-- [ ] **Step 3: Implement** in the sanitiser's tokenizer. The existing hostile-HTML time limits still hold.
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit, and delete the backlog entry in it.** `git commit -m "fix(sync): end raw-text elements where a browser does when sanitising"`
+- [x] **Step 2: Run them.** `TZ=America/Los_Angeles swift test --package-path Packages/FermataSync --filter "HTMLSanitizerTests|HostileHTMLTests"` Expected: FAIL on the raw-text cases.
+- [x] **Step 3: Implement** in the sanitiser's tokenizer. The existing hostile-HTML time limits still hold.
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit, and delete the backlog entry in it.** `git commit -m "fix(sync): end raw-text elements where a browser does when sanitising"`
 
 ## Task 2.0e: The two Review Focus tests assert what their names say
 
@@ -243,16 +243,16 @@ From the backlog: RF1-4's test (`queryOperatorsAreTakenLiterally`) only checks t
 
 **Files:** `Packages/FermataCore/Tests/FermataCoreTests/SearchIndexTests.swift`, `Packages/FermataSync/Tests/FermataSyncTests/SyncEngineTests.swift`. No production code is expected to change.
 
-- [ ] **Step 1: Strengthen the tests.**
+- [x] **Step 1: Strengthen the tests.**
   - `queryOperatorsAreTakenLiterally` saves one message per case, with these subjects: "Meeting AND lunch", "Tea OR x coffee", "Do NOT x-ray it", "Plan a-b", "Draft (x version", "subject:x review", "Say \"unclosed quote". Each search text (`AND`, `OR x`, `NOT x`, `a-b`, `(x`, `subject:x`, `"unclosed`) finds the message whose subject contains it. `"` and `*` alone find nothing and don't throw (words with no letter or digit are dropped, a phase 1 ruling).
   - Both RF1-3 tests save a `Snooze` for the message's Message-ID before the pass. After it, `snapshot().snoozes` still holds that snooze, and its `messageIDHeader` equals the surviving row's.
-- [ ] **Step 2: Run them.** Package test commands (`SearchIndexTests`; `SyncEngineTests`). Expected: PASS. These describe existing behaviour, so prove each can fail by mutation:
+- [x] **Step 2: Run them.** Package test commands (`SearchIndexTests`; `SyncEngineTests`). Expected: PASS. These describe existing behaviour, so prove each can fail by mutation:
   - quote nothing in the query builder, so `NOT x` excludes x;
   - delete the account's snoozes in `removeOrphanedMessages`.
 
   Each mutation must make its test fail. Restore the code afterwards.
-- [ ] **Step 3: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 4: Commit, and delete the backlog entry in it.** `git commit -m "test(store): make the search and moved-message tests check what they claim"`
+- [x] **Step 3: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 4: Commit, and delete the backlog entry in it.** `git commit -m "test(store): make the search and moved-message tests check what they claim"`
 
 ## Task 2.0f: Folders under each account
 
@@ -303,7 +303,7 @@ extension MailStore {
 
 `outbox` columns: `id` (UUID), `account_id`, `position` (integer, the order), `kind` and `origin` and `state` (JSON), `needs_approval`, `approved_at`, `not_before`, `attempts`, `created_at`, `modified_at`. `markDone` works out the result from the action's kind (an archive drops the inbox copy, a flag sets the flag column) and writes it in the same transaction (call 1).
 
-- [ ] **Step 1: Write the failing tests** (`OutboxStoreTests`, on a database file so a reload is real):
+- [x] **Step 1: Write the failing tests** (`OutboxStoreTests`, on a database file so a reload is real):
   - `enqueuedActionsReloadInOrder`: an archive, a flag and a send, each with an agent origin or `needsApproval` set. A new `MailStore` on the same file returns the same three, equal field for field, in the same order.
   - `nextRunnableSkipsWhatCannotRunYet`, in queue order:
     - A awaits approval;
@@ -316,10 +316,10 @@ extension MailStore {
   - `interruptedActionsAreQueuedAgain`: a `.running` action becomes `.queued` after `requeueInterrupted`.
   - `outboxIsFermataOnlyState`: the schema test lists `outbox` (UUID key, `modified_at`).
   - `awaitingApprovalIsOneRule` (app): `SidebarCounts` and `ApprovalsModel` agree with `isAwaitingApproval` on the fixture outbox.
-- [ ] **Step 2: Run them.** Package test command (`OutboxStoreTests`, `StoreMigrationTests`), then the app command (`SidebarCountsTests`, `ApprovalsModelTests`). Expected: compile errors, then FAIL.
-- [ ] **Step 3: Implement.** `kind` gets a new label or key only where the coding test (task 1.0a) still passes.
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit, and delete the backlog entry in it.** `git commit -m "feat(store): add the outbox table with ordered, approvable actions"`
+- [x] **Step 2: Run them.** Package test command (`OutboxStoreTests`, `StoreMigrationTests`), then the app command (`SidebarCountsTests`, `ApprovalsModelTests`). Expected: compile errors, then FAIL.
+- [x] **Step 3: Implement.** `kind` gets a new label or key only where the coding test (task 1.0a) still passes.
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit, and delete the backlog entry in it.** `git commit -m "feat(store): add the outbox table with ordered, approvable actions"`
 
 ## Task 2.2: Outbox runner and actions on screen
 
@@ -373,7 +373,7 @@ extension MailStore {
   - "This account has no Trash mailbox."
   - "The server refused the change."
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
 
   `OutboxOverlayTests` (FermataCore):
   - `pendingArchiveHidesTheMessageFromItsInbox`
@@ -393,10 +393,10 @@ extension MailStore {
   - `archiveEnqueuesOneActionAndUpdatesTheList`
   - `toolbarActionsActOnTheSelection`
   - `failureShowsTheNotice`
-- [ ] **Step 2: Run them.** Package test commands, then the app command for `MailActionsTests`. Expected: compile errors, then FAIL.
-- [ ] **Step 3: Implement.** The overlay runs inside `snapshot()`'s read transaction.
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0, and the boundary check still finds no networking API in `App/Fermata`.
-- [ ] **Step 5: Commit in two parts.** `git commit -m "feat(sync): replay the outbox per account with retries"` for `FermataCore` and `FermataSync`, then `git commit -m "feat(mail): archive, delete, flag and mark mail through the outbox"`.
+- [x] **Step 2: Run them.** Package test commands, then the app command for `MailActionsTests`. Expected: compile errors, then FAIL.
+- [x] **Step 3: Implement.** The overlay runs inside `snapshot()`'s read transaction.
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0, and the boundary check still finds no networking API in `App/Fermata`.
+- [x] **Step 5: Commit in two parts.** `git commit -m "feat(sync): replay the outbox per account with retries"` for `FermataCore` and `FermataSync`, then `git commit -m "feat(mail): archive, delete, flag and mark mail through the outbox"`.
 
 ## Task 2.3: IMAP write path and SMTP send
 
@@ -451,7 +451,7 @@ Replies map to `BackendError` as follows:
 | 552, or over the EHLO `SIZE` | `.permanent`, "This message is larger than iCloud accepts (27 MB)." |
 | Other 5xx | `.permanent` |
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
 
   `MIMEBuilderTests` (**RF2-5**):
   - `nonASCIIHeadersAreEncoded`: From "Tadej Golobič", subject "Poročilo za šolo ✅" → RFC 2047 encoded-words, no header line over 78 characters.
@@ -477,12 +477,12 @@ Replies map to `BackendError` as follows:
   - `draftReplacesOlderCopies`: APPEND, then the older UIDs with the same Message-ID are expunged.
   - **RF-1** `sentCopyFoundMeansNotSentAgain`: Sent already holds the Message-ID, so `send` returns its ID and no SMTP connection is opened.
   - `sendAppendsWhenTheServerKeepsNoCopy`: there is no copy after the 5 s wait (`ManualClock`), so the backend APPENDs one to Sent.
-- [ ] **Step 2: Run them.** `TZ=America/Los_Angeles swift test --package-path Packages/FermataSync --filter "MIMEBuilderTests|SMTPSessionTests|IMAPWriteTests"` Expected: compile errors, then FAIL.
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run them.** `TZ=America/Los_Angeles swift test --package-path Packages/FermataSync --filter "MIMEBuilderTests|SMTPSessionTests|IMAPWriteTests"` Expected: compile errors, then FAIL.
+- [x] **Step 3: Implement.**
   - SMTP is reached through a `SMTPConnector` with the same `.network` and `.channel(open:ready:)` cases as `IMAPConnector`.
   - Header searches quote the Message-ID as an IMAP string.
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0, including the iOS build of `FermataSync`.
-- [ ] **Step 5: Commit in three parts.**
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0, including the iOS build of `FermataSync`.
+- [x] **Step 5: Commit in three parts.**
   1. `git commit -m "feat(sync): build outgoing MIME messages"`
   2. `git commit -m "feat(sync): send mail over SMTP"`
   3. `git commit -m "feat(sync): apply flags, moves and drafts over IMAP"`
@@ -517,7 +517,7 @@ extension MailStore {
 - The Snooze menu: "Later Today" (+3 h), "Tomorrow" (08:00), "This Weekend" (Saturday 08:00), "Next Week" (Monday 08:00), "Choose…".
 - The banner: "Sending…" with "Undo" (⌘Z), for 10 s.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
 
   Snooze:
   - `snoozedMessageLeavesTheInboxUntilDue`: it shows under Snoozed and not in All Inboxes.
@@ -530,10 +530,10 @@ extension MailStore {
   - `undoInsideTheWindowNeverSends`: `cancel` at 9.9 s returns `true`, and the draft is back in Drafts.
   - `undoAfterTheWindowIsRefused`: `cancel` returns `false` once the action has started.
   - **RF2-3** `quitInsideTheWindowSendsOnNextLaunchOnce`: the runner stops at 5 s, a new runner starts at 60 s, and the backend counts one `send`.
-- [ ] **Step 2: Run them.** Package test commands (`SnoozeStoreTests`, `UndoSendTests`), then the app command (`MessageListModelTests`, `ReadingPaneModelTests`). Expected: compile errors, then FAIL.
-- [ ] **Step 3: Implement.** The list re-sorts when the earliest snooze falls due (one timer, rescheduled as snoozes change).
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit in two parts.** `git commit -m "feat(mail): snooze messages until a chosen time"`, then `git commit -m "feat(mail): hold each send for ten seconds so it can be undone"`.
+- [x] **Step 2: Run them.** Package test commands (`SnoozeStoreTests`, `UndoSendTests`), then the app command (`MessageListModelTests`, `ReadingPaneModelTests`). Expected: compile errors, then FAIL.
+- [x] **Step 3: Implement.** The list re-sorts when the earliest snooze falls due (one timer, rescheduled as snoozes change).
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit in two parts.** `git commit -m "feat(mail): snooze messages until a chosen time"`, then `git commit -m "feat(mail): hold each send for ten seconds so it can be undone"`.
 
 ## Task 2.5: Compose, real
 
@@ -556,18 +556,18 @@ enum HTMLWriter {
 }
 ```
 
-- [ ] **Step 1: Decide TextKit 1 or 2.** Build a throwaway TextKit 2 editor with the free-times attachment. Check `NSTextView.textLayoutManager` after the attachment is inserted, to see whether something silently drops the view to TextKit 1. Record the outcome and the choice as a ruling. Expected: one of the two works with the attachment shown.
-- [ ] **Step 2: Write the failing tests** (`HTMLWriterTests`):
+- [x] **Step 1: Decide TextKit 1 or 2.** Build a throwaway TextKit 2 editor with the free-times attachment. Check `NSTextView.textLayoutManager` after the attachment is inserted, to see whether something silently drops the view to TextKit 1. Record the outcome and the choice as a ruling. Expected: one of the two works with the attachment shown.
+- [x] **Step 2: Write the failing tests** (`HTMLWriterTests`):
   - `boldItalicUnderlineAndLinks`
   - `listsBecomeListElements`
   - `pastedFontsAndColoursAreDropped`
   - `plainTextTwinKeepsParagraphsAndLinks`: "text (https://…)".
   - `freeTimesBlockBecomesAList`
   - `outputSurvivesOurSanitiser`: the sanitiser changes nothing in what the writer produces.
-- [ ] **Step 3: Run them.** App test command, `HTMLWriterTests`. Expected: compile error, then FAIL.
-- [ ] **Step 4: Implement.**
-- [ ] **Step 5: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 6: Commit.** `git commit -m "feat(compose): edit rich text and write it as clean HTML"`
+- [x] **Step 3: Run them.** App test command, `HTMLWriterTests`. Expected: compile error, then FAIL.
+- [x] **Step 4: Implement.**
+- [x] **Step 5: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 6: Commit.** `git commit -m "feat(compose): edit rich text and write it as clean HTML"`
 
 ### Task 2.5b: Drafts, reply, reply all, forward, and send
 
@@ -609,7 +609,7 @@ enum ReplyBuilder {
 - The quote header: "On Thu 3 Dec 2026, at 09:42, Ana Novak wrote:".
 - A failed send leaves the draft in Drafts, marked "Not sent: <reason>", with "Try Again".
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `DraftStoreTests`:
     - `draftRoundTrips`
     - `draftIsFermataOnlyState`: the schema list gains `draft`.
@@ -625,10 +625,10 @@ enum ReplyBuilder {
     - `closingQueuesOneSaveDraft`
     - `sendQueuesASendTenSecondsOut`
     - `failedSendShowsNotSent`
-- [ ] **Step 2: Run them.** Package test command, then the app command. Expected: compile errors, then FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit in two parts.** `git commit -m "feat(store): keep drafts as their own records"`, then `git commit -m "feat(compose): reply, reply all, forward and send from drafts"`.
+- [x] **Step 2: Run them.** Package test command, then the app command. Expected: compile errors, then FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit in two parts.** `git commit -m "feat(store): keep drafts as their own records"`, then `git commit -m "feat(compose): reply, reply all, forward and send from drafts"`.
 
 ### Task 2.5c: Attachments and recipient suggestions
 
@@ -653,16 +653,16 @@ struct RecipientSuggestions {
 
 **Copy:** "This message is larger than iCloud accepts (27 MB)." shows under the attachments when the total reaches the server's `SIZE`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `matchesNameWordsAndAddressStart`: "nov" finds "Ana Novak", and "ana@" finds her address.
   - `peopleYouWroteToComeFirst`
   - `diacriticsAreIgnored`: "golobic" finds "Golobič".
   - `attachmentIsCopiedAndRemovedAfterSend`
   - `oversizeMessageWarns`
-- [ ] **Step 2: Run them.** App test command. Expected: compile errors, then FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit.** `git commit -m "feat(compose): attach files and suggest recipients from past mail"`
+- [x] **Step 2: Run them.** App test command. Expected: compile errors, then FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit.** `git commit -m "feat(compose): attach files and suggest recipients from past mail"`
 
 ## Task 2.6: Keyboard map
 
@@ -684,14 +684,14 @@ struct RecipientSuggestions {
 | Search | ⌘K | Load Remote Content | ⇧⌘I |
 | Next / Previous Message | ↓ / ↑ | Undo Send | ⌘Z (while the banner shows) |
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `noTwoActionsShareAShortcut`
   - `everyToolbarActionHasAShortcut`: the reading pane's toolbar actions and the list's actions are all in the map.
   - `shortcutsPaneListsTheWholeMap`
-- [ ] **Step 2: Run them.** App test command, `KeyboardMapTests`. Expected: compile error, then FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit.** `git commit -m "feat(app): add the keyboard map and list it in Settings"`
+- [x] **Step 2: Run them.** App test command, `KeyboardMapTests`. Expected: compile error, then FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit.** `git commit -m "feat(app): add the keyboard map and list it in Settings"`
 
 ## Task 2.7: Remote-content allow list
 
@@ -725,7 +725,7 @@ The document starts with the CSP `<meta>`, then `<meta http-equiv="x-dns-prefetc
 
 **Copy:** the bar reads "Remote content is blocked to protect your privacy.", with the buttons "Load remote content" and "Always for this sender". The second button shows only when the message passed authentication.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `unlistedSenderLoadsNothing`: phase 1's RF1-2 pages, rendered as `.blocked`, still record no load.
   - `listedSenderLoadsImagesOnly`: with a test scheme in `imageSchemes`, an `img` loads. A `script`, an `iframe`, a CSS `@font-face`, a `video` and a `<link>` from the same scheme do not.
   - `scriptsNeverRunForAListedSender`
@@ -734,10 +734,10 @@ The document starts with the CSP `<meta>`, then `<meta http-equiv="x-dns-prefetc
   - `alwaysIsOfferedOnlyForAuthenticatedSenders`
   - `allowListIsFermataOnlyState`: the schema test lists `remote_content_sender`.
   - `allowListSurvivesARelaunch`
-- [ ] **Step 2: Run them.** Package test command (`RemoteContentStoreTests`, `StoreMigrationTests`), then the app command (`RemoteContentTests`, `MessageBodyViewTests`). Expected: compile errors, then FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit, and delete the two backlog entries in it.** `git commit -m "feat(mail): load remote images for senders you allow"`
+- [x] **Step 2: Run them.** Package test command (`RemoteContentStoreTests`, `StoreMigrationTests`), then the app command (`RemoteContentTests`, `MessageBodyViewTests`). Expected: compile errors, then FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit, and delete the two backlog entries in it.** `git commit -m "feat(mail): load remote images for senders you allow"`
 
 Whether WebKit prefetches DNS for links at all stays untested: no headless test can see a DNS lookup. The control meta turns it off either way.
 
@@ -763,17 +763,17 @@ public protocol PartFetching: Sendable {
 }
 ```
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `inlinePartsAreFetchedByContentID` (IMAP transcript): a `multipart/related` message with two images. Two parts come back with their Content-IDs, and an SVG part is skipped.
   - `oversizeInlinePartIsSkipped`: an image over 2 MiB.
   - `sanitiserKeepsCidSources`: `<img src="cid:logo@x">` survives sanitising.
   - `cidImagesBecomeDataURLs`: in the document, the `src` is `data:image/png;base64,…`.
   - `unknownCidIsTreatedAsBlocked`: it gets 2.7b's placeholder rule.
   - `inlineImagesLoadNothingRemote`: a WebKit test with a recording scheme handler. The page shows the image and records no load.
-- [ ] **Step 2: Run them.** Package, then app commands. Expected: compile errors, then FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit.** `git commit -m "feat(mail): show inline images from the message's own parts"`
+- [x] **Step 2: Run them.** Package, then app commands. Expected: compile errors, then FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit.** `git commit -m "feat(mail): show inline images from the message's own parts"`
 
 ### Task 2.7b: A blocked remote image never shows a broken-image icon
 
@@ -787,17 +787,17 @@ Found in the phase 1 live check, with 2.7a.
 - Any other image, including tracking pixels, collapses (`display: none`).
 - "Load remote content" puts the sources back.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `blockedImagesHaveNoSource`
   - `sizedImageBecomesAPlaceholder`: `width=120 height=40` becomes a 120 × 40 box with the alt text.
   - `unsizedImageCollapses`
   - `trackingPixelCollapses`: 1 × 1.
   - `loadingRemoteContentRestoresSources`
   - `noBrokenImageIsDrawn`: a WebKit test. After load, `evaluateJavaScript` finds no `img` that is complete with `naturalWidth == 0` and visible.
-- [ ] **Step 2: Run them.** App test command, `RemoteContentTests`. Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit.** `git commit -m "fix(mail): collapse blocked images instead of drawing them broken"`
+- [x] **Step 2: Run them.** App test command, `RemoteContentTests`. Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit.** `git commit -m "fix(mail): collapse blocked images instead of drawing them broken"`
 
 ## Task 2.8: Open a received attachment
 
@@ -848,7 +848,7 @@ extension SyncEngine {
   - "Connect to the internet to open “<name>” for the first time."
   - "“<name>” is no longer on the server."
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
 
   FermataSync:
   - `attachmentsCarryTheirSection`: in `multipart/mixed` with text and two attachments, the attachments are parts "2" and "3"; nested parts are "2.1".
@@ -863,10 +863,10 @@ extension SyncEngine {
   - `firstOpenDownloadsThenOpens`
   - `offlineFirstOpenSaysSo`: a transient error gives the copy above.
   - `removingAnAccountDeletesItsFiles`
-- [ ] **Step 2: Run them.** Package test commands (`AttachmentDownloadTests`, `MIMEParserTests`, `IMAPBackendTests`), then the app command (`AttachmentOpenerTests`, `SyncControllerTests`). Expected: compile errors, then FAIL.
-- [ ] **Step 3: Implement,** including the entitlement in `project.yml`, then regenerate.
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit in two parts.** `git commit -m "feat(sync): fetch an attachment's part on first open"`, then `git commit -m "feat(mail): open and save received attachments"`. Delete the backlog entry in the first.
+- [x] **Step 2: Run them.** Package test commands (`AttachmentDownloadTests`, `MIMEParserTests`, `IMAPBackendTests`), then the app command (`AttachmentOpenerTests`, `SyncControllerTests`). Expected: compile errors, then FAIL.
+- [x] **Step 3: Implement,** including the entitlement in `project.yml`, then regenerate.
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit in two parts.** `git commit -m "feat(sync): fetch an attachment's part on first open"`, then `git commit -m "feat(mail): open and save received attachments"`. Delete the backlog entry in the first.
 - [ ] **Step 6: Live check (owner).** Open a PDF attachment: Preview shows it. Open it again with Wi-Fi off: it still opens. Save a copy to the Desktop. If Preview can't read the file from Fermata's container (macOS protects app containers), the open path changes to an in-app Quick Look preview; record that as a ruling.
 
 ---
@@ -875,7 +875,7 @@ extension SyncEngine {
 
 `PLAN.md`: one full day of iCloud mail is handled in Fermata only, and actions taken with the network off apply after reconnecting.
 
-- [ ] Run `scripts/check.sh`. Expected: exit 0.
+- [x] Run `scripts/check.sh`. Expected: exit 0.
 - [ ] **Owner, live:** a working day of iCloud mail in Fermata only: read, mark unread, archive, delete, flag, snooze, reply, reply all, forward, and a new message with an attachment, sent once with "Undo" used. Each change shows on the phone.
 - [ ] **Owner, live:** with Wi-Fi off:
   - archive two messages;
@@ -893,6 +893,67 @@ extension SyncEngine {
 - [ ] **Owner, live:** leave Fermata open past midnight. Today and the date labels move on without a relaunch.
 - [ ] Record the outcome under "Done-when result" and get the owner's sign-off before phase 3 starts.
 
+## Execution notes
+
+Implemented 2026-12-01 to 2026-12-02 on branch `phase-2-actions-compose`, in the order "How this plan is staged" gives. Every task passed `scripts/check.sh`. A fresh-context review of the whole branch found 1 critical, 10 important and 15 minor issues, and set 9 aside. At the owner's choice the critical and all ten important ones were fixed in one pass, each with a failing test first, or a mutation check where the failing run was only a compile error. After the fix pass `scripts/check.sh` passes: FermataCore 65, FermataSync 148, FermataAgent 4, app 179, and the iOS builds.
+
+**Decisions taken during execution** (deviations from this plan, with what each costs if wrong):
+
+*Errors, start-up and the sanitiser (2.0a–2.0f)*
+- **A TLS failure other than an untrusted certificate** (an old protocol, a failed handshake) reads "Couldn't set up a secure connection to the server." The plan had only the certificate's copy. Both are permanent.
+- **Only a failing header pass marks the account row.** A body that fails on its own doesn't; `runPass` is split into `syncHeaders` and `downloadBodies`.
+- **The newer-schema alert also says "Quit",** since the app quits after either alert.
+- **Kept raw-text elements** (style, textarea, title, xmp) copy their content to the first real end tag with every `<` written `&lt;`: inside SVG or MathML a style element holds markup. Cost: CSS that uses `<` (range media queries) stops working in a message's style block. `noscript` is not treated as raw text: its tags go and its content is sanitised as markup. `plaintext` escapes the rest of the document.
+- **The midnight test builds its dates in the fixture time zone,** the one the app's labels use, not Los Angeles as the plan wrote.
+
+*Outbox and actions (2.1–2.4)*
+- **`outbox.state` is plain text** ("queued", "running", "done", "failed") with `failure_reason` beside it, not JSON, so `nextRunnable` filters in SQL.
+- **The overlay.** Archive moves the Inbox copies to Archive; delete moves every copy to Trash; move leaves one copy, in the destination. `markDone` writes the result into the synced rows in the same transaction. An action awaiting approval has no effect on screen. Cost: between done and the next pass an archived message shows in no mailbox.
+- **Every IMAP write selects its mailbox again** and leaves alone a copy whose UIDVALIDITY changed. Cost: one SELECT per action.
+- **Without MOVE,** the backend searches the destination for each Message-ID, copies only what is missing, then stores `\Deleted` and UID EXPUNGEs just those UIDs. Cost: replaying a message with no Message-ID can leave two copies.
+- **Drafts and Sent are found by LIST on each save or send,** not cached, and a draft's new server copy by SEARCH after the APPEND, not by APPENDUID. Cost: one round trip per send.
+- **SMTP.** Implicit TLS on 465 (answer 1). EHLO names the client `[127.0.0.1]`, so the Mac's host name stays out of every message's trace headers. 535 and 534 mean "Needs sign-in"; SIZE and 552 give "This message is larger than iCloud accepts (27 MB)."; any other 5xx is permanent and 4xx transient. IMAP's `ResponseQueue` became the generic `ReplyQueue<Element>`, used by both protocols.
+- **The IMAP connection takes turns** (review, critical). The sync worker, the outbox runner and part fetches share one `IMAPBackend`, whose `perform` now serves callers first come first served; `ReplyQueue` refuses a second reader instead of dropping the first.
+- **A send that SMTP accepted is not sent again** while the app runs (review): a retry only finishes the copy in Sent. Cost: a crash in that window can still resend on a server that keeps no copy of its own.
+- **Only a failing send steps aside** (review). It gets its own retry time, 30 s doubling to 30 min, so other actions go on, and new work cuts a backoff short. Sends never fail for good, so an offline send goes out later; after 3 tries the notice reads "Couldn't send “X” yet. Fermata keeps trying." Cost: a send that can never get through keeps trying.
+- **Mail goes out from the bare address, with no display name.** The account's display name is "iCloud" and there is no name setting yet. A question for the owner.
+- **The draft table came with 2.4, not 2.5b,** because undo send sends a stored draft. Snooze is a direct store write (answer 2), not an outbox action; a returned snooze sorts by its return time. "Later Today" is always 3 hours on. Cost: late at night it lands after midnight.
+
+*Compose (2.5)*
+- **TextKit 1.** A probe found TextKit 2 stays on with the free-times block and with lists, but phase 0 found its view provider never loads the block, and TextKit 1 has every attribute 2.5a needs. Cost: the older stack may need replacing later.
+- **Quotes carry a Fermata attribute** and are written as one blockquote; list markers are text, which the writer strips. A reopened draft imports its HTML and quote marks don't survive that, so after Undo a reply's quote becomes plain indented text.
+- **Compose is a window per draft.** New Message, Reply, Reply All and Forward save a draft first and open it. A restored window whose draft is gone starts a new one, never the fixture draft.
+- **The To, Cc and Bcc rows became editable** (phase 0 left them static). An address typed but not confirmed is committed on Send, and Send with no recipient shows "Add at least one recipient." (review).
+- **Replies go to Reply-To** when a message names one (review). Migration `v2-reply-to` adds the column. Cost: mail synced before this has no Reply-To until its mailbox resyncs.
+- **Forward attaches the original's files** (review), fetching any not opened yet. This overturns the 2.5b deferral.
+- **"Open Draft" on the notice for a failed or stalled send; "Edit Draft" for a message in Drafts** (review). Edit Draft opens the local draft, or starts one from the server copy with its Message-ID.
+- **Sent shows the sent text** (review). A row known only from Drafts takes the headers of a copy merged in from another mailbox, and its body is fetched again.
+- **Recipient suggestions are built in memory** from the messages on screen, once per list change. Cost: a scan of every message per change (backlog).
+- **The size warning uses iCloud's limit from the 2026-12-01 probe** (28,319,744 bytes); the send itself checks the server's live SIZE.
+- **The user-selected files entitlement came with 2.5c, not 2.8,** since attaching a picked file needs it. Attached files are copied to `Application Support/Fermata/Drafts/<draft ID>/` and removed after the send or on Discard.
+
+*Keyboard (2.6)*
+- **Delete is ⌫ in the message list only.** The review found that ⌘⌫ as a menu key trashed the selected message while typing in Compose. The Message menu now works only while the main window has focus. Cost: that scoping is checked live, not by a unit test.
+- **Search is ⌥⌘F, Apple Mail's, not the mock's ⌘K,** which Compose uses for Add Link (answer 4). ⌃⌘S snoozes until tomorrow 08:00. Bulleted and numbered lists are ⇧⌘7 and ⇧⌘8; Apple Mail has none. Settings gained a Shortcuts pane listing every key.
+
+*Message bodies (2.7, 2.7a, 2.7b)*
+- **The policy's two metas open the document** (the CSP, then DNS prefetching off), before anything from the message. Whether WebKit would prefetch at all is untested.
+- **An allowed message gets its own CSP and rule list,** which let images over https through; scripts, frames, fonts, media and stylesheets stay blocked. "Load remote content" lasts for the message while the app runs. "Always for this sender" is offered only for mail that passed authentication, and a listed sender's images load only for such mail (review).
+- **Inline images** are `image/*` parts with a Content-ID, never SVG, at most 2 MiB each and 10 MiB in all. They are fetched when a body with `cid:` is shown and kept while the app runs. Cost: offline, a message not opened online shows placeholders.
+- **A blocked image is rewritten, not left as an empty `<img>`.** One sized at least 2 × 2 px becomes a light box holding its alt text; any other goes. Cost: an image sized only by CSS collapses while blocked.
+
+*Attachments (2.8)*
+- **Each attachment gets its own folder,** `Application Support/Fermata/Attachments/<account>/<message>/<attachment>/<name>` (review), so two files with one name don't overwrite each other and each keeps its name. They go with the account.
+- **A single-part message that isn't text is listed without downloading only when it is over 1 MiB;** a smaller one downloads with its message.
+- **The reading pane had no attachment row.** Chips now show under HTML and plain bodies: a click opens, and the context menu has Open and Save Attachment….
+
+*Build and tests*
+- **Migrations run in the order the tasks added them** (v2-outbox, v2-draft, v2-remote-content, v2-attachment-part, v2-reply-to). One had been registered out of order; no database had applied a v2 migration.
+- **Where a test's RED was only a compile error, it was checked by mutation,** each restored from a backup copy.
+- **One flaky test** (a hostile attachment name) raced the worker's own body download. It now waits for the stored body.
+
+**Deferred from the final review:** the 15 minor findings and the items the reviewer set aside are in [`backlog.md`](backlog.md), under "From the phase 2 review (2026-12-02)". Three set-aside items stand as built: iCloud's search lag after an APPEND or COPY (the live send checks it), macOS's quarantine on opened attachments (the live PDF check confirms it), and no Bcc in the Drafts copy (a plan rule).
+
 ## Done-when result
 
-Not run yet.
+Not run yet. Built and tested; the owner's live checks above are still to run.
