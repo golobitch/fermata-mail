@@ -120,14 +120,16 @@ actor FakeMailBackend: MailBackend, MailPushing, PartFetching {
     // MARK: Parts (tasks 2.7a, 2.8)
 
     private var attachmentData = Data()
+    private var attachmentsByPart: [String: Data] = [:]
     private(set) var attachmentCalls: [String] = []
 
     func serveAttachment(_ data: Data) { attachmentData = data }
+    func serveAttachment(_ data: Data, for partRef: String) { attachmentsByPart[partRef] = data }
 
     func inlineParts(of message: RemoteMessage.ID) async throws -> [InlinePart] { [] }
 
     func attachment(partRef: String, of message: RemoteMessage.ID) async throws -> Data {
         attachmentCalls.append(partRef)
-        return attachmentData
+        return attachmentsByPart[partRef] ?? attachmentData
     }
 }

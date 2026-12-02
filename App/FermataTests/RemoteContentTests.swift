@@ -63,12 +63,24 @@ struct RemoteContentTests {
 
     @Test func listedSenderOrALoadOnceAllowsIt() throws {
         let model = try fixtureModel()
-        let message = try #require(model.messages.first)
+        var message = try #require(model.messages.first)
+        message.authentication = .pass
         #expect(RemoteContentDecision.mode(for: message, model: model) == .blocked)
         model.loadedRemoteContent.insert(message.id)
         #expect(RemoteContentDecision.mode(for: message, model: model) == .allowed)
         model.loadedRemoteContent = []
         model.remoteContentSenders = [message.from.address.uppercased()]
         #expect(RemoteContentDecision.mode(for: message, model: model) == .allowed, "addresses match whatever their case")
+    }
+
+    /// Final review I1: a forged From can't use a listed sender's place (plan call 9).
+    @Test func listedSenderNeedsAuthentication() throws {
+        let model = try fixtureModel()
+        var message = try #require(model.messages.first)
+        model.remoteContentSenders = [message.from.address.lowercased()]
+        for result: Message.AuthenticationResult? in [.fail, nil] {
+            message.authentication = result
+            #expect(RemoteContentDecision.mode(for: message, model: model) == .blocked, "\(String(describing: result))")
+        }
     }
 }

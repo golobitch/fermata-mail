@@ -1,11 +1,13 @@
 import FermataCore
 import SwiftUI
 
-/// Whether a message's remote images load (task 2.7): its sender is on the allow list, or the
-/// person loaded them for this message once.
+/// Whether a message's remote images load (task 2.7): the person loaded them for this message,
+/// or its sender is on the allow list and the message passed authentication, so a forged From
+/// can't use a listed sender's place (plan call 9, final review I1).
 enum RemoteContentDecision {
     static func mode(for message: Message, model: AppModel) -> RemoteContent {
         if model.loadedRemoteContent.contains(message.id) { return .allowed }
+        guard message.authentication == .pass else { return .blocked }
         let listed = Set(model.remoteContentSenders.map { $0.lowercased() })
         return listed.contains(message.from.address.lowercased()) ? .allowed : .blocked
     }

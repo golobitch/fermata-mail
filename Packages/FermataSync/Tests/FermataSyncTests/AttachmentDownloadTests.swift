@@ -46,6 +46,25 @@ struct AttachmentDownloadTests {
         await engine.stop()
     }
 
+    /// Final review I10: two attachments with one name keep their own files.
+    @Test func sameNameAttachmentsKeepTheirOwnFiles() async throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let (engine, backend, first) = try await setUp(filename: "invoice.pdf")
+        let second = FermataCore.Attachment(id: UUID(), messageID: first.messageID, filename: "invoice.pdf", mimeType: "application/pdf",
+                                            byteCount: 7, localPath: nil, partRef: "3")
+        try store.saveBody(MessageBody(id: UUID(), messageID: first.messageID, plainText: "", sanitizedHTML: nil), attachments: [first, second])
+        await backend.serveAttachment(Data("SECOND".utf8), for: "3")
+
+        let one = try await engine.download(first.id, into: folder)
+        let two = try await engine.download(second.id, into: folder)
+
+        #expect(one != two)
+        #expect(try Data(contentsOf: one) == Data("PDFDATA".utf8))
+        #expect(try Data(contentsOf: two) == Data("SECOND".utf8))
+        #expect(one.lastPathComponent == "invoice.pdf" && two.lastPathComponent == "invoice.pdf")
+        await engine.stop()
+    }
+
     @Test(arguments: [("../../evil.sh", "evil.sh"), ("", "Attachment"), (".hidden", "hidden"), ("a/b:c.txt", "c.txt")])
     func hostileFileNameStaysInItsFolder(_ name: String, _ expected: String) async throws {
         defer { try? FileManager.default.removeItem(at: folder) }

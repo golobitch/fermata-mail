@@ -73,7 +73,8 @@ public actor SyncEngine {
     }
 
     /// Task 2.8: the attachment's file, fetched on first open into
-    /// `<folder>/<account ID>/<message ID>/<safe name>` and read from there after.
+    /// `<folder>/<account ID>/<message ID>/<attachment ID>/<safe name>` and read from there after.
+    /// A folder per attachment keeps two of one name apart (final review I10).
     public func download(_ attachment: Attachment.ID, into folder: URL) async throws -> URL {
         guard let found = try store.attachment(attachment), let account = try store.accountID(ofMessage: found.messageID) else {
             throw BackendError.permanent(underlying: IMAPSessionError.noSuchMessage)
@@ -85,6 +86,7 @@ public actor SyncEngine {
         let data = try await backend.attachment(partRef: partRef, of: RemoteMessage.ID(rawValue: copy.remoteUID))
         let target = folder.appending(path: account.uuidString, directoryHint: .isDirectory)
             .appending(path: found.messageID.uuidString, directoryHint: .isDirectory)
+            .appending(path: found.id.uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
         let file = target.appending(path: Self.safeFileName(found.filename))
         try data.write(to: file)
