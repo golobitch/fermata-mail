@@ -59,7 +59,7 @@ Two things are done during the MVP so v2 is not a rewrite (they are constraints 
 
 - Unsubscribe through footer links and web forms.
 - Microsoft 365, Exchange, Yahoo, Proton and Fastmail presets.
-- Google OAuth verification, auto-update, onboarding, localisation. (Notarised release builds are no longer parked: see "Release builds" in section 9.)
+- Google OAuth verification, onboarding, localisation. (Notarised release builds and updates are no longer parked: see "Release builds" and "Updates" in section 9.)
 - Server-side send later, rules beyond sender rules, contacts sync, dark mode.
 
 ## 3. Architecture
@@ -210,7 +210,9 @@ Calls made by Claude, open to change before phase 0.
 | Message bodies | Text parts download in the background, newest first; attachments only when opened | Offline search covers body text. Decided by the owner, 2026-12-01 |
 | Snooze | Local only: the message stays in the server's inbox, Fermata hides it until the time, then shows it at the top of its inbox until it is opened | No server writes, and nothing is lost if the Mac is off at the snooze time; v2 syncs snoozes through CloudKit. Until then the phone still shows snoozed mail. Decided by the owner, 2026-12-01 |
 | Name on sent mail | Set per account in Accounts settings. While it is empty, mail goes out from the bare address | An account's display name labels the account ("iCloud"), not the person. Decided by the owner, 2026-12-02 |
-| Release builds | A `v*` tag builds the app for Apple silicon, signs it with Developer ID, notarises it and publishes it as a GitHub release, the way the owner's Keber app does (`docs/releasing.md`) | Taken out of "Parked" by the owner, 2026-12-02. Auto-update and wider distribution stay parked |
+| Release builds | A `v*` tag builds the app for Apple silicon, signs it with Developer ID, notarises it and publishes it as a GitHub release, the way the owner's Keber app does (`docs/releasing.md`) | Taken out of "Parked" by the owner, 2026-12-02. Wider distribution stays parked; for updates see "Updates" |
+| Updates | Check for Updates, in the app menu and in About Fermata, uses Sparkle. It reads the feed published with the latest GitHub release, checks the update's EdDSA signature and installs it in place. Fermata looks only when the person asks: no automatic or background checks, and no system profile sent | Decided by the owner, 2026-12-02. A check is one request to GitHub, which sees the Mac's IP address and Fermata's version. Each release is signed with the owner's update key (`docs/releasing.md`) |
+| About Fermata | Its own window: icon, name, version and build, a few lines on what Fermata is, Check for Updates, Acknowledgements, and a link to the project on GitHub. Acknowledgements shows the licence, and any NOTICE, of every package the app links | Decided by the owner, 2026-12-02. Apache 2.0 asks for both to travel with the binaries; `scripts/acknowledgements.sh` keeps the list current and `scripts/check.sh` fails when it falls behind |
 | Sweep and Find | In the MVP, built as phase 6b after Subscriptions. Both are free | Asked for by the owner, 2026-12-02, after a design exploration of what people dislike in mail apps. "Never again" reuses the unsubscribe machinery |
 | The word "sweep" | Means the Sweep screen (section 11) only. What Subscriptions does to ticked senders is an "unsubscribe run", and the agent tool is `propose_unsubscribe_run` | Two meanings of one word would confuse both the interface and this spec. Call by Claude, 2026-12-02 |
 
