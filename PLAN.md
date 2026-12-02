@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Tasks use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build a native macOS mail and calendar client with a shared local store, header-based unsubscribe sweeps, and a local MCP server with an approval queue.
+**Goal:** Build a native macOS mail and calendar client with a shared local store, header-based unsubscribe runs, Sweep and Find, and a local MCP server with an approval queue.
 
 **Architecture:** Four layers: App (SwiftUI/AppKit) reads only the local SQLite store and writes actions to an outbox; a UI-free sync engine is the only code that talks to providers, through one backend interface with two implementations (Google APIs; IMAP/SMTP/CalDAV). Agents reach the app through a stdio MCP shim that relays to the running app, which enforces every rule.
 
@@ -251,16 +251,33 @@ public struct OutboxAction: Codable, Sendable, Identifiable {
 
 ## Phase 6: Subscriptions
 
-**Goal:** A sweep that unsubscribes by header and checks that it worked.
+**Goal:** An unsubscribe run that works by header and checks that it worked.
 
 - [ ] **6.1 Schema and aggregation.** `subscription`, `sender_rule`; group by `List-Id` then From; 30-day count and opened count. Proof: aggregation tests on fixture messages.
 - [ ] **6.2 Method classification.** `ListHeaders.swift` returns one of: one click, by email, not automated, block only (authentication failed). Proof: table-driven header tests covering each row of the spec's method table.
 - [ ] **6.3 `Unsubscriber`.** One-click POST with body `List-Unsubscribe=One-Click`; mailto send from the receiving account. Proof: stub-server tests for the safety rules: HTTP refused, cross-host redirect refused, no cookies sent, 10 s timeout marks "failed".
 - [ ] **6.4 `Watcher`.** 10-day window; mail after it sets "still mailing" and adds a skip-inbox rule; none sets "quiet". Proof: injected-clock tests for inside, after, and no-mail cases.
 - [ ] **6.5 Sender rules in the engine.** Skip-inbox and block applied on arrival. Proof: engine test.
-- [ ] **6.6 Subscriptions screen, real.** List, filters, pre-selection, sweep through the outbox, "also archive" option, last-sweep summary.
+- [ ] **6.6 Subscriptions screen, real.** List, filters, pre-selection, the run through the outbox, "also archive" option, last-run summary.
 
-**Done when:** a sweep of at least ten real senders completes, and the screen shows each one's state ten days later without any manual step.
+**Done when:** a run of at least ten real senders completes, and the screen shows each one's state ten days later without any manual step.
+
+## Phase 6b: Sweep and Find
+
+**Goal:** Mail that needs no reply is cleared one message at a time, and search says what it searched. Behaviour: spec sections 11 and 12. Layout: `design/mock/Sweep.dc.html` and `design/mock/Find.dc.html`.
+
+Find (6b.1 to 6b.4) needs only phases 1 and 2 and can be pulled forward. Sweep's "Never again" needs phase 6.
+
+- [ ] **6b.0 Give "sweep" one meaning.** The Subscriptions code uses the word for the unsubscribe run (`SweepModel`, `SweepFilter`, `sweepPreselected`, "Last sweep"). Rename those after the unsubscribe run, and match the screen's words to `design/mock/Subscriptions.dc.html`, before the new Sweep exists. Proof: `scripts/check.sh` passes; no "sweep" is left under `App/Fermata/Subscriptions`.
+- [ ] **6b.1 Query parser.** `SearchQuery.swift` in FermataCore turns typed text into filters (person, kind, date, mailbox) and the remaining words. No model, no network. Proof: table-driven tests, one per row of the spec's table, plus text that matches no rule.
+- [ ] **6b.2 Search with scope and counts.** The store answers a parsed query for a scope (everywhere, all inboxes). It returns ranked messages and their attachments, the number of messages searched, how many matches lie outside the scope, how many messages have no body yet, and whether the result was cut off. Proof: a store test for each number; a match in Archive is counted as outside "all inboxes".
+- [ ] **6b.3 Ask the server too.** The backend protocol gains a search call (IMAP `SEARCH`; the Gmail query in phase 3). Results the store does not hold are fetched and merged. Proof: replay test against the fake backend; offline returns the local result and says the server was not asked.
+- [ ] **6b.4 Find screen, real.** Filters as removable chips, the "read as" line, the scope switch, grouped results, the narrowing rail. Opens from the search field and the Search shortcut. Proof: view-model tests; side-by-side check against the mock, as in phase 0.
+- [ ] **6b.5 Sweep pile.** `SweepPile.swift` in FermataCore selects inbox messages by the spec's rules, and never one from a person the owner has written to. Each entry carries its kind, its reason and its same-sender count. Proof: table-driven tests, one per inclusion rule and one per exclusion.
+- [ ] **6b.6 Sweep actions.** Done, Snooze and Keep through the outbox and the snooze store. "Never again" through phase 6's `Unsubscriber` or a sender rule, held for ten seconds. Bulk forms act on every pile message from the sender. Undo reverses the last action. Proof: one test per action and its undo; Undo inside ten seconds sends no unsubscribe request.
+- [ ] **6b.7 Sweep screen, real.** One card, four actions with their keys, progress, tallies, the end state, the count in the sidebar. Proof: view-model tests; side-by-side check against the mock.
+
+**Done when:** on a real morning's mail the owner clears the pile with Sweep and the inbox holds only mail that needs him; and a file he remembers only by sender and month is found with Find while offline.
 
 ## Phase 7: Agents (MCP)
 
