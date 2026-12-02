@@ -15,13 +15,15 @@ enum ReplyBuilder {
               text: NSAttributedString(string: "", attributes: ComposeEditor.bodyAttributes), inReplyTo: nil, references: [])
     }
 
-    /// To the sender, or with `all` to everyone on the message, never to your own addresses and
-    /// never twice. A reply to your own message goes to its recipients.
+    /// To the message's Reply-To if it names one, else its sender (final review I7); with `all`
+    /// to everyone on the message too, never to your own addresses and never twice. A reply to
+    /// your own message goes to its recipients.
     static func reply(to message: Message, body: MessageBody?, references: [String], all: Bool, from: String,
                       ownAddresses: Set<String>, calendar: Calendar) -> Start {
         let own = Set(ownAddresses.map { $0.lowercased() })
         let isMine = { (address: EmailAddress) in own.contains(address.address.lowercased()) }
-        var to = isMine(message.from) ? message.to.filter { !isMine($0) } : [message.from]
+        let replyTo = (message.replyTo ?? []).filter { !isMine($0) }
+        var to = !replyTo.isEmpty ? replyTo : isMine(message.from) ? message.to.filter { !isMine($0) } : [message.from]
         var cc: [EmailAddress] = []
         if all {
             to = unique(to + message.to.filter { !isMine($0) })

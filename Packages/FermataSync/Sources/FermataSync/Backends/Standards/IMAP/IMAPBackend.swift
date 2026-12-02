@@ -358,7 +358,7 @@ public actor IMAPBackend: MailBackend, MailPushing, PartFetching {
 
     private func incoming(from fetch: IMAPSession.HeaderFetch, mailbox: String, validity: UInt32) -> IncomingMessage {
         let headers = HeaderParser.parse(fetch.header)
-        return IncomingMessage(
+        var message = IncomingMessage(
             remoteUID: IMAPMessageRef(mailbox: mailbox, uidValidity: validity, uid: fetch.uid).rawValue,
             messageIDHeader: headers.messageID, inReplyTo: headers.inReplyTo, references: headers.references,
             providerThreadID: nil, from: headers.from ?? EmailAddress(name: nil, address: ""), to: headers.to, cc: headers.cc,
@@ -366,6 +366,8 @@ public actor IMAPBackend: MailBackend, MailPushing, PartFetching {
             isRead: fetch.flags.contains("\\seen"), isFlagged: fetch.flags.contains("\\flagged"),
             listUnsubscribe: headers.listUnsubscribe, listUnsubscribePost: headers.listUnsubscribePost, listID: headers.listID,
             authentication: headers.authentication)
+        message.replyTo = headers.replyTo
+        return message
     }
 
     // MARK: Large bodies

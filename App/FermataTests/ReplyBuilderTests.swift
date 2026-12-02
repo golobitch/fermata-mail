@@ -81,4 +81,22 @@ struct ReplyBuilderTests {
             #expect(draft.plainText.contains(line), "\(line)")
         }
     }
+
+    // MARK: Reply-To (final review I7)
+
+    static let team = EmailAddress(name: "Team", address: "team@example.test")
+
+    @Test func replyGoesToReplyTo() {
+        var message = Self.message(from: EmailAddress(name: "No reply", address: "noreply@example.test"))
+        message.replyTo = [Self.team]
+        #expect(reply(message, all: false).to == [Self.team])
+    }
+
+    @Test func replyAllIncludesReplyTo() {
+        var message = Self.message()
+        message.replyTo = [Self.team]
+        let draft = reply(message, all: true)
+        #expect(draft.to == [Self.team, Self.luka])
+        #expect(draft.cc == [Self.hana])
+    }
 }

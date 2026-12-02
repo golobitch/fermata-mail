@@ -203,6 +203,20 @@ struct MailStoreTests {
         #expect(try store.snapshot().messages.first?.subject == "Q1 roadmap review")
     }
 
+    /// Final review I7: a message's Reply-To is kept for replies.
+    @Test func replyToIsKept() throws {
+        let store = MailStore(try AppDatabase.inMemory())
+        let account = Self.account()
+        let inbox = Self.inbox(account)
+        try store.save(account)
+        try store.saveMailboxes([inbox], for: account.id)
+        var incoming = Self.incoming("u1", header: "<one@example.test>")
+        incoming.replyTo = [EmailAddress(name: "Team", address: "team@example.test")]
+        try store.apply(Self.changes(account, inbox, [incoming], cursor: "c1"))
+
+        #expect(try store.snapshot().messages.first?.replyTo == [EmailAddress(name: "Team", address: "team@example.test")])
+    }
+
     @Test func deletingAnAccountRemovesEverythingItOwns() throws {
         let database = try AppDatabase.inMemory()
         let store = MailStore(database)

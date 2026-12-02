@@ -14,6 +14,8 @@ public struct IncomingMessage: Sendable, Hashable {
     public var from: EmailAddress
     public var to: [EmailAddress]
     public var cc: [EmailAddress]
+    /// Where replies go, when the message names it (final review I7).
+    public var replyTo: [EmailAddress] = []
     public var subject: String
     public var snippet: String
     public var date: Date

@@ -107,6 +107,7 @@ struct MessageRecord: Codable, FetchableRecord, PersistableRecord {
     var fromAddress: EmailAddress
     var toAddresses: [EmailAddress]
     var ccAddresses: [EmailAddress]
+    var replyTo: [EmailAddress]?
     var subject: String
     var snippet: String
     var date: Date
@@ -121,7 +122,7 @@ struct MessageRecord: Codable, FetchableRecord, PersistableRecord {
         case id, subject, snippet, date, authentication
         case accountID = "account_id", threadID = "thread_id", providerID = "provider_id"
         case messageIDHeader = "message_id_header", fromAddress = "from_address"
-        case toAddresses = "to_addresses", ccAddresses = "cc_addresses"
+        case toAddresses = "to_addresses", ccAddresses = "cc_addresses", replyTo = "reply_to"
         case isRead = "is_read", isFlagged = "is_flagged"
         case listUnsubscribe = "list_unsubscribe", listUnsubscribePost = "list_unsubscribe_post", listID = "list_id"
     }
@@ -135,6 +136,7 @@ struct MessageRecord: Codable, FetchableRecord, PersistableRecord {
         fromAddress = incoming.from
         toAddresses = incoming.to
         ccAddresses = incoming.cc
+        replyTo = incoming.replyTo.isEmpty ? nil : incoming.replyTo
         subject = incoming.subject
         snippet = incoming.snippet
         date = incoming.date
@@ -152,7 +154,7 @@ struct MessageRecord: Codable, FetchableRecord, PersistableRecord {
             messageIDHeader: messageIDHeader ?? "", from: fromAddress, to: toAddresses, cc: ccAddresses,
             subject: subject, snippet: snippet, date: date, isRead: isRead, isFlagged: isFlagged,
             listUnsubscribe: listUnsubscribe, listUnsubscribePost: listUnsubscribePost, listID: listID,
-            authentication: authentication)
+            authentication: authentication, replyTo: replyTo)
     }
 }
 

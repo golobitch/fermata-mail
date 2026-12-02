@@ -289,6 +289,20 @@ struct IMAPBackendTests {
         }
     }
 
+    /// Final review I7: Reply-To is among the headers fetched with each message.
+    @Test func replyToIsFetched() async throws {
+        var mail = IMAPScript.Mail(uid: 7, messageID: "<m7@example.test>")
+        mail.extraHeaders = "Reply-To: Team <team@example.test>\r\n"
+        let connections = ReplayConnections(
+            IMAPScript.signIn + IMAPScript.select(next: 8, exists: 1) + IMAPScript.search("7") + IMAPScript.fetchHeaders([mail]))
+
+        let changes = try await backend(connections).fetchChanges(in: RemoteMailbox.ID(rawValue: "INBOX"), since: nil)
+
+        #expect(changes.upserted.first?.replyTo == [EmailAddress(name: "Team", address: "team@example.test")])
+        let fetch = try #require(await clientLines(connections).last { $0.uppercased().contains("UID FETCH") })
+        #expect(fetch.uppercased().contains("REPLY-TO"))
+    }
+
     // MARK: Inline images (task 2.7a)
 
     /// Image parts with a Content-ID come back decoded; SVG and parts over 2 MiB stay behind.

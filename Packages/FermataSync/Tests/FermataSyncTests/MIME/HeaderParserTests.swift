@@ -83,4 +83,10 @@ struct HeaderParserTests {
         #expect(parse("Date: Thu, 3 Dec 2026 08:00:00 EST").date == expected)
         #expect(parse("Date: sometime next week").date == nil)
     }
+
+    /// Final review I7: replies go to Reply-To when a message names one.
+    @Test func replyToIsRead() {
+        let headers = HeaderParser.parse(Data("From: noreply@example.test\r\nReply-To: Team <team@example.test>, help@example.test\r\n\r\n".utf8))
+        #expect(headers.replyTo == [EmailAddress(name: "Team", address: "team@example.test"), EmailAddress(name: nil, address: "help@example.test")])
+    }
 }

@@ -41,6 +41,10 @@ extension AppDatabase {
             // Task 2.8: where the provider keeps each attachment, for fetching it on first open.
             try db.alter(table: "attachment") { t in t.add(column: "part_ref", .text) }
         }
+        migrator.registerMigration("v2-reply-to") { db in
+            // Final review I7: where replies go; JSON addresses, empty when the message names none.
+            try db.alter(table: "message") { t in t.add(column: "reply_to", .text) }
+        }
         return migrator
     }
 

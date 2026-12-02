@@ -17,6 +17,9 @@ public struct Message: Codable, Sendable, Hashable, Identifiable {
     public var from: EmailAddress
     public var to: [EmailAddress]
     public var cc: [EmailAddress]
+    /// Where replies go, when the message names it (final review I7); optional so stored
+    /// fixtures without it still decode.
+    public var replyTo: [EmailAddress]?
     public var subject: String
     public var snippet: String
     public var date: Date
@@ -32,8 +35,9 @@ public struct Message: Codable, Sendable, Hashable, Identifiable {
         messageIDHeader: String, from: EmailAddress, to: [EmailAddress], cc: [EmailAddress],
         subject: String, snippet: String, date: Date, isRead: Bool, isFlagged: Bool,
         listUnsubscribe: String? = nil, listUnsubscribePost: String? = nil,
-        listID: String? = nil, authentication: AuthenticationResult? = nil
+        listID: String? = nil, authentication: AuthenticationResult? = nil, replyTo: [EmailAddress]? = nil
     ) {
+        self.replyTo = replyTo
         self.id = id
         self.accountID = accountID
         self.threadID = threadID

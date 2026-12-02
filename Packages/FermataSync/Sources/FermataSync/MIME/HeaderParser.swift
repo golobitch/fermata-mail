@@ -6,6 +6,8 @@ public struct ParsedHeaders: Sendable, Equatable {
     public var from: EmailAddress?
     public var to: [EmailAddress]
     public var cc: [EmailAddress]
+    /// Final review I7.
+    public var replyTo: [EmailAddress] = []
     public var subject: String
     public var date: Date?
     public var messageID: String?
@@ -25,6 +27,7 @@ public enum HeaderParser {
             from: fields.first("from").flatMap { addresses(in: $0).first },
             to: fields.first("to").map(addresses(in:)) ?? [],
             cc: fields.first("cc").map(addresses(in:)) ?? [],
+            replyTo: fields.first("reply-to").map(addresses(in:)) ?? [],
             subject: fields.first("subject").map(decodeEncodedWords) ?? "",
             date: fields.first("date").flatMap(date(from:)),
             messageID: fields.first("message-id").map { messageIDs(in: $0).first ?? $0.trimmingCharacters(in: .whitespaces) },
