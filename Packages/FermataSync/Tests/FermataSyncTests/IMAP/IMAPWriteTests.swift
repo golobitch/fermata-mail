@@ -8,7 +8,7 @@ import Testing
 @Suite(.timeLimit(.minutes(1)))
 struct IMAPWriteTests {
     static let validity: UInt32 = 1_435_182_702
-    static let address = "tadej@icloud.test"
+    static let address = "nina@icloud.test"
 
     static func ref(_ uid: UInt32, _ mailbox: String = "INBOX", validity: UInt32 = validity) -> RemoteMessage.ID {
         RemoteMessage.ID(rawValue: "\(validity)-\(uid)-\(mailbox)")

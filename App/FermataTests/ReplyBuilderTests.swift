@@ -11,7 +11,7 @@ struct ReplyBuilderTests {
         calendar.locale = Locale(identifier: "en_GB")
         return calendar
     }()
-    static let me = EmailAddress(name: "Tadej", address: "tadej@icloud.test")
+    static let me = EmailAddress(name: "Nina", address: "nina@icloud.test")
     static let ana = EmailAddress(name: "Ana Novak", address: "ana@example.test")
     static let luka = EmailAddress(name: "Luka", address: "luka@example.test")
     static let hana = EmailAddress(name: "Hana", address: "hana@example.test")

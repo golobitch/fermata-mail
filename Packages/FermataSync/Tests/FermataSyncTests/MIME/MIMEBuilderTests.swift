@@ -6,7 +6,7 @@ import Testing
 /// Task 2.3 (RF2-5): outgoing messages follow the standards and read back unchanged.
 struct MIMEBuilderTests {
     static let date = Date(timeIntervalSince1970: 1_796_000_000)
-    static let me = EmailAddress(name: "Tadej Golobič", address: "tadej@icloud.test")
+    static let me = EmailAddress(name: "Nina Kovačič", address: "nina@icloud.test")
     static let pdf = DraftAttachment(id: UUID(), filename: "Poročilo.pdf", mimeType: "application/pdf", byteCount: 5, localPath: "/unused")
     static let pdfBytes = Data("%PDF-".utf8)
 

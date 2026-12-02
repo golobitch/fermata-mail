@@ -6,7 +6,7 @@ import Testing
 /// Task 2.3: sending over SMTP, against scripted sessions shaped like iCloud's on port 465.
 @Suite(.timeLimit(.minutes(1)))
 struct SMTPSessionTests {
-    static let address = "tadej@icloud.test"
+    static let address = "nina@icloud.test"
     static let password = IMAPScript.password
     static let server = SMTPServerSettings.iCloud(address: address)
 

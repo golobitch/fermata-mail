@@ -8,7 +8,7 @@ struct RecipientSuggestionsTests {
     static let ana = EmailAddress(name: "Ana Novak", address: "ana@example.test")
     static let luka = EmailAddress(name: "Luka Horvat", address: "luka@example.test")
     static let lucija = EmailAddress(name: "Lucija Kos", address: "lucija@example.test")
-    static let tadej = EmailAddress(name: "Tadej Golobič", address: "golobic@example.test")
+    static let nina = EmailAddress(name: "Nina Kovačič", address: "kovacic@example.test")
 
     /// The fixture model with these messages only: each heard from `from`, or sent to `to`.
     static func model(_ mail: [(from: EmailAddress?, to: EmailAddress?, daysAgo: Double)]) throws -> AppModel {
@@ -40,9 +40,9 @@ struct RecipientSuggestionsTests {
     }
 
     @Test func diacriticsAreIgnored() throws {
-        let suggestions = RecipientSuggestions(model: try Self.model([(Self.tadej, nil, 1)]))
-        #expect(suggestions.suggestions(for: "golobic") == [Self.tadej])
-        #expect(suggestions.suggestions(for: "Golobič") == [Self.tadej])
+        let suggestions = RecipientSuggestions(model: try Self.model([(Self.nina, nil, 1)]))
+        #expect(suggestions.suggestions(for: "kovacic") == [Self.nina])
+        #expect(suggestions.suggestions(for: "Kovačič") == [Self.nina])
     }
 
     @Test func yourOwnAddressesAreLeftOut() throws {
