@@ -30,7 +30,7 @@ enum BodyWebKit {
         for (scheme, handler) in schemeHandlers {
             configuration.setURLSchemeHandler(handler, forURLScheme: scheme)
         }
-        return WKWebView(frame: .zero, configuration: configuration)
+        return BodyScrollingWebView(frame: .zero, configuration: configuration)
     }
 
     /// Adds the rule list for `remote`, then loads the body with the security policy first.
@@ -54,6 +54,35 @@ enum BodyWebKit {
         else { throw URLError(.cannotParseResponse) }
         ruleLists[identifier] = compiled
         return compiled
+    }
+}
+
+/// Where a scroll over a message body goes. The body is as tall as its page, so up and down
+/// belongs to the reading pane around it; sideways stays with a page wider than the pane. A
+/// trackpad gesture keeps the direction it started in, momentum included.
+struct BodyScrollRouting {
+    private var toPane = true
+
+    mutating func scrollsPane(_ event: NSEvent) -> Bool {
+        let isMouseWheel = event.phase.isEmpty && event.momentumPhase.isEmpty
+        if isMouseWheel || event.phase.contains(.began) {
+            toPane = abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX)
+        }
+        return toPane
+    }
+}
+
+/// A message body's web view. It passes the scrolls `BodyScrollRouting` gives the pane up the
+/// responder chain; a plain web view keeps every scroll, so a long message never moved.
+final class BodyScrollingWebView: WKWebView {
+    private var routing = BodyScrollRouting()
+
+    override func scrollWheel(with event: NSEvent) {
+        if routing.scrollsPane(event), let next = nextResponder {
+            next.scrollWheel(with: event)
+        } else {
+            super.scrollWheel(with: event)
+        }
     }
 }
 
