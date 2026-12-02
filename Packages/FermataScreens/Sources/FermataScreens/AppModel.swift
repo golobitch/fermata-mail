@@ -29,7 +29,7 @@ import Observation
     public var events: [Event] { didSet { listRevision += 1 } }
     var attendees: [Attendee]
     var suggestions: [Suggestion] { didSet { listRevision += 1 } }
-    public var outbox: [OutboxAction]
+    var outbox: [OutboxAction]
     /// Store mode: outbox actions that failed for good, for the notice (task 2.2). The fixture
     /// `outbox` above stays for the Needs approval screen until phase 7.
     public var failedActions: [OutboxAction] = []
@@ -191,7 +191,7 @@ import Observation
         Set(mailboxes.filter { $0.role == role }.map(\.id))
     }
 
-    public func eventCalendar(_ id: EventCalendar.ID) -> EventCalendar? {
+    func eventCalendar(_ id: EventCalendar.ID) -> EventCalendar? {
         calendars.first { $0.id == id }
     }
 }

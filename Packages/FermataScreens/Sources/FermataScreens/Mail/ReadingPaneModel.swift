@@ -68,7 +68,7 @@ public struct ReadingPaneModel {
     }
 
     /// Paragraphs are separated by a blank line.
-    public static func paragraphs(of text: String) -> [String] {
+    static func paragraphs(of text: String) -> [String] {
         text.components(separatedBy: "\n\n")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }

@@ -1,6 +1,5 @@
 import FermataCore
 import Testing
-@testable import Fermata
 @testable import FermataScreens
 
 struct ApprovalsModelTests {

@@ -25,6 +25,13 @@ ui_imports='^[[:space:]]*(@preconcurrency[[:space:]]+)?import[[:space:]]+(SwiftU
 if grep -rEn "$ui_imports" Packages/FermataCore/Sources Packages/FermataSync/Sources Packages/FermataScreens/Sources; then
   fail "FermataCore, FermataSync and FermataScreens must not import a UI framework"
 fi
+# Plain logic belongs in FermataScreens: every app source file is a view or needs AppKit.
+ui_or_appkit='^[[:space:]]*(@preconcurrency[[:space:]]+)?import[[:space:]]+(SwiftUI|AppKit)([[:space:]]|$)'
+plain=$(grep -rLE "$ui_or_appkit" --include='*.swift' App/Fermata || true)
+if [ -n "$plain" ]; then
+  echo "$plain"
+  fail "these App/Fermata files import neither SwiftUI nor AppKit; move them to FermataScreens"
+fi
 network='URLSession|^[[:space:]]*import[[:space:]]+Network([[:space:]]|$)'
 if grep -rEn "$network" App/Fermata Packages/FermataScreens/Sources; then
   fail "the App target and FermataScreens must not use a networking API; provider traffic goes through FermataSync"

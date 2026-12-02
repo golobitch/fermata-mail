@@ -1,6 +1,5 @@
 import FermataCore
 import Testing
-@testable import Fermata
 @testable import FermataScreens
 
 /// Task 2.1 (backlog): "awaiting approval" is one rule, `OutboxAction.isAwaitingApproval`.

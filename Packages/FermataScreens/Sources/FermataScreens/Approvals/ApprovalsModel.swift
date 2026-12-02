@@ -1,70 +1,68 @@
-import FermataAgent
 import FermataCore
-import FermataScreens
 import Foundation
 import Observation
 
 /// One queued action in the Needs approval list (Approvals.dc.html).
-struct ApprovalItem: Identifiable, Equatable {
-    let id: OutboxAction.ID
-    let kindLabel: String
-    let timeLabel: String
-    let title: String
-    let detail: String
-    let agentName: String
-    let accountLabel: String
-    let systemImage: String
+public struct ApprovalItem: Identifiable, Equatable {
+    public let id: OutboxAction.ID
+    public let kindLabel: String
+    public let timeLabel: String
+    public let title: String
+    public let detail: String
+    public let agentName: String
+    public let accountLabel: String
+    public let systemImage: String
 }
 
 /// One call in "How this got here".
-struct TrailEntry: Equatable {
-    let time: String
-    let tool: String
-    let detail: String
-    let isQueueCall: Bool
+public struct TrailEntry: Equatable {
+    public let time: String
+    public let tool: String
+    public let detail: String
+    public let isQueueCall: Bool
 }
 
 /// One line of "This agent may".
-struct AgentRight: Equatable {
-    let label: String
-    let allowed: Bool
+public struct AgentRight: Equatable {
+    public let label: String
+    public let allowed: Bool
 }
 
 /// The review pane and trail for one queued action.
-struct ApprovalReview: Equatable {
-    enum Content: Equatable {
+public struct ApprovalReview: Equatable {
+    public enum Content: Equatable {
         case draft(from: String, to: String, subject: String, paragraphs: [String])
         case event(title: String, when: String, calendar: String)
         case archive(count: Int, description: String)
         case other(String)
     }
 
-    let statusLabel: String
-    let createdLine: String
-    let request: String
-    let content: Content
-    let approveLabel: String
+    public let statusLabel: String
+    public let createdLine: String
+    public let request: String
+    public let content: Content
+    public let approveLabel: String
     /// Set only while the action is approved.
-    let approvedBanner: String?
-    let trail: [TrailEntry]
-    let rights: [AgentRight]
+    public let approvedBanner: String?
+    public let trail: [TrailEntry]
+    public let rights: [AgentRight]
 }
 
 /// The Needs approval screen's state (spec section 8). Approval belongs to each action
 /// (RF0-4): approving one leaves the others waiting. Phase 0 sets `approvedAt` in memory;
 /// the runner that sends arrives in phase 7.
-@Observable final class ApprovalsModel {
-    var selectedID: OutboxAction.ID?
+@Observable public final class ApprovalsModel {
+    public var selectedID: OutboxAction.ID?
     private let model: AppModel
 
-    init(model: AppModel) {
+    public init(model: AppModel) {
         self.model = model
         selectedID = nil
         selectedID = items.first?.id
     }
 
     /// Actions agents queued for approval, newest first.
-    var items: [ApprovalItem] {
+    public var items: [ApprovalItem] {
         queued.map(item(for:))
     }
 
@@ -72,19 +70,19 @@ struct ApprovalReview: Equatable {
         model.outbox.filter(\.isAwaitingApproval).count
     }
 
-    func approve(_ id: OutboxAction.ID) {
+    public func approve(_ id: OutboxAction.ID) {
         guard let index = model.outbox.firstIndex(where: { $0.id == id }) else { return }
         model.outbox[index].approvedAt = model.now
         model.outbox[index].modifiedAt = model.now
     }
 
-    func undo(_ id: OutboxAction.ID) {
+    public func undo(_ id: OutboxAction.ID) {
         guard let index = model.outbox.firstIndex(where: { $0.id == id }) else { return }
         model.outbox[index].approvedAt = nil
         model.outbox[index].modifiedAt = model.now
     }
 
-    func review(for id: OutboxAction.ID) -> ApprovalReview {
+    public func review(for id: OutboxAction.ID) -> ApprovalReview {
         guard let action = model.outbox.first(where: { $0.id == id }) else {
             return ApprovalReview(statusLabel: "", createdLine: "", request: "", content: .other(""), approveLabel: "Approve",
                                   approvedBanner: nil, trail: [], rights: [])
