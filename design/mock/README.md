@@ -1,6 +1,6 @@
 # UI mock sources
 
-Snapshot of the design mock taken on 2026-11-30. The live, clickable version is at https://claude.ai/artifact/Rk2YXbLNoH1Vn3dYNvkJQp (private to the owner).
+Snapshot of the design mock taken on 2026-11-30; Sweep and Find added, and the Sweep button and search link added to the sidebars, on 2026-12-02. The live, clickable version is at https://claude.ai/artifact/Rk2YXbLNoH1Vn3dYNvkJQp (private to the owner).
 
 These `.dc.html` files do not render on their own: they need the design canvas they were made in. They are here as a reference to read, not to open. Every size, colour, spacing value and piece of sample data is inline in the markup, and the script block at the bottom of each file holds the fixture data and the interactions.
 
@@ -10,7 +10,9 @@ These `.dc.html` files do not render on their own: they need the design canvas t
 | `Calendar.dc.html` | Calendar: week view, calendars sidebar, event inspector | 1440 x 940 |
 | `Compose.dc.html` | Compose window with the free-times block | 760 x 700 |
 | `Accounts.dc.html` | Settings: accounts and providers | 1000 x 740 |
-| `Subscriptions.dc.html` | Subscriptions: unsubscribe sweep | 1440 x 940 |
+| `Subscriptions.dc.html` | Subscriptions: unsubscribe that sticks | 1440 x 940 |
+| `Sweep.dc.html` | Sweep: one message at a time, four actions (spec section 11) | 1440 x 940 |
+| `Find.dc.html` | Find: search results (spec section 12) | 1440 x 940 |
 | `Approvals.dc.html` | Agents: needs approval, with the trail | 1440 x 940 |
 | `Agents.dc.html` | Settings: agents (MCP) | 1000 x 800 |
 | `canvas.json` | Position and title of each frame on the canvas | |

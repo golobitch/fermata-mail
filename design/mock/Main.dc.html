@@ -31,6 +31,11 @@ a:hover{color:inherit}
     <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M5 19h4L19 9l-4-4L5 15v4zM14 6l4 4"></path></svg>
     New message
   </a>
+  <a href="Sweep.dc.html" style="margin-top: 6px; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border: 1px solid #D0D0D6; border-radius: 8px; background: #FFFFFF; font-weight: 600">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: {{accent}}; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="M5 10h14v10H5zM7.5 7h9M10 4h4"></path></svg>
+    <span style="flex: 1">Sweep</span>
+    <span style="font-size: 12px; font-weight: 400; color: #5E5E63">14</span>
+  </a>
 
   <div style="margin: 18px 8px 4px; font-size: 11px; font-weight: 600; color: #5E5E63">Favourites</div>
   <sc-for list="{{favs}}" as="f" hint-placeholder-count="6">
@@ -94,11 +99,11 @@ a:hover{color:inherit}
     </button>
   </div>
   <div style="padding: 0 12px 8px; display: flex; flex-direction: column; gap: 8px">
-    <label style="display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 7px; background: #F0F0F3">
+    <a href="Find.dc.html" aria-label="Search mail and events" style="display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 7px; background: #F0F0F3">
       <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: #5E5E63; stroke-width: 2; stroke-linecap: round"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"></path></svg>
-      <input type="search" aria-label="Search mail and events" placeholder="Search mail and events" style="flex: 1; min-width: 0; border: 0; outline: 0; background: transparent">
+      <span style="flex: 1; min-width: 0; color: #5E5E63">Search mail and events</span>
       <span aria-hidden="true" style="font-size: 11px; color: #5E5E63">⌘K</span>
-    </label>
+    </a>
     <div style="display: flex; gap: 6px">
       <button type="button" aria-pressed="true" style="height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: #1D1D1F; color: #FFFFFF; font-size: 12px; font-weight: 600; cursor: pointer">All</button>
       <button type="button" style="height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: #F0F0F3; font-size: 12px; cursor: pointer">Unread</button>

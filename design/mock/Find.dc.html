@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Find — search results</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;color:#1D1D1F;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+a:hover{color:inherit}
+mark{background:#FDE9C8;color:inherit;padding:0 2px;border-radius:3px}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 940px; background: #FFFFFF; font-size: 13px; line-height: 1.35">
+
+<nav aria-label="Mailboxes" style="flex: 0 0 220px; box-sizing: border-box; background: #ECECEE; border-right: 1px solid #D9D9DE; display: flex; flex-direction: column; padding: 0 10px 12px">
+  <div aria-hidden="true" style="height: 52px; display: flex; align-items: center; gap: 8px; padding-left: 6px">
+    <span style="width: 12px; height: 12px; border-radius: 50%; background: #FF5F57"></span>
+    <span style="width: 12px; height: 12px; border-radius: 50%; background: #FEBC2E"></span>
+    <span style="width: 12px; height: 12px; border-radius: 50%; background: #28C840"></span>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 2px; background: #DCDCE1; border-radius: 8px">
+    <a href="Main.dc.html" aria-current="page" style="display: flex; align-items: center; justify-content: center; height: 26px; border-radius: 6px; background: #FFFFFF; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.12)">Mail</a>
+    <a href="Calendar.dc.html" style="display: flex; align-items: center; justify-content: center; height: 26px; border-radius: 6px">Calendar</a>
+  </div>
+  <a href="Compose.dc.html" style="margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 6px; height: 32px; border-radius: 8px; background: {{accent}}; color: #FFFFFF; font-weight: 600">
+    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M5 19h4L19 9l-4-4L5 15v4zM14 6l4 4"></path></svg>
+    New message
+  </a>
+  <a href="Sweep.dc.html" style="margin-top: 6px; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border: 1px solid #D0D0D6; border-radius: 8px; background: #FFFFFF; font-weight: 600">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: {{accent}}; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="M5 10h14v10H5zM7.5 7h9M10 4h4"></path></svg>
+    <span style="flex: 1">Sweep</span>
+    <span style="font-size: 12px; font-weight: 400; color: #5E5E63">14</span>
+  </a>
+
+  <div style="margin: 18px 8px 4px; font-size: 11px; font-weight: 600; color: #5E5E63">Favourites</div>
+  <sc-for list="{{favs}}" as="f" hint-placeholder-count="6">
+    <a href="Main.dc.html" style="display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 6px">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: {{accent}}; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="{{f.icon}}"></path></svg>
+      <span style="flex: 1">{{f.label}}</span>
+      <span style="font-size: 12px; color: #5E5E63">{{f.count}}</span>
+    </a>
+  </sc-for>
+
+  <div style="margin: 18px 8px 4px; font-size: 11px; font-weight: 600; color: #5E5E63">Accounts</div>
+  <sc-for list="{{accounts}}" as="a" hint-placeholder-count="3">
+    <div style="display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 8px 0 11px">
+      <span aria-hidden="true" style="flex: none; width: 10px; height: 10px; border-radius: 3px; background: {{a.color}}"></span>
+      <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+        <span>{{a.label}}</span>
+        <span style="font-size: 11px; color: #5E5E63">{{a.provider}}</span>
+      </span>
+    </div>
+  </sc-for>
+
+  <div style="margin-top: auto; padding: 16px 8px 0; font-size: 11px; color: #5E5E63">3 accounts synced just now</div>
+</nav>
+
+<main style="flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column">
+  <div style="flex: none; box-sizing: border-box; padding: 12px 20px 10px; border-bottom: 1px solid #E3E3E7; display: flex; flex-direction: column; gap: 8px">
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; box-sizing: border-box; padding: 5px 8px 5px 10px; border-radius: 9px; background: #F0F0F3">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: #5E5E63; stroke-width: 2; stroke-linecap: round"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"></path></svg>
+      <button type="button" aria-label="Remove filter: from Hana Kos" style="height: 26px; padding: 0 9px; border: 0; border-radius: 6px; background: #FFFFFF; box-shadow: 0 0 0 1px #D0D0D6; cursor: pointer">from <span style="font-weight: 600">Hana Kos</span></button>
+      <button type="button" aria-label="Remove filter: has a PDF" style="height: 26px; padding: 0 9px; border: 0; border-radius: 6px; background: #FFFFFF; box-shadow: 0 0 0 1px #D0D0D6; cursor: pointer">has a <span style="font-weight: 600">PDF</span></button>
+      <span style="font-size: 15px; font-weight: 600; padding: 0 4px">contract</span>
+      <input type="search" aria-label="Add to the search" placeholder="add a word, a person or a date" style="flex: 1 1 160px; min-width: 0; height: 28px; border: 0; outline: 0; background: transparent; font-size: 14px">
+      <div role="group" aria-label="Where to look" style="display: flex; gap: 2px; padding: 2px; background: #DCDCE1; border-radius: 8px">
+        <button type="button" aria-pressed="{{ everyPressed }}" onClick="{{ pickEvery }}" style="height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: {{ everyBg }}; font-weight: {{ everyWeight }}; cursor: pointer">Everywhere</button>
+        <button type="button" aria-pressed="{{ herePressed }}" onClick="{{ pickHere }}" style="height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: {{ hereBg }}; font-weight: {{ hereWeight }}; cursor: pointer">All Inboxes</button>
+      </div>
+      <a href="Main.dc.html" style="height: 26px; padding: 0 8px; display: flex; align-items: center; color: {{accent}}; font-weight: 600">Cancel</a>
+    </div>
+    <div style="padding: 0 2px; font-size: 12px; color: #5E5E63">You typed “contract from hana pdf”. {{ scopeLine }}</div>
+  </div>
+
+  <div style="flex: 1; box-sizing: border-box; padding: 20px 24px 24px; display: flex; flex-direction: column; gap: 22px">
+
+    <section aria-label="Most likely this" style="display: flex; flex-direction: column; gap: 8px">
+      <h2 style="margin: 0; font-size: 11px; font-weight: 600; color: #5E5E63">Most likely this</h2>
+      <div style="display: flex; flex-wrap: wrap; gap: 16px; padding: 16px 18px; border: 1px solid #E3E3E7; border-radius: 12px">
+        <div aria-hidden="true" style="flex: 0 0 78px; height: 100px; box-sizing: border-box; padding: 10px 8px; border: 1px solid #D0D0D6; border-radius: 6px; background: #FAFAFB; display: flex; flex-direction: column; gap: 5px">
+          <span style="height: 4px; width: 70%; border-radius: 2px; background: #1D1D1F"></span>
+          <span style="height: 3px; border-radius: 2px; background: #D0D0D6"></span>
+          <span style="height: 3px; border-radius: 2px; background: #D0D0D6"></span>
+          <span style="height: 3px; width: 80%; border-radius: 2px; background: #D0D0D6"></span>
+          <span style="margin-top: auto; align-self: flex-start; font-size: 10px; font-weight: 700; padding: 0 4px; border-radius: 3px; background: #1D1D1F; color: #FFFFFF">PDF</span>
+        </div>
+        <div style="flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+          <h3 style="margin: 0; font-size: 17px; font-weight: 700">contract-v3.pdf</h3>
+          <span style="color: #5E5E63">Hana Kos sent it today at 08:51 in “Contract draft v3”. 6 pages.</span>
+          <span style="color: #5E5E63">Page 2: “…this <mark>contract</mark> runs for twelve months from the date both parties sign…”</span>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px">
+            <button type="button" style="height: 28px; padding: 0 14px; border: 0; border-radius: 7px; background: {{accent}}; color: #FFFFFF; font-weight: 600; cursor: pointer">Open the PDF</button>
+            <a href="Main.dc.html" style="height: 28px; box-sizing: border-box; padding: 0 12px; display: flex; align-items: center; border: 1px solid #D0D0D6; border-radius: 7px; background: #FFFFFF">Show the conversation</a>
+            <a href="Compose.dc.html" style="height: 28px; box-sizing: border-box; padding: 0 12px; display: flex; align-items: center; border: 1px solid #D0D0D6; border-radius: 7px; background: #FFFFFF">Attach to a new message</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section aria-label="Other files" style="display: flex; flex-direction: column; gap: 8px">
+      <h2 style="margin: 0; font-size: 11px; font-weight: 600; color: #5E5E63">2 other files</h2>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 8px">
+        <button type="button" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid #E3E3E7; border-radius: 9px; background: #FFFFFF; text-align: left; cursor: pointer">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: #5E5E63; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="M7 3h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v4h4"></path></svg>
+          <span style="display: flex; flex-direction: column"><span style="font-weight: 600">contract-v2.pdf</span><span style="font-size: 11px; color: #5E5E63">Hana Kos · Tue 24 Nov · replaced by v3</span></span>
+        </button>
+        <button type="button" style="display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid #E3E3E7; border-radius: 9px; background: #FFFFFF; text-align: left; cursor: pointer">
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: #5E5E63; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="M7 3h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v4h4"></path></svg>
+          <span style="display: flex; flex-direction: column"><span style="font-weight: 600">contract-v1.pdf</span><span style="font-size: 11px; color: #5E5E63">Hana Kos · Mon 16 Nov · in Archive</span></span>
+        </button>
+      </div>
+    </section>
+
+    <section aria-label="Conversations" style="display: flex; flex-direction: column">
+      <h2 style="margin: 0 0 4px; font-size: 11px; font-weight: 600; color: #5E5E63">3 conversations</h2>
+      <sc-for list="{{ threads }}" as="t" hint-placeholder-count="3">
+        <a href="Main.dc.html" style="display: flex; gap: 8px; padding: 9px 6px; border-top: 1px solid #E3E3E7">
+          <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+            <span style="display: flex; align-items: baseline; gap: 8px">
+              <span style="flex: 1; min-width: 0; font-weight: 600">{{ t.subject }}</span>
+              <span style="flex: none; display: flex; align-items: center; gap: 4px; font-size: 11px; color: #5E5E63"><span aria-hidden="true" style="width: 7px; height: 7px; border-radius: 2px; background: #3B6FE0"></span>Work · {{ t.where }}</span>
+              <span style="flex: none; font-size: 11px; color: #5E5E63">{{ t.time }}</span>
+            </span>
+            <span style="color: #5E5E63">{{ t.before }}<mark>contract</mark>{{ t.after }}</span>
+          </span>
+        </a>
+      </sc-for>
+    </section>
+  </div>
+</main>
+
+<aside aria-label="Narrow it down" style="flex: 0 0 256px; box-sizing: border-box; background: #F7F7F9; border-left: 1px solid #E3E3E7; display: flex; flex-direction: column; gap: 18px; padding: 0 14px 14px">
+  <div style="height: 52px; flex: none; display: flex; align-items: center">
+    <h2 style="margin: 0; font-size: 15px; font-weight: 700">Narrow it down</h2>
+  </div>
+  <section style="display: flex; flex-direction: column; gap: 6px; margin-top: -18px">
+    <h3 style="margin: 0; font-size: 11px; font-weight: 600; color: #5E5E63">When</h3>
+    <div style="display: flex; flex-wrap: wrap; gap: 6px">
+      <button type="button" aria-pressed="true" style="height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: #1D1D1F; color: #FFFFFF; font-size: 12px; font-weight: 600; cursor: pointer">Any time</button>
+      <button type="button" aria-pressed="false" style="height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: #E6E6EA; font-size: 12px; cursor: pointer">This week</button>
+      <button type="button" aria-pressed="false" style="height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: #E6E6EA; font-size: 12px; cursor: pointer">November</button>
+      <button type="button" aria-pressed="false" style="height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: #E6E6EA; font-size: 12px; cursor: pointer">2026</button>
+    </div>
+  </section>
+  <section style="display: flex; flex-direction: column; gap: 6px">
+    <h3 style="margin: 0; font-size: 11px; font-weight: 600; color: #5E5E63">Has</h3>
+    <div style="display: flex; flex-wrap: wrap; gap: 6px">
+      <button type="button" aria-pressed="true" style="height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: #1D1D1F; color: #FFFFFF; font-size: 12px; font-weight: 600; cursor: pointer">PDF</button>
+      <button type="button" aria-pressed="false" style="height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: #E6E6EA; font-size: 12px; cursor: pointer">Image</button>
+      <button type="button" aria-pressed="false" style="height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: #E6E6EA; font-size: 12px; cursor: pointer">A date</button>
+      <button type="button" aria-pressed="false" style="height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: #E6E6EA; font-size: 12px; cursor: pointer">Link</button>
+    </div>
+  </section>
+  <section style="display: flex; flex-direction: column; gap: 6px">
+    <h3 style="margin: 0; font-size: 11px; font-weight: 600; color: #5E5E63">Account</h3>
+    <div style="display: flex; flex-wrap: wrap; gap: 6px">
+      <button type="button" aria-pressed="true" style="height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: #1D1D1F; color: #FFFFFF; font-size: 12px; font-weight: 600; cursor: pointer">All three</button>
+      <button type="button" aria-pressed="false" style="height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: #E6E6EA; font-size: 12px; cursor: pointer">Work</button>
+      <button type="button" aria-pressed="false" style="height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: #E6E6EA; font-size: 12px; cursor: pointer">Personal</button>
+      <button type="button" aria-pressed="false" style="height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: #E6E6EA; font-size: 12px; cursor: pointer">Side project</button>
+    </div>
+  </section>
+  <section style="display: flex; flex-direction: column; gap: 6px">
+    <h3 style="margin: 0; font-size: 11px; font-weight: 600; color: #5E5E63">People in the results</h3>
+    <div style="display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px; border: 1px solid #E3E3E7; background: #FFFFFF">
+      <span aria-hidden="true" style="flex: none; width: 28px; height: 28px; border-radius: 50%; background: #E4E4EA; display: flex; align-items: center; justify-content: center; font-weight: 600; font-size: 11px">HK</span>
+      <span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span>Hana Kos</span><span style="font-size: 11px; color: #5E5E63">Last wrote today, 08:51</span></span>
+    </div>
+  </section>
+  <div style="margin-top: auto; padding: 10px 12px; border-radius: 9px; border: 1px solid #E3E3E7; background: #FFFFFF; display: flex; flex-direction: column; gap: 6px">
+    <span style="font-weight: 600">Nothing is left out</span>
+    <span style="font-size: 12px; color: #5E5E63">The index covers every message on this Mac and was complete at 09:50. It works offline.</span>
+    <button type="button" style="align-self: flex-start; height: 24px; padding: 0 9px; border: 0; border-radius: 6px; background: #F0F0F3; color: {{accent}}; font-size: 12px; font-weight: 600; cursor: pointer">Ask the server too</button>
+  </div>
+</aside>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#0A7C86","options":["#0A7C86","#2F5BD0","#B4441C","#6B4FBB"]},"$preview":{"width":1440,"height":940}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { scope: 'every' };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#0A7C86';
+    const I = {
+      inbox: 'M4 13l2.5-7h11L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5zm0 0h4.5a3.5 3.5 0 0 0 7 0H20',
+      cal: 'M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM4 10h16M8 4v4M16 4v4',
+      flag: 'M6 21V4m0 1h11l-2.5 4L17 13H6',
+      clock: 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
+      doc: 'M7 3h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v4h4',
+      send: 'M4 12l16-8-6 16-3-6.5L4 12z'
+    };
+    const every = this.state.scope === 'every';
+    return {
+      accent,
+      favs: [
+        { label: 'All Inboxes', count: '12', icon: I.inbox },
+        { label: 'Today', count: '4', icon: I.cal },
+        { label: 'Flagged', count: '3', icon: I.flag },
+        { label: 'Snoozed', count: '', icon: I.clock },
+        { label: 'Drafts', count: '2', icon: I.doc },
+        { label: 'Sent', count: '', icon: I.send }
+      ],
+      accounts: [
+        { label: 'Work', provider: 'Google Workspace', color: '#3B6FE0' },
+        { label: 'Personal', provider: 'iCloud', color: '#F09A1A' },
+        { label: 'Side project', provider: 'Fastmail · IMAP', color: '#5B2A86' }
+      ],
+      threads: [
+        { subject: 'Contract draft v3', where: 'Inbox', time: '08:51', before: 'Hana: “Attached, with the changes from legal marked in the margin of the ', after: '.”' },
+        { subject: 'Contract draft v2', where: 'Archive', time: '24 Nov', before: 'Hana: “Second pass at the ', after: '. Clause 4 now covers early termination.”' },
+        { subject: 'Re: Pricing page copy', where: 'Archive', time: '17 Nov', before: 'Hana: “The prices on the page have to match the ', after: ' PDF I sent on Monday.”' }
+      ],
+      everyPressed: every ? 'true' : 'false',
+      herePressed: every ? 'false' : 'true',
+      everyBg: every ? '#FFFFFF' : 'transparent',
+      hereBg: every ? 'transparent' : '#FFFFFF',
+      everyWeight: every ? 600 : 400,
+      hereWeight: every ? 400 : 600,
+      pickEvery: () => this.setState({ scope: 'every' }),
+      pickHere: () => this.setState({ scope: 'here' }),
+      scopeLine: every
+        ? 'Looked through every message on this Mac, Archive and Junk included.'
+        : 'Looked through All Inboxes only. Most of the results below are in Archive and would be missed.'
+    };
+  }
+}
+</script>
+</body>
+</html>
