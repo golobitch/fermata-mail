@@ -20,18 +20,29 @@ struct AccountsSettings: View {
                 VStack(spacing: 0) {
                     ForEach(Array(model.accounts.enumerated()), id: \.element.id) { index, account in
                         if index > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
-                        row(colorHex: account.colorHex, label: account.displayName, meta: meta(for: account),
-                            detail: AccountsSettingsModel.detail(for: account),
-                            status: AccountsSettingsModel.status(for: account, now: model.now, model.calendar)) {
-                            Toggle("Mail", isOn: AccountsSettingsModel.switchBinding(model, account.id, \.syncsMail)).toggleStyle(.checkbox)
-                            Toggle("Calendar", isOn: AccountsSettingsModel.switchBinding(model, account.id, \.syncsCalendar)).toggleStyle(.checkbox)
-                            if let controller = model.syncController {
-                                if AccountsSettingsModel.offersSignInAgain(account) {
-                                    Button("Sign in again") {
-                                        sheet = AddICloudAccountModel(controller: controller, signingInAgain: account)
+                        VStack(alignment: .leading, spacing: 0) {
+                            row(colorHex: account.colorHex, label: account.displayName, meta: meta(for: account),
+                                detail: AccountsSettingsModel.detail(for: account),
+                                status: AccountsSettingsModel.status(for: account, now: model.now, model.calendar)) {
+                                Toggle("Mail", isOn: AccountsSettingsModel.switchBinding(model, account.id, \.syncsMail)).toggleStyle(.checkbox)
+                                Toggle("Calendar", isOn: AccountsSettingsModel.switchBinding(model, account.id, \.syncsCalendar)).toggleStyle(.checkbox)
+                                if let controller = model.syncController {
+                                    if AccountsSettingsModel.offersSignInAgain(account) {
+                                        Button("Sign in again") {
+                                            sheet = AddICloudAccountModel(controller: controller, signingInAgain: account)
+                                        }
                                     }
+                                    Button("Remove") { removing = account }
                                 }
-                                Button("Remove") { removing = account }
+                            }
+                            if let controller = model.syncController {
+                                HStack(spacing: 8) {
+                                    Text("Name on sent mail").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                                    SenderNameField(account: account, controller: controller)
+                                }
+                                // In line with the account's name: the row's padding, colour mark and gap.
+                                .padding(.leading, 38)
+                                .padding(.bottom, 10)
                             }
                         }
                     }
@@ -133,5 +144,39 @@ struct AccountsSettings: View {
         }
         .padding(.vertical, 9)
         .padding(.horizontal, 14)
+    }
+}
+
+/// The name on mail sent from one account (owner's decision, 2026-12-02). Saved when the
+/// field is submitted or loses focus; left empty, mail goes out from the bare address.
+private struct SenderNameField: View {
+    let account: Account
+    let controller: SyncController
+    @State private var text: String
+    @FocusState private var focused: Bool
+
+    init(account: Account, controller: SyncController) {
+        self.account = account
+        self.controller = controller
+        _text = State(initialValue: account.senderName ?? "")
+    }
+
+    var body: some View {
+        TextField("Name on sent mail", text: $text, prompt: Text("Your name"))
+            .labelsHidden()
+            .textFieldStyle(.roundedBorder)
+            .font(.system(size: 12))
+            .frame(width: 200)
+            .focused($focused)
+            .onSubmit(save)
+            .onChange(of: focused) { _, isFocused in
+                if !isFocused { save() }
+            }
+            .onDisappear(perform: save)
+    }
+
+    private func save() {
+        guard text.trimmingCharacters(in: .whitespacesAndNewlines) != (account.senderName ?? "") else { return }
+        controller.setSenderName(text, for: account.id)
     }
 }

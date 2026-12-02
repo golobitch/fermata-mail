@@ -223,10 +223,11 @@ actor OutboxRunner {
         }
     }
 
-    /// The draft as a message from the account's address, with its files read from disk.
+    /// The draft as a message from the account, under its sender name when it has one, with
+    /// its files read from disk.
     private func outgoing(_ draft: Draft) throws -> OutgoingMessage {
-        let address = try store.accounts().first { $0.id == accountID }?.address ?? ""
-        let from = EmailAddress(name: nil, address: address)
+        let account = try store.accounts().first { $0.id == accountID }
+        let from = EmailAddress(name: account?.senderName, address: account?.address ?? "")
         var files: [DraftAttachment.ID: Data] = [:]
         for attachment in draft.attachments {
             guard let data = try? Data(contentsOf: URL(filePath: attachment.localPath)) else { throw OutboxFailure.attachmentUnreadable }

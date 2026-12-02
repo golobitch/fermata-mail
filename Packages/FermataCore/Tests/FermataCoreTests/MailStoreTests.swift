@@ -160,6 +160,22 @@ struct MailStoreTests {
         #expect(try store.accounts().first?.lastSyncedAt == Self.now, "a status alone keeps the stamp")
     }
 
+    /// Owner's decision (2026-12-02): each account carries the name its sent mail shows; a
+    /// blank name means the bare address.
+    @Test func senderNameIsKeptPerAccount() throws {
+        let store = MailStore(try AppDatabase.inMemory())
+        let work = Self.account("Work"), personal = Self.account("Personal")
+        try store.save(work)
+        try store.save(personal)
+
+        try store.setSenderName("  Maja Kranjc \n", for: work.id)
+        #expect(try store.accounts().first { $0.id == work.id }?.senderName == "Maja Kranjc")
+        #expect(try store.accounts().first { $0.id == personal.id }?.senderName == nil)
+
+        try store.setSenderName("   ", for: work.id)
+        #expect(try store.accounts().first { $0.id == work.id }?.senderName == nil)
+    }
+
     /// Final review I4: a draft saved to the server, then sent with changes. The Sent copy
     /// shares its Message-ID, so it joins the draft's row, and that row takes what was sent.
     @Test func sentCopyRefreshesARowKnownOnlyFromDrafts() throws {

@@ -101,7 +101,7 @@ Sources: [Manage App Audience](https://support.google.com/cloud/answer/15549945)
 
 | Table | Holds | Notes |
 | --- | --- | --- |
-| `account` | Provider type, display name, colour, what syncs, `agent_read`, `agent_queue` | Agent flags default to off |
+| `account` | Provider type, display name, the name on sent mail, colour, what syncs, `agent_read`, `agent_queue` | Agent flags default to off |
 | `mailbox` | Folders and Gmail labels | A message can sit in several |
 | `thread` | Conversation grouping | Gmail thread ID, or built from headers for IMAP |
 | `message` | Headers, flags, snippet, provider IDs, list headers, authentication result | Indexed by date and thread |
@@ -134,7 +134,7 @@ The mock is the layout reference. This table is the behaviour reference.
 | Mail | Sidebar (favourites, agents, accounts, smart mailboxes). Under each account, its folders other than Inbox, Drafts and Sent: Archive, then the person's own folders A to Z, then Junk and Trash (decided by the owner, 2026-12-01). A search covers every folder. Message list with filters. Reading pane. Today rail with agenda and "Found in your mail". Message list stays smooth at 100,000 rows. Body renders with scripts off and remote content blocked. Full keyboard control, starting from Apple Mail's shortcuts (decided by the owner, 2026-12-01). |
 | Calendar | Week, day, month. Calendars grouped by account, "On this Mac" first. Drag to create, move, resize. Overlaps share the column. Inspector with RSVP, people, link to the source thread, private notes. |
 | Compose | Own window. From picker, recipients with autocomplete from past mail, subject, rich text, attachments, free-times block, send with undo. Offered slots are held as tentative and released when one is picked. |
-| Accounts | Settings scene. Connected accounts with sync toggles and status. Provider grid shows only what is supported. |
+| Accounts | Settings scene. Connected accounts with sync toggles, status, and the name each account's mail is sent under (decided by the owner, 2026-12-02). Provider grid shows only what is supported. |
 | Subscriptions | Section 7. |
 | Needs approval | Section 8. |
 | Agents settings | Section 8. |
@@ -205,6 +205,7 @@ Calls made by Claude, open to change before phase 0.
 | Name | Fermata | Chosen by owner. Product name is "Fermata", not "Fermata Mail". Preferred domain: fermata-mail.com, with a no-hyphen or get- variant if free. No trademark search done yet. |
 | Message bodies | Text parts download in the background, newest first; attachments only when opened | Offline search covers body text. Decided by the owner, 2026-12-01 |
 | Snooze | Local only: the message stays in the server's inbox, Fermata hides it until the time, then shows it at the top of its inbox until it is opened | No server writes, and nothing is lost if the Mac is off at the snooze time; v2 syncs snoozes through CloudKit. Until then the phone still shows snoozed mail. Decided by the owner, 2026-12-01 |
+| Name on sent mail | Set per account in Accounts settings. While it is empty, mail goes out from the bare address | An account's display name labels the account ("iCloud"), not the person. Decided by the owner, 2026-12-02 |
 
 Still open: open source or closed; whether to pre-tick subscriptions; server-side Gmail filters for blocks (needs another scope) or local rules only; for v2, whether the iPhone app needs instant new-mail notifications (section 2).
 

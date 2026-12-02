@@ -83,6 +83,23 @@ struct SyncControllerTests {
         try await test.controller.remove(account.id)
     }
 
+    /// Owner's decision (2026-12-02): the name on sent mail is set per account in Accounts settings.
+    @Test func senderNameIsSavedForItsAccount() async throws {
+        let test = try TestController()
+        let work = iCloudAccount("work@icloud.test"), personal = iCloudAccount("personal@icloud.test")
+        try await test.controller.add(work, password: Self.secret)
+        try await test.controller.add(personal, password: Self.secret)
+
+        test.controller.setSenderName("Maja Kranjc", for: work.id)
+
+        let accounts = try test.controller.store.accounts()
+        #expect(accounts.first { $0.id == work.id }?.senderName == "Maja Kranjc")
+        #expect(accounts.first { $0.id == personal.id }?.senderName == nil)
+        await test.controller.stop()
+        try await test.controller.remove(work.id)
+        try await test.controller.remove(personal.id)
+    }
+
     @Test func needsSignInShowsOnTheAccountRow() async throws {
         let test = try TestController(backend: { RefusingBackend(accountID: $0.id) })
         let account = iCloudAccount()

@@ -18,9 +18,11 @@ struct AccountRecord: Codable, FetchableRecord, PersistableRecord {
     var agentQueue: Bool
     var lastSyncedAt: Date?
     var syncStatus: Account.SyncStatus
+    var senderName: String?
 
     enum CodingKeys: String, CodingKey {
         case id, provider, address
+        case senderName = "sender_name"
         case serviceName = "service_name", displayName = "display_name", colorHex = "color_hex"
         case syncsMail = "syncs_mail", syncsCalendar = "syncs_calendar"
         case agentRead = "agent_read", agentQueue = "agent_queue"
@@ -40,13 +42,14 @@ struct AccountRecord: Codable, FetchableRecord, PersistableRecord {
         agentQueue = account.agentQueue
         lastSyncedAt = account.lastSyncedAt
         syncStatus = account.syncStatus
+        senderName = account.senderName
     }
 
     var model: Account {
         Account(
             id: id, provider: provider, serviceName: serviceName, displayName: displayName, address: address,
             colorHex: colorHex, syncsMail: syncsMail, syncsCalendar: syncsCalendar, agentRead: agentRead,
-            agentQueue: agentQueue, lastSyncedAt: lastSyncedAt, syncStatus: syncStatus)
+            agentQueue: agentQueue, lastSyncedAt: lastSyncedAt, syncStatus: syncStatus, senderName: senderName)
     }
 }
 

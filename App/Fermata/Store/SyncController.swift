@@ -55,6 +55,11 @@ final class SyncController {
         await engine.start()
     }
 
+    /// The name on mail sent from the account (Accounts settings); a blank name clears it.
+    func setSenderName(_ name: String, for id: Account.ID) {
+        try? store.setSenderName(name, for: id)
+    }
+
     /// Replaces the password of an account that needs signing in, and syncs it again.
     func signInAgain(_ id: Account.ID, password: String) async throws {
         try keychain.set(password, account: id, kind: .appPassword)

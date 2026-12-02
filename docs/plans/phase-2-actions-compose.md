@@ -916,7 +916,7 @@ Implemented 2026-12-01 to 2026-12-02 on branch `phase-2-actions-compose`, in the
 - **The IMAP connection takes turns** (review, critical). The sync worker, the outbox runner and part fetches share one `IMAPBackend`, whose `perform` now serves callers first come first served; `ReplyQueue` refuses a second reader instead of dropping the first.
 - **A send that SMTP accepted is not sent again** while the app runs (review): a retry only finishes the copy in Sent. Cost: a crash in that window can still resend on a server that keeps no copy of its own.
 - **Only a failing send steps aside** (review). It gets its own retry time, 30 s doubling to 30 min, so other actions go on, and new work cuts a backoff short. Sends never fail for good, so an offline send goes out later; after 3 tries the notice reads "Couldn't send “X” yet. Fermata keeps trying." Cost: a send that can never get through keeps trying.
-- **Mail goes out from the bare address, with no display name.** The account's display name is "iCloud" and there is no name setting yet. A question for the owner.
+- **The name on sent mail is set per account** (the owner's answer, 2026-12-02, after the review). Each row in Accounts settings has a "Name on sent mail" field, stored as `account.sender_name` (migration `v2-sender-name`) and used in From for sends and saved drafts. While it is empty, mail goes out from the bare address: the account's display name is the service ("iCloud"), not the person.
 - **The draft table came with 2.4, not 2.5b,** because undo send sends a stored draft. Snooze is a direct store write (answer 2), not an outbox action; a returned snooze sorts by its return time. "Later Today" is always 3 hours on. Cost: late at night it lands after midnight.
 
 *Compose (2.5)*
@@ -948,7 +948,7 @@ Implemented 2026-12-01 to 2026-12-02 on branch `phase-2-actions-compose`, in the
 - **The reading pane had no attachment row.** Chips now show under HTML and plain bodies: a click opens, and the context menu has Open and Save Attachment….
 
 *Build and tests*
-- **Migrations run in the order the tasks added them** (v2-outbox, v2-draft, v2-remote-content, v2-attachment-part, v2-reply-to). One had been registered out of order; no database had applied a v2 migration.
+- **Migrations run in the order the tasks added them** (v2-outbox, v2-draft, v2-remote-content, v2-attachment-part, v2-reply-to, v2-sender-name). One had been registered out of order; no database had applied a v2 migration.
 - **Where a test's RED was only a compile error, it was checked by mutation,** each restored from a backup copy.
 - **One flaky test** (a hostile attachment name) raced the worker's own body download. It now waits for the stored body.
 

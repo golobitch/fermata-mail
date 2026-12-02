@@ -45,6 +45,10 @@ extension AppDatabase {
             // Final review I7: where replies go; JSON addresses, empty when the message names none.
             try db.alter(table: "message") { t in t.add(column: "reply_to", .text) }
         }
+        migrator.registerMigration("v2-sender-name") { db in
+            // Owner's decision (2026-12-02): the name on mail sent from each account.
+            try db.alter(table: "account") { t in t.add(column: "sender_name", .text) }
+        }
         return migrator
     }
 

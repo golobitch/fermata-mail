@@ -21,6 +21,9 @@ public struct Account: Codable, Sendable, Hashable, Identifiable {
     /// The user's own label for the account: "Work".
     public var displayName: String
     public var address: String
+    /// The person's name on mail sent from this account, set in Accounts settings; `nil`
+    /// sends the bare address (owner's decision, 2026-12-02).
+    public var senderName: String?
     public var colorHex: String
     public var syncsMail: Bool
     public var syncsCalendar: Bool
@@ -35,7 +38,7 @@ public struct Account: Codable, Sendable, Hashable, Identifiable {
         id: UUID, provider: Provider, serviceName: String, displayName: String, address: String,
         colorHex: String, syncsMail: Bool, syncsCalendar: Bool,
         agentRead: Bool = false, agentQueue: Bool = false, lastSyncedAt: Date? = nil,
-        syncStatus: SyncStatus = .ok
+        syncStatus: SyncStatus = .ok, senderName: String? = nil
     ) {
         self.id = id
         self.provider = provider
@@ -49,5 +52,6 @@ public struct Account: Codable, Sendable, Hashable, Identifiable {
         self.agentQueue = agentQueue
         self.lastSyncedAt = lastSyncedAt
         self.syncStatus = syncStatus
+        self.senderName = senderName
     }
 }

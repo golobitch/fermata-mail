@@ -106,6 +106,16 @@ public struct MailStore: Sendable {
         }
     }
 
+    /// The name on mail sent from the account. Spaces at either end go; a blank name clears it.
+    public func setSenderName(_ name: String?, for id: Account.ID) throws {
+        try writer.write { db in
+            guard var record = try AccountRecord.fetchOne(db, key: id) else { return }
+            let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            record.senderName = trimmed.isEmpty ? nil : trimmed
+            try record.update(db)
+        }
+    }
+
     // MARK: Mailboxes
 
     /// Replaces the account's mailbox list. A mailbox already stored under the same provider ID

@@ -65,6 +65,25 @@ struct UndoSendTests {
         await runner.stop()
     }
 
+    /// Owner's decision (2026-12-02): mail goes out under the account's sender name.
+    @Test func sendCarriesTheSenderName() async throws {
+        try store.setSenderName("Maja Kranjc", for: account.id)
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        _ = try queueSend()
+        let runner = runner(backend)
+        await runner.start()
+
+        let clock = clock
+        #expect(try await eventually("waiting out the window") { clock.hasSleeper(endingIn: .seconds(10)) })
+        clock.advance(by: .seconds(10))
+
+        #expect(try await eventually("sent") { await backend.sent.count == 1 })
+        let message = try #require(await backend.sent.first)
+        #expect(message.from == EmailAddress(name: "Maja Kranjc", address: account.address))
+        #expect(String(decoding: message.bytes, as: UTF8.self).contains("From: Maja Kranjc <\(account.address)>\r\n"))
+        await runner.stop()
+    }
+
     @Test func undoInsideTheWindowNeverSends() async throws {
         let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
         let (draft, send) = try queueSend()
