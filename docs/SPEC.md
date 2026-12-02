@@ -27,7 +27,9 @@ Done when the owner uses it as his only mail and calendar client on the Mac for 
 - **Calendar:** week, day, month across all accounts, plus a built-in local calendar that needs no account.
 - **Invites:** accept, maybe, decline, propose a new time, from the email itself.
 - **Bridge:** clash detection on invites, dates detected in mail offered as events, free-times block in Compose, Today rail.
-- **Subscriptions:** header-based unsubscribe sweep with a watch period and escalation (section 7).
+- **Subscriptions:** header-based unsubscribe run with a watch period and escalation (section 7).
+- **Sweep:** mail that needs no reply, cleared one message at a time (section 11).
+- **Find:** search that reads a sentence, says what it searched, and puts files first (section 12).
 - **Agents:** local MCP server, approval queue, per-account agent access, activity log (section 8).
 
 ### v1.x (after MVP, in this order unless usage says otherwise)
@@ -136,6 +138,8 @@ The mock is the layout reference. This table is the behaviour reference.
 | Compose | Own window. From picker, recipients with autocomplete from past mail, subject, rich text, attachments, free-times block, send with undo. Offered slots are held as tentative and released when one is picked. |
 | Accounts | Settings scene. Connected accounts with sync toggles, status, and the name each account's mail is sent under (decided by the owner, 2026-12-02). Provider grid shows only what is supported. |
 | Subscriptions | Section 7. |
+| Sweep | Section 11. |
+| Find | Section 12. |
 | Needs approval | Section 8. |
 | Agents settings | Section 8. |
 
@@ -143,13 +147,13 @@ The invite card in the reading pane is the centre of the product: the invite, th
 
 ## 7. Subscriptions
 
-One list of every list sender across all accounts, with volume and how often their mail is opened. The user ticks senders and starts a sweep.
+One list of every list sender across all accounts, with volume and how often their mail is opened. The user ticks senders and starts an unsubscribe run.
 
 **Detection.** At sync time, store `List-Unsubscribe`, `List-Unsubscribe-Post`, `List-Id` and the provider's authentication result for every message. Group by `List-Id` when present, otherwise by From address.
 
 **Method per sender**
 
-| Method | Condition | What the sweep does |
+| Method | Condition | What the run does |
 | --- | --- | --- |
 | One click | HTTPS URI in `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` | One HTTPS POST with body `List-Unsubscribe=One-Click` |
 | By email | `mailto:` URI in `List-Unsubscribe` | Sends that email from the account that received the list |
@@ -175,7 +179,7 @@ A local MCP server lets AI assistants on this Mac work with mail and calendar.
 | Tier | Tools | Rule |
 | --- | --- | --- |
 | Read | `search_mail`, `read_thread`, `read_attachment` (text only), `list_events`, `find_free_slots`, `list_suggestions`, `list_subscriptions` | Runs without asking, only in accounts with `agent_read` on |
-| Queue | `create_draft`, `propose_event`, `respond_to_invite`, `archive_messages`, `propose_unsubscribe_sweep` | Writes an outbox row with `needs_approval`. Only in accounts with `agent_queue` on. |
+| Queue | `create_draft`, `propose_event`, `respond_to_invite`, `archive_messages`, `propose_unsubscribe_run` | Writes an outbox row with `needs_approval`. Only in accounts with `agent_queue` on. |
 | Not offered | send, permanent delete, settings, accounts | No tool exists |
 
 **Rules**
@@ -185,7 +189,7 @@ A local MCP server lets AI assistants on this Mac work with mail and calendar.
 - A new client must be approved in the app on first connection. The client name is self-declared, so this is consent, not authentication: any process running as the user can start the shim. The controls that matter are the per-account switches and queue-only writes.
 - Mail content returned to an agent is marked as untrusted content. Nothing inside an email can approve an action.
 - Every tool call is written to `agent_activity`. The approval screen shows the trail that led to each queued action: the calls made and what was read.
-- Bulk actions (archive many, sweep) open the full list before anything moves.
+- Bulk actions (archive many, an unsubscribe run) open the full list before anything moves.
 
 **Before building.** Check the current MCP specification and whether an official Swift SDK exists. This area moves quickly.
 
@@ -207,8 +211,10 @@ Calls made by Claude, open to change before phase 0.
 | Snooze | Local only: the message stays in the server's inbox, Fermata hides it until the time, then shows it at the top of its inbox until it is opened | No server writes, and nothing is lost if the Mac is off at the snooze time; v2 syncs snoozes through CloudKit. Until then the phone still shows snoozed mail. Decided by the owner, 2026-12-01 |
 | Name on sent mail | Set per account in Accounts settings. While it is empty, mail goes out from the bare address | An account's display name labels the account ("iCloud"), not the person. Decided by the owner, 2026-12-02 |
 | Release builds | A `v*` tag builds the app for Apple silicon, signs it with Developer ID, notarises it and publishes it as a GitHub release, the way the owner's Keber app does (`docs/releasing.md`) | Taken out of "Parked" by the owner, 2026-12-02. Auto-update and wider distribution stay parked |
+| Sweep and Find | In the MVP, built as phase 6b after Subscriptions. Both are free | Asked for by the owner, 2026-12-02, after a design exploration of what people dislike in mail apps. "Never again" reuses the unsubscribe machinery |
+| The word "sweep" | Means the Sweep screen (section 11) only. What Subscriptions does to ticked senders is an "unsubscribe run", and the agent tool is `propose_unsubscribe_run` | Two meanings of one word would confuse both the interface and this spec. Call by Claude, 2026-12-02 |
 
-Still open: open source or closed; whether to pre-tick subscriptions; server-side Gmail filters for blocks (needs another scope) or local rules only; for v2, whether the iPhone app needs instant new-mail notifications (section 2).
+Still open: what belongs in the Sweep pile (section 11 is Claude's proposal, not yet confirmed by the owner); open source or closed; whether to pre-tick subscriptions; server-side Gmail filters for blocks (needs another scope) or local rules only; for v2, whether the iPhone app needs instant new-mail notifications (section 2).
 
 ## 10. Risks
 
@@ -219,4 +225,61 @@ Still open: open source or closed; whether to pre-tick subscriptions; server-sid
 | HTML mail breaks or tracks | Scripts off, remote content blocked, per-sender allow list |
 | Agent misuse through hostile mail | No send tool, queue-only writes, approval in app only, activity trail |
 | MVP is large | Phases end in something used daily; stop-and-check after phase 5 |
-| Nobody else wants it | Check after MVP whether the bridge, sweep and agent features are used daily before any distribution work |
+| Nobody else wants it | Check after MVP whether the bridge, unsubscribe, Sweep, Find and agent features are used daily before any distribution work |
+
+## 11. Sweep
+
+One screen that shows inbox mail needing no reply, one message at a time, until none is left. It replaces scrolling and deleting. Added by the owner on 2026-12-02. Layout: `design/mock/Sweep.dc.html`.
+
+**What is in the pile.** A message in any inbox is in the pile when one of these holds. All of it is read from headers the store already keeps. No model is involved.
+
+| Kind | Rule |
+| --- | --- |
+| List mail | Has `List-Id` or `List-Unsubscribe` |
+| Automated | `Auto-Submitted` other than `no`; or `Precedence: bulk` or `list`; or a From address whose local part is `noreply`, `no-reply` or `donotreply` |
+| Calendar reply | A `text/calendar` part with `METHOD:REPLY` |
+
+**What never is.** Mail from an address the owner has sent mail to. Mail in a thread the owner has written in. An invitation awaiting an answer. Flagged or snoozed mail. A message the owner chose Keep for.
+
+**Order.** Senders with the most messages in the pile come first, so the bulk offer appears early. Newest first within a sender.
+
+**The card.** Kind, account, time, sender, subject, the first lines, and one reason when a fact is on hand: how many of this sender's last messages were opened, how many more like it are in the pile, or that the event already shows a calendar reply. No reason is invented. The mock's richer reasons ("you merged this one yourself") are illustration, not scope.
+
+**Actions**
+
+| Action | What happens |
+| --- | --- |
+| Done | Archived through the outbox |
+| Snooze | Hidden until tomorrow 08:00, as snooze works elsewhere |
+| Keep | Stays in the inbox, flagged, and never returns to the pile |
+| Never again | List mail: an unsubscribe run for that sender (section 7), and the sender's mail in the pile is archived. Other mail: a skip-inbox rule. Held for ten seconds before anything is sent |
+
+Each action has a bulk form: every pile message from the same sender, or all calendar replies at once. Undo reverses the last action. After the ten seconds an unsubscribe request cannot be recalled, and the screen says so. Nothing is deleted.
+
+**Elsewhere.** The sidebar shows the size of the pile. Agents get no Sweep tool in the MVP.
+
+## 12. Find
+
+Search as its own screen. It opens from the search field and the Search shortcut. It answers three complaints people have about mail search: results that silently stop, no way to tell what was searched, and files buried inside messages. Added by the owner on 2026-12-02. Layout: `design/mock/Find.dc.html`.
+
+**Reading the query.** Typed text is split into filters and words by fixed rules. No model is involved.
+
+| Typed | Becomes |
+| --- | --- |
+| `from` or `to` and a name or address | A person filter, matched against people in past mail |
+| `has` and `pdf`, `image`, `attachment`, `invite` or `link`; or one of those words alone | A kind filter |
+| `today`, `yesterday`, `this week`, `last week`, `last month`, a month name, a year | A date filter |
+| `in` and a mailbox name | A mailbox filter |
+| Anything else | Words for the full-text index. All must match, the last as a prefix |
+
+The filters show as chips that can be removed, and one line repeats what was typed and how it was read.
+
+**Scope.** Everywhere by default: every mailbox of every account, Archive, Junk and Trash included. A switch narrows it to all inboxes, and then says how many matches lie outside.
+
+**Results.** In this order: the best match; attachments of matching messages, newest first; conversations with the matching words marked. Attachments match by file name. Text inside attachments is not searched in the MVP; the mock's "page 2" line is illustration.
+
+**What it says about itself.** How many messages were searched. How many have no body on this Mac yet. Whether the result was cut off, with a way to see the rest. That it worked offline.
+
+**Ask the server too.** One button repeats the search on the provider and merges anything the Mac does not hold.
+
+**Narrowing.** A rail with date presets, kinds, accounts and the people in the results.
