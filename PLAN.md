@@ -202,7 +202,7 @@ public struct OutboxAction: Codable, Sendable, Identifiable {
 
 **Done when:** one full day of iCloud mail is handled in Fermata only, and actions taken with the network off apply after reconnecting.
 
-**Status:** built and tested on branch `phase-2-actions-compose` (2026-12-02); the owner's live checks are still to run (see the step plan's "Done-when check").
+**Status:** built, tested and merged to `main` on 2026-12-02; the owner's live checks are still to run (see the step plan's "Done-when check").
 
 ## Phase 3: Google backend
 
