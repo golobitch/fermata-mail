@@ -142,4 +142,56 @@ struct ComposeDraftTests {
         #expect(try setup.queued().isEmpty)
         #expect(setup.compose.sendProblem == "Add at least one recipient.")
     }
+
+    // MARK: Reopening drafts (final review I5)
+
+    @Test func failedSendOffersItsDraft() throws {
+        let setup = try Self.setUp()
+        setup.compose.to = [Self.ana]
+        setup.compose.send()
+        let send = try #require(try setup.queued().first)
+        try setup.store.markFailed(send.id, reason: "The server refused the change.")
+        setup.model.apply(try setup.store.snapshot())
+
+        #expect(OutboxNotice.draftToReopen(setup.model) == setup.draftID)
+    }
+
+    /// A message in Drafts opens its local draft when there is one (same Message-ID).
+    @Test func editDraftOpensTheLocalDraft() throws {
+        let setup = try Self.setUp()
+        setup.compose.subject = "Plans"
+        setup.compose.close()
+        let header = try #require(setup.compose.messageIDHeader)
+        let message = try Self.draftMessage(setup, header: header, subject: "Plans (server copy)")
+
+        #expect(MailActions(model: setup.model).startEditingDraft(message) == setup.draftID)
+    }
+
+    /// Without a local draft (written on the phone, say) it starts one from the server copy,
+    /// with the same Message-ID, so saving replaces that copy.
+    @Test func editDraftFromTheServerStartsALocalOne() throws {
+        let setup = try Self.setUp()
+        let message = try Self.draftMessage(setup, header: "<phone@icloud.test>", subject: "From the phone")
+
+        let id = try #require(MailActions(model: setup.model).startEditingDraft(message))
+
+        let draft = try #require(try setup.store.draft(id))
+        #expect(draft.messageIDHeader == "<phone@icloud.test>")
+        #expect(draft.subject == "From the phone")
+        #expect(draft.to.map(\.address) == ["ana@example.test"])
+    }
+
+    /// A message synced into the account's Drafts mailbox.
+    static func draftMessage(_ setup: Setup, header: String, subject: String) throws -> Message {
+        let drafts = Mailbox(id: UUID(), accountID: setup.account.id, name: "Drafts", role: .drafts, providerID: "Drafts", unreadCount: 0)
+        let saved = try setup.store.saveMailboxes([drafts], for: setup.account.id)
+        let incoming = IncomingMessage(
+            remoteUID: "d-\(UUID())", messageIDHeader: header, inReplyTo: nil, references: [], providerThreadID: nil,
+            from: EmailAddress(name: nil, address: setup.account.address), to: [ana], cc: [], subject: subject, snippet: "",
+            date: Date(), isRead: true, isFlagged: false, listUnsubscribe: nil, listUnsubscribePost: nil, listID: nil, authentication: nil)
+        try setup.store.apply(MailboxChanges(accountID: setup.account.id, mailboxID: try #require(saved.first).id, upserted: [incoming],
+                                             removedRemoteUIDs: [], cursor: "c1", resyncGeneration: nil, finishesResync: false))
+        setup.model.apply(try setup.store.snapshot())
+        return try #require(setup.model.messages.first { $0.messageIDHeader == header })
+    }
 }

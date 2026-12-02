@@ -154,6 +154,10 @@ final class SyncController {
         try? store.draft(id)
     }
 
+    func draft(messageIDHeader: String, account: Account.ID) -> Draft? {
+        try? store.draft(messageIDHeader: messageIDHeader, account: account)
+    }
+
     /// Task 2.4: snoozes live only in the store (answer 2).
     func snooze(_ messages: [Message.ID], until: Date) {
         try? store.snooze(messages, until: until)

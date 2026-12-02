@@ -160,6 +160,49 @@ struct MailStoreTests {
         #expect(try store.accounts().first?.lastSyncedAt == Self.now, "a status alone keeps the stamp")
     }
 
+    /// Final review I4: a draft saved to the server, then sent with changes. The Sent copy
+    /// shares its Message-ID, so it joins the draft's row, and that row takes what was sent.
+    @Test func sentCopyRefreshesARowKnownOnlyFromDrafts() throws {
+        let store = MailStore(try AppDatabase.inMemory())
+        let account = Self.account()
+        let drafts = Mailbox(id: UUID(), accountID: account.id, name: "Drafts", role: .drafts, providerID: "Drafts", unreadCount: 0)
+        let sent = Mailbox(id: UUID(), accountID: account.id, name: "Sent Messages", role: .sent, providerID: "Sent Messages", unreadCount: 0)
+        try store.save(account)
+        try store.saveMailboxes([drafts, sent], for: account.id)
+        var draft = Self.incoming("d-1", header: "<m1@example.test>")
+        draft.subject = "Old draft"
+        try store.apply(Self.changes(account, drafts, [draft], cursor: "c1"))
+        let row = try #require(try store.snapshot().messages.first)
+        try store.saveBody(MessageBody(id: UUID(), messageID: row.id, plainText: "old text", sanitizedHTML: nil))
+
+        var copy = Self.incoming("s-1", header: "<m1@example.test>")
+        copy.subject = "As sent"
+        copy.cc = [EmailAddress(name: "Luka", address: "luka@example.test")]
+        try store.apply(Self.changes(account, sent, [copy], cursor: "c1"))
+
+        let after = try #require(try store.snapshot().messages.first)
+        #expect(after.id == row.id)
+        #expect(after.subject == "As sent")
+        #expect(after.cc.map(\.address) == ["luka@example.test"])
+        #expect(try store.body(of: row.id) == nil, "the old text goes; the sent copy's body downloads next")
+    }
+
+    /// Any other merge (a move, a copy elsewhere) keeps the row as it is.
+    @Test func otherMergesKeepTheirHeaders() throws {
+        let store = MailStore(try AppDatabase.inMemory())
+        let account = Self.account()
+        let inbox = Self.inbox(account)
+        let archive = Mailbox(id: UUID(), accountID: account.id, name: "Archive", role: .archive, providerID: "Archive", unreadCount: 0)
+        try store.save(account)
+        try store.saveMailboxes([inbox, archive], for: account.id)
+        try store.apply(Self.changes(account, inbox, [Self.incoming("i-1", header: "<m1@example.test>")], cursor: "c1"))
+        var copy = Self.incoming("a-1", header: "<m1@example.test>")
+        copy.subject = "Changed elsewhere"
+        try store.apply(Self.changes(account, archive, [copy], cursor: "c1"))
+
+        #expect(try store.snapshot().messages.first?.subject == "Q1 roadmap review")
+    }
+
     @Test func deletingAnAccountRemovesEverythingItOwns() throws {
         let database = try AppDatabase.inMemory()
         let store = MailStore(database)

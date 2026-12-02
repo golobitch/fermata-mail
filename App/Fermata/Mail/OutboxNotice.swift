@@ -3,6 +3,14 @@ import SwiftUI
 
 /// An action that failed for good, at the foot of the message list (task 2.2).
 enum OutboxNotice {
+    /// The draft behind a failed or stalled send, to open again (final review I5).
+    static func draftToReopen(_ model: AppModel) -> Draft.ID? {
+        for action in model.failedActions.prefix(1) + model.stalledSends.prefix(1) {
+            if case .send(let draftID) = action.kind, model.syncController?.draft(draftID) != nil { return draftID }
+        }
+        return nil
+    }
+
     /// "Couldn't archive “Subject”: reason", for the first failure; `nil` when there is none.
     static func text(for model: AppModel) -> String? {
         guard let action = model.failedActions.first, case .failed(let reason) = action.state else {
@@ -42,12 +50,16 @@ enum OutboxNotice {
 
 struct OutboxNoticeBar: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         if let text = OutboxNotice.text(for: model) {
             HStack(spacing: 10) {
                 Text(text).font(Theme.label).foregroundStyle(Theme.text).lineLimit(2)
                 Spacer(minLength: 0)
+                if let draftID = OutboxNotice.draftToReopen(model) {
+                    Button("Open Draft") { openWindow(id: WindowID.compose, value: draftID) }
+                }
                 if !model.failedActions.isEmpty {
                     Button("Dismiss") { MailActions(model: model).dismissFailure() }
                 }

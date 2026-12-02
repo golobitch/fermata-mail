@@ -185,6 +185,15 @@ public struct MailStore: Sendable {
             return
         }
         if let header = incoming.messageIDHeader, let existing = try sameMessage(header, as: changes, db) {
+            // Final review I4: a row known only from Drafts takes the headers of a copy found
+            // anywhere else (the sent message), and its old body goes, to be fetched again.
+            if try isOnlyInDrafts(existing, db), try !isDrafts(changes.mailboxID, db),
+                let current = try MessageRecord.fetchOne(db, key: existing)
+            {
+                try MessageRecord(id: existing, accountID: current.accountID, threadID: current.threadID, incoming: incoming).update(db)
+                try MessageBodyRecord.filter(Column("message_id") == existing).deleteAll(db)
+                try AttachmentRecord.filter(Column("message_id") == existing).deleteAll(db)
+            }
             try MessageMailboxRecord(
                 messageID: existing, mailboxID: changes.mailboxID, remoteUID: incoming.remoteUID,
                 resyncGeneration: changes.resyncGeneration
@@ -203,6 +212,19 @@ public struct MailStore: Sendable {
             try MessageReferenceRecord(messageID: message.id, header: header).insert(db)
         }
         touched.insert(thread)
+    }
+
+    private func isDrafts(_ mailbox: Mailbox.ID, _ db: Database) throws -> Bool {
+        try String.fetchOne(db, sql: "SELECT role FROM mailbox WHERE id = ?", arguments: [mailbox]) == Mailbox.Role.drafts.rawValue
+    }
+
+    /// Whether every copy of the message sits in a Drafts mailbox.
+    private func isOnlyInDrafts(_ message: Message.ID, _ db: Database) throws -> Bool {
+        try Bool.fetchOne(db, sql: """
+            SELECT COUNT(*) > 0 AND SUM(CASE WHEN mailbox.role = ? THEN 0 ELSE 1 END) = 0
+            FROM message_mailbox JOIN mailbox ON mailbox.id = message_mailbox.mailbox_id
+            WHERE message_mailbox.message_id = ?
+            """, arguments: [Mailbox.Role.drafts.rawValue, message]) ?? false
     }
 
     /// The message an incoming copy with this Message-ID belongs to: one with no copy in this

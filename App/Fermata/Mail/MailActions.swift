@@ -73,6 +73,26 @@ struct MailActions {
         return open(ReplyBuilder.new(account: account))
     }
 
+    /// Final review I5: a message in Drafts opens in Compose. Its local draft if there is one
+    /// (same Message-ID); otherwise a local draft made from the server copy, which keeps that
+    /// Message-ID, so saving it replaces the copy.
+    func startEditingDraft(_ message: Message) -> Draft.ID? {
+        guard let controller = model.syncController else { return nil }
+        if let local = controller.draft(messageIDHeader: message.messageIDHeader, account: message.accountID) { return local.id }
+        let body = model.body(of: message.id)
+        let text = ComposeModel.editorText(html: body?.sanitizedHTML ?? "", plain: body?.plainText ?? message.snippet)
+        let written = HTMLWriter.write(text)
+        let draft = Draft(id: UUID(), accountID: message.accountID, messageIDHeader: message.messageIDHeader, to: message.to, cc: message.cc,
+                          bcc: [], subject: message.subject, html: written.html, plainText: written.plainText, attachments: [],
+                          inReplyTo: nil, references: controller.references(of: message.id), modifiedAt: Date())
+        return open(ReplyBuilder.Start(draft: draft, text: text))
+    }
+
+    /// Whether the message sits in a Drafts mailbox.
+    func isDraft(_ message: Message) -> Bool {
+        !model.mailboxIDs(role: .drafts).isDisjoint(with: message.mailboxIDs)
+    }
+
     private func open(_ start: ReplyBuilder.Start) -> Draft.ID? {
         guard let controller = model.syncController else { return nil }
         controller.saveDraft(start.draft)

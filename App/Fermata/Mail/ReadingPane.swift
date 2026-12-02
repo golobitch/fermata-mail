@@ -77,6 +77,9 @@ struct ReadingPane: View {
             SnoozeMenu()
             ToolbarIcon(label: "Flag", systemImage: "flag") { MailActions(model: model).toggleFlag() }
             Spacer()
+            if let message = model.messages.first(where: { $0.id == pane.messageID }), MailActions(model: model).isDraft(message) {
+                ToolbarIcon(label: "Edit Draft", systemImage: "pencil") { compose(MailActions(model: model).startEditingDraft(message)) }
+            }
             ToolbarIcon(label: "Reply", systemImage: "arrowshape.turn.up.left") { compose(MailActions(model: model).startReply(all: false)) }
             ToolbarIcon(label: "Forward", systemImage: "arrowshape.turn.up.right") { compose(MailActions(model: model).startForward()) }
             Menu {
