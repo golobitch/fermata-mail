@@ -26,6 +26,9 @@ struct AttachmentDownloadTests {
         let store = store
         #expect(try await eventually("synced") { (try? store.snapshot().messages.count) == 1 })
         let message = try #require(try store.snapshot().messages.first)
+        // The worker downloads the body after the headers, replacing its attachment rows; the
+        // test's own attachment goes in after that.
+        #expect(try await eventually("body stored") { (try? store.snapshot().bodiedMessageIDs.contains(message.id)) == true })
         let attachment = FermataCore.Attachment(id: UUID(), messageID: message.id, filename: filename, mimeType: "application/pdf",
                                     byteCount: 7, localPath: nil, partRef: "2")
         try store.saveBody(MessageBody(id: UUID(), messageID: message.id, plainText: "", sanitizedHTML: nil), attachments: [attachment])
