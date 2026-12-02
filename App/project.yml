@@ -8,6 +8,12 @@ options:
     macOS: "27.0"
   createIntermediateGroups: true
   developmentLanguage: en-GB
+  # AppIcon.icon is an Icon Composer document: one file to Xcode, not a folder of files.
+  # Newer XcodeGen knows this already; older versions need it said.
+  fileTypes:
+    icon:
+      file: true
+      buildPhase: resources
 settings:
   base:
     SWIFT_VERSION: "6.0"
