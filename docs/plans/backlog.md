@@ -55,3 +55,28 @@ Unless marked otherwise, entries come from the phase 0 final review (2026-12-01)
 
 - **`ManualClock.sleep` can hang a test** if cancellation lands before the sleeper is stored.
 - **`PLAN.md` drift.** Task 1.0b still describes `Message.snoozedUntil` and a "stamps the time" proof, and `IMAPCursor`, `IMAPMessageRef`, `MailboxRoles` and `IMAPErrors` live in `IMAPConnector.swift`, not the files the plan lists.
+
+## From the phase 2 review (2026-12-02)
+
+Minor findings deferred at the owner's choice of fix pass. Likely home: 8.4 unless marked.
+
+- **Undo at the due instant.** `cancel` can remove a send between `nextRunnable` and `markRunning`, which then does nothing, and the send goes out although Undo reported success. Claim the action with `UPDATE … WHERE state = 'queued'` and check the row count.
+- **One undo at a time.** `AppModel.pendingSend` holds one send, so a second send within 10 s can't undo the first; a late Undo clears the banner without saying it was too late.
+- **Crash between send and clean-up.** The runner removes a sent draft's files before `markDone`; a crash in between makes the replay fail with "An attachment can't be read any more." although the message went.
+- **Needs sign-in hidden by IMAP.** SMTP refusing the password sets "Needs sign-in" and stops the runner, but the worker's next clean IMAP pass sets the account back to OK; the outbox stays stopped until relaunch.
+- **TLS failures and the outbox.** A TLS failure is permanent, which suits sync but fails every queued action for good with "The server refused the change." on a network that intercepts TLS. Give the outbox its own handling and reason.
+- **Archive outside the inbox does nothing.** Only Inbox copies move to Archive; from a folder, Junk or Sent the overlay shows it archived, then it comes back. Offer Archive only where it applies, or move from the shown mailbox.
+- **An archived row can be recreated.** `markDone` drops the inbox copy; a pass that already passed Archive can then delete the row as an orphan, and it returns with a new ID, its body fetched again and its downloaded files left behind.
+- **Size warning counts raw bytes.** Base64 adds about a third, so 20 to 27 MB of attachments pass the warning and fail at send.
+- **Drafts on the server.** Closing an untouched new message or reply saves an empty draft to Drafts; changing From after an autosave leaves a copy in the old account's Drafts.
+- **Reply to a message without a Message-ID** writes an empty In-Reply-To and References entry.
+- **Header line lengths.** A non-ASCII subject over about 45 bytes gives an 81-character first line (RFC 2047 allows 76); an ASCII word over 998 characters in a header isn't folded.
+- **Placeholder alt text isn't escaped** (2.7b). Scripts are off and loads blocked, so this is defence in depth, but `<` and `>` in an alt can bring markup back.
+- **The outbox keeps every done action,** and each action, the mark-read on opening included, runs a full pass of every mailbox. Likely home: 8.3.
+- **Draft files outlive their account.** `Drafts/<draft ID>` folders aren't removed with the account (attachment folders are).
+- **Snooze times are computed when the menu is built,** not when chosen, so a menu left open for hours can offer a time already past. Compute the time in the action.
+- **Quotes in a part's media type or Content-ID** would reach the `data:` URL of an inline image unescaped. Escape it.
+- **A bare CR in a received address** could reach `RCPT TO` and the To header of a reply. Clean addresses before SMTP.
+- **`UID EXPUNGE` without UIDPLUS.** It is sent without checking the capability; iCloud has it, a generic server might not. Likely home: 8.4 (generic IMAP).
+- **Performance at scale.** Each action writes three outbox states, each producing a full snapshot; recipient suggestions rebuild over every message on the main thread when the list changes. Measure in 8.3.
+
