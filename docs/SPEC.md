@@ -57,7 +57,7 @@ Two things are done during the MVP so v2 is not a rewrite (they are constraints 
 
 - Unsubscribe through footer links and web forms.
 - Microsoft 365, Exchange, Yahoo, Proton and Fastmail presets.
-- Google OAuth verification, notarised distribution, auto-update, onboarding, localisation.
+- Google OAuth verification, auto-update, onboarding, localisation. (Notarised release builds are no longer parked: see "Release builds" in section 9.)
 - Server-side send later, rules beyond sender rules, contacts sync, dark mode.
 
 ## 3. Architecture
@@ -206,6 +206,7 @@ Calls made by Claude, open to change before phase 0.
 | Message bodies | Text parts download in the background, newest first; attachments only when opened | Offline search covers body text. Decided by the owner, 2026-12-01 |
 | Snooze | Local only: the message stays in the server's inbox, Fermata hides it until the time, then shows it at the top of its inbox until it is opened | No server writes, and nothing is lost if the Mac is off at the snooze time; v2 syncs snoozes through CloudKit. Until then the phone still shows snoozed mail. Decided by the owner, 2026-12-01 |
 | Name on sent mail | Set per account in Accounts settings. While it is empty, mail goes out from the bare address | An account's display name labels the account ("iCloud"), not the person. Decided by the owner, 2026-12-02 |
+| Release builds | A `v*` tag builds the app for Apple silicon, signs it with Developer ID, notarises it and publishes it as a GitHub release, the way the owner's Keber app does (`docs/releasing.md`) | Taken out of "Parked" by the owner, 2026-12-02. Auto-update and wider distribution stay parked |
 
 Still open: open source or closed; whether to pre-tick subscriptions; server-side Gmail filters for blocks (needs another scope) or local rules only; for v2, whether the iPhone app needs instant new-mail notifications (section 2).
 

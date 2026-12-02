@@ -23,6 +23,9 @@ settings:
     DEVELOPMENT_TEAM: 4Q272JMW8P
     ENABLE_HARDENED_RUNTIME: YES
     MACOSX_DEPLOYMENT_TARGET: "27.0"
+    # A release build takes both from its tag and run number (scripts/build-release.sh).
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
 packages:
   FermataCore:
     path: ../Packages/FermataCore
@@ -47,6 +50,8 @@ targets:
       path: Fermata/Info.plist
       properties:
         CFBundleDisplayName: Fermata
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.productivity
     # Debug builds sign with Fermata.debug.entitlements instead: these plus a sandbox exception
     # for the `-snapshot` folder. XcodeGen sets one entitlements file for every configuration, so
