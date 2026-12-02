@@ -28,7 +28,7 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     # The public half of the owner's update-signing key (docs/releasing.md, "Updates"). Every
     # release is signed with the private half; scripts/build-release.sh refuses to build without it.
-    SPARKLE_PUBLIC_KEY: ""
+    SPARKLE_PUBLIC_KEY: "FoGG011sgmB7abqOXbEvLSVPoLEt1RecZ0/Ff+x/gnw="
 packages:
   FermataCore:
     path: ../Packages/FermataCore
