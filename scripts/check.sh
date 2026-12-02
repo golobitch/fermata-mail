@@ -72,4 +72,8 @@ xcodebuild test -quiet -allowProvisioningUpdates -project App/Fermata.xcodeproj 
 xcrun xcresulttool get test-results summary --path "$result" \
   | grep -E '"(result|passedTests|failedTests|skippedTests)"' | tail -4 | tr -d ' ,'
 
+# About Fermata lists every package the app links, with its licence.
+section "acknowledgements"
+scripts/acknowledgements.sh --check || fail "acknowledgements"
+
 printf '\nAll checks passed.\n'

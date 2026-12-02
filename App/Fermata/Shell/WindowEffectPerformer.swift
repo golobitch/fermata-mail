@@ -35,6 +35,7 @@ struct WindowEffectPerformer {
 enum WindowID {
     static let main = "main"
     static let compose = "compose"
+    static let about = "about"
 }
 
 /// A plain button that follows a prototype link.

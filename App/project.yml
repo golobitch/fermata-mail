@@ -26,6 +26,9 @@ settings:
     # A release build takes both from its tag and run number (scripts/build-release.sh).
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
+    # The public half of the owner's update-signing key (docs/releasing.md, "Updates"). Every
+    # release is signed with the private half; scripts/build-release.sh refuses to build without it.
+    SPARKLE_PUBLIC_KEY: ""
 packages:
   FermataCore:
     path: ../Packages/FermataCore
@@ -35,6 +38,10 @@ packages:
     path: ../Packages/FermataAgent
   FermataScreens:
     path: ../Packages/FermataScreens
+  # Check for Updates (owner's decision, 2026-12-02): installs a newer release in place.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.10.1
 targets:
   Fermata:
     type: application
@@ -55,6 +62,13 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.productivity
+        # Check for Updates (spec section 9): Sparkle reads the feed published with the latest
+        # release, checks each update against the key, and never looks on its own.
+        SUFeedURL: https://github.com/golobitch/fermata-mail/releases/latest/download/appcast.xml
+        SUPublicEDKey: $(SPARKLE_PUBLIC_KEY)
+        SUEnableAutomaticChecks: false
+        # The sandboxed app has Sparkle's installer service replace it.
+        SUEnableInstallerLauncherService: true
     # Debug builds sign with Fermata.debug.entitlements instead: these plus a sandbox exception
     # for the `-snapshot` folder. XcodeGen sets one entitlements file for every configuration, so
     # scripts/generate-project.sh writes that copy and points the Debug configuration at it.
@@ -69,6 +83,10 @@ targets:
         com.apple.security.files.user-selected.read-write: true
         keychain-access-groups:
           - $(AppIdentifierPrefix)com.fermata-mail.Fermata
+        # How the sandboxed app reaches Sparkle's installer (Check for Updates).
+        com.apple.security.temporary-exception.mach-lookup.global-name:
+          - $(PRODUCT_BUNDLE_IDENTIFIER)-spks
+          - $(PRODUCT_BUNDLE_IDENTIFIER)-spki
     dependencies:
       - package: FermataCore
         product: FermataCore
@@ -77,6 +95,7 @@ targets:
       - package: FermataSync
       - package: FermataAgent
       - package: FermataScreens
+      - package: Sparkle
   FermataTests:
     type: bundle.unit-test
     platform: macOS

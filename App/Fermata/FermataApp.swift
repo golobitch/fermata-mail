@@ -11,6 +11,8 @@ struct FermataApp: App {
     @State private var feed: StoreFeed?
     /// Store mode: keeps `model.now` on the right day (task 2.0c).
     @State private var dayClock: DayClock?
+    /// Check for Updates (spec section 9); Sparkle starts only when first asked.
+    @State private var updates = Updates()
 
     init() {
         let options = LaunchOptions()
@@ -83,6 +85,7 @@ struct FermataApp: App {
         .windowResizability(.contentMinSize)
         .defaultSize(width: 1440, height: 940)
         .commands {
+            CommandGroup(replacing: .appInfo) { AppInfoCommands(updates: updates) }
             // Task 2.5a: Bold, Italic and Underline, plus lists and links, for the compose editor.
             TextFormattingCommands()
             EditorFormatCommands()
@@ -101,6 +104,15 @@ struct FermataApp: App {
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 760, height: 700)
+
+        Window("About Fermata", id: WindowID.about) {
+            AboutView()
+                .environment(updates)
+                .preferredColorScheme(.light)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+        .restorationBehavior(.disabled)
 
         Settings {
             SettingsView()
