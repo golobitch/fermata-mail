@@ -2,13 +2,16 @@ import FermataCore
 import SwiftUI
 
 /// Every keyboard shortcut, in one table the menus read (task 2.6). Apple Mail's shortcuts are
-/// the base (owner's answer 4, 2026-12-01). Delete takes ⌘⌫, so a menu never takes Backspace
-/// from a text field; search takes Apple Mail's ⌥⌘F, since ⌘K adds a link in Compose.
+/// the base (owner's answer 4, 2026-12-01). Delete is ⌫ in the message list itself, never a
+/// menu shortcut: ⌘⌫ deletes to the start of a line in any text field (final review I9).
+/// Search takes Apple Mail's ⌥⌘F, since ⌘K adds a link in Compose.
 enum KeyboardMap {
     struct Entry: Identifiable {
         let action: String
         let key: KeyEquivalent
         let modifiers: EventModifiers
+        /// Whether a menu item carries it; the message list handles Delete itself.
+        var inMenu = true
         var id: String { action }
 
         var shortcut: KeyboardShortcut { KeyboardShortcut(key, modifiers: modifiers) }
@@ -39,7 +42,7 @@ enum KeyboardMap {
         Entry(action: "Send", key: "d", modifiers: [.shift, .command]),
         Entry(action: "Undo Send", key: "z", modifiers: .command),
         Entry(action: "Archive", key: "a", modifiers: [.control, .command]),
-        Entry(action: "Delete", key: .delete, modifiers: .command),
+        Entry(action: "Delete", key: .delete, modifiers: [], inMenu: false),
         Entry(action: "Flag", key: "l", modifiers: [.shift, .command]),
         Entry(action: "Mark as Read or Unread", key: "u", modifiers: [.shift, .command]),
         Entry(action: "Snooze Until Tomorrow", key: "s", modifiers: [.control, .command]),
@@ -62,12 +65,30 @@ enum KeyboardMap {
     static func shortcut(_ action: String) -> KeyboardShortcut? {
         entry(action)?.shortcut
     }
+
+    /// The shortcut a menu item or button carries for `action`, if the map gives it one there.
+    static func menuShortcut(_ action: String) -> KeyboardShortcut? {
+        entry(action).flatMap { $0.inMenu ? $0.shortcut : nil }
+    }
 }
 
 extension View {
-    /// The shortcut the map gives `action`, if any.
+    /// The shortcut the map gives `action` in menus and buttons, if any.
     func keyboardShortcut(for action: String) -> some View {
-        keyboardShortcut(KeyboardMap.shortcut(action))
+        keyboardShortcut(KeyboardMap.menuShortcut(action))
+    }
+}
+
+/// Set by the main window, so the Message menu acts only while it is focused (final review I9):
+/// in Compose or Settings its keys go to the text instead.
+struct MailWindowFocusKey: FocusedValueKey {
+    typealias Value = Bool
+}
+
+extension FocusedValues {
+    var mailWindowFocused: Bool? {
+        get { self[MailWindowFocusKey.self] }
+        set { self[MailWindowFocusKey.self] = newValue }
     }
 }
 
@@ -75,6 +96,7 @@ extension View {
 struct MessageCommands: Commands {
     let model: AppModel
     @Environment(\.openWindow) private var openWindow
+    @FocusedValue(\.mailWindowFocused) private var mailWindowFocused
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -88,6 +110,7 @@ struct MessageCommands: Commands {
             .keyboardShortcut(for: "New Message")
         }
         CommandMenu("Message") {
+            Group {
             Button("Reply") { compose(MailActions(model: model).startReply(all: false)) }.keyboardShortcut(for: "Reply")
             Button("Reply All") { compose(MailActions(model: model).startReply(all: true)) }.keyboardShortcut(for: "Reply All")
             Button("Forward") { compose(MailActions(model: model).startForward()) }.keyboardShortcut(for: "Forward")
@@ -108,6 +131,8 @@ struct MessageCommands: Commands {
             .keyboardShortcut(for: "Load Remote Content")
             Divider()
             Button("Search") { model.searchFocusRequests += 1 }.keyboardShortcut(for: "Search")
+            }
+            .disabled(mailWindowFocused != true)
         }
     }
 

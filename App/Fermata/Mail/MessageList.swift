@@ -4,16 +4,31 @@ import SwiftUI
 
 /// The message list: a view-based NSTableView behind a SwiftUI wrapper (spec section 3:
 /// AppKit for the message list, so it stays smooth at 100,000 rows).
+/// The message list's table; ⌫ (or forward delete) trashes the selection (final review I9).
+final class MessageTableView: NSTableView {
+    var onDelete: (() -> Void)?
+
+    override func keyDown(with event: NSEvent) {
+        if event.keyCode == 51 || event.keyCode == 117, let onDelete {
+            onDelete()
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+}
+
 struct MessageList: NSViewRepresentable {
     let rows: [MessageListRow]
     /// Changes only when `rows` was rebuilt (MessageListCache); the table reloads only then.
     let version: Int
     let navigator: Navigator
+    var onDelete: () -> Void = {}
 
     func makeCoordinator() -> Coordinator { Coordinator(navigator: navigator) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let table = NSTableView()
+        let table = MessageTableView()
+        table.onDelete = onDelete
         table.headerView = nil
         table.style = .plain
         table.backgroundColor = .white

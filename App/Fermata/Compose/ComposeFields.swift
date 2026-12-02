@@ -27,7 +27,7 @@ struct ComposeFields: View {
                 Spacer()
             }
             row("To") {
-                AddressField(addresses: $compose.to, editable: compose.isStoreDraft, model: model)
+                AddressField(addresses: $compose.to, typed: $compose.pendingTo, editable: compose.isStoreDraft, model: model)
                 Spacer(minLength: 0)
                 if !showsCopies {
                     Button("Cc Bcc") { showsCopies = true }
@@ -37,8 +37,8 @@ struct ComposeFields: View {
                 }
             }
             if showsCopies || !compose.cc.isEmpty || !compose.bcc.isEmpty {
-                row("Cc") { AddressField(addresses: $compose.cc, editable: compose.isStoreDraft, model: model) }
-                row("Bcc") { AddressField(addresses: $compose.bcc, editable: compose.isStoreDraft, model: model) }
+                row("Cc") { AddressField(addresses: $compose.cc, typed: $compose.pendingCc, editable: compose.isStoreDraft, model: model) }
+                row("Bcc") { AddressField(addresses: $compose.bcc, typed: $compose.pendingBcc, editable: compose.isStoreDraft, model: model) }
             }
             row("Subject") {
                 TextField("Subject", text: $compose.subject)
@@ -65,9 +65,9 @@ struct ComposeFields: View {
 /// suggestion; a chip's × removes it.
 private struct AddressField: View {
     @Binding var addresses: [EmailAddress]
+    @Binding var typed: String
     let editable: Bool
     let model: AppModel
-    @State private var typed = ""
 
     private var suggestions: [EmailAddress] {
         guard editable, !typed.isEmpty else { return [] }

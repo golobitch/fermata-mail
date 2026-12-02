@@ -22,6 +22,12 @@ struct AccountOption: Identifiable, Hashable {
     var cc: [EmailAddress] = [] { didSet { scheduleSave() } }
     var bcc: [EmailAddress] = [] { didSet { scheduleSave() } }
     var subject: String { didSet { scheduleSave() } }
+    /// Addresses typed but not yet confirmed with Return or a comma (final review I8).
+    var pendingTo = ""
+    var pendingCc = ""
+    var pendingBcc = ""
+    /// Why Send refused, shown in the window.
+    var sendProblem: String?
     let paragraphsBefore: [String]
     let paragraphsAfter: [String]
     let freeTimes: FreeTimesModel
@@ -133,8 +139,22 @@ struct AccountOption: Identifiable, Hashable {
         finished = true
     }
 
-    func send() {
-        guard let draftID, !finished, let model, let controller = model.syncController else { return }
+    /// Adds what was typed but not confirmed, then refuses a message with no recipient.
+    /// `false` when it wasn't sent, so the window stays open.
+    @discardableResult
+    func send() -> Bool {
+        guard let draftID, !finished, let model, let controller = model.syncController else { return false }
+        to += Self.addresses(in: pendingTo, besides: to)
+        cc += Self.addresses(in: pendingCc, besides: cc)
+        bcc += Self.addresses(in: pendingBcc, besides: bcc)
+        pendingTo = ""
+        pendingCc = ""
+        pendingBcc = ""
+        guard !(to.isEmpty && cc.isEmpty && bcc.isEmpty) else {
+            sendProblem = "Add at least one recipient."
+            return false
+        }
+        sendProblem = nil
         saveTask?.cancel()
         saveNow()
         finished = true
@@ -142,6 +162,12 @@ struct AccountOption: Identifiable, Hashable {
             model.pendingSend = AppModel.PendingSend(actionID: action, draftID: draftID,
                                                      until: Date().addingTimeInterval(Policy.undoSendWindow / .seconds(1)))
         }
+        return true
+    }
+
+    private static func addresses(in typed: String, besides existing: [EmailAddress]) -> [EmailAddress] {
+        var taken = Set(existing.map { $0.address.lowercased() })
+        return typed.split(separator: ",").compactMap { RecipientParser.parse(String($0)) }.filter { taken.insert($0.address.lowercased()).inserted }
     }
 
     func discard() {

@@ -56,7 +56,8 @@ struct MessageListColumn: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
 
-            MessageList(rows: built.rows, version: built.version, navigator: model.navigator)
+            MessageList(rows: built.rows, version: built.version, navigator: model.navigator,
+                        onDelete: { MailActions(model: model).deleteSelection() })
                 .padding(.horizontal, 8)
                 .padding(.bottom, 12)
             OutboxNoticeBar()

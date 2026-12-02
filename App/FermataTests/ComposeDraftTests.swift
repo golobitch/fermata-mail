@@ -79,6 +79,7 @@ struct ComposeDraftTests {
     @Test func failedSendShowsInTheNotice() throws {
         let setup = try Self.setUp()
         setup.compose.subject = "Hello"
+        setup.compose.to = [Self.ana]
         setup.compose.send()
         let send = try #require(try setup.queued().first)
         try setup.store.markFailed(send.id, reason: "The server refused the change.")
@@ -112,11 +113,33 @@ struct ComposeDraftTests {
     @Test func stalledSendShowsInTheNotice() throws {
         let setup = try Self.setUp()
         setup.compose.subject = "Hello"
+        setup.compose.to = [Self.ana]
         setup.compose.send()
         let send = try #require(try setup.queued().first)
         for _ in 0..<3 { try setup.store.retryLater(send.id, at: Date().addingTimeInterval(60)) }
         setup.model.apply(try setup.store.snapshot())
 
         #expect(OutboxNotice.text(for: setup.model) == "Couldn't send “Hello” yet. Fermata keeps trying.")
+    }
+
+    /// Final review I8: an address typed but not yet confirmed goes with the message.
+    @Test func typedRecipientIsCommittedOnSend() throws {
+        let setup = try Self.setUp()
+        setup.compose.to = [Self.ana]
+        setup.compose.pendingTo = "luka@example.test"
+
+        #expect(setup.compose.send())
+
+        #expect(try setup.store.draft(setup.draftID)?.to.map(\.address) == ["ana@example.test", "luka@example.test"])
+    }
+
+    @Test func sendNeedsARecipient() throws {
+        let setup = try Self.setUp()
+        setup.compose.pendingTo = "not an address"
+
+        #expect(!setup.compose.send())
+
+        #expect(try setup.queued().isEmpty)
+        #expect(setup.compose.sendProblem == "Add at least one recipient.")
     }
 }

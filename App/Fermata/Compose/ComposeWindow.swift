@@ -41,9 +41,11 @@ struct ComposeWindow: View {
                         dismiss()
                     } label: { discardLabel }
                     .buttonStyle(.plain)
+                    if let problem = compose.sendProblem {
+                        Text(problem).font(Theme.label).foregroundStyle(Color(hex: "#B3261E"))
+                    }
                     Button {
-                        compose.send()
-                        dismiss()
+                        if compose.send() { dismiss() }
                     } label: { sendLabel }
                     .buttonStyle(.plain)
                     .keyboardShortcut(for: "Send")
