@@ -56,6 +56,29 @@ struct AccountColourTests {
         }
     }
 
+    /// Final review, L83: chroma is lowered only as far as staying in sRGB needs. A colour raised
+    /// to the floor keeps its chroma where that fits in sRGB; where it doesn't, it sits on sRGB's
+    /// edge, so a little more chroma would leave it.
+    @Test func chromaIsLoweredOnlyAsFarAsSRGBNeeds() {
+        let floor = AccountColour.darkLightnessFloor
+        var (kept, fitted) = (0, 0)
+        for colour in Self.sweep {
+            let stored = ColourMath.oklab(of: colour)
+            guard stored.lightness < floor else { continue }
+            let shown = ColourMath.oklab(of: AccountColour.shown(colour, in: .dark))
+            if ColourMath.srgb(of: OKLab(lightness: floor, chroma: stored.chroma, hue: stored.hue)) != nil {
+                kept += 1
+                #expect(abs(shown.chroma - stored.chroma) < 1e-3, "\(colour.cssHex): chroma \(stored.chroma) shows as \(shown.chroma)")
+            } else {
+                fitted += 1
+                #expect(shown.chroma < stored.chroma, "\(colour.cssHex)")
+                let more = OKLab(lightness: floor, chroma: shown.chroma + 0.002, hue: stored.hue)
+                #expect(ColourMath.srgb(of: more) == nil, "\(colour.cssHex): chroma \(shown.chroma) is short of sRGB's edge")
+            }
+        }
+        #expect(kept > 0 && fitted > 0, "kept \(kept), fitted \(fitted)")
+    }
+
     @Test func samplesLandNearTheirRows() {
         for sample in [PaletteColour.accountBlue, .accountOrange, .accountPurple] {
             let shown = AccountColour.shown(sample.light, in: .dark)
