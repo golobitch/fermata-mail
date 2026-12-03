@@ -65,9 +65,10 @@ public final class MemoryPreferenceStore: PreferenceStore {
 }
 
 /// How the app looks, as opposed to what it holds: kept in UserDefaults on this Mac, never in
-/// the store, and not synced (spec section 9, "Mail layout").
+/// the store, and not synced (spec section 9, "Mail layout"; spec section 13, "The setting").
 @Observable public final class AppPreferences {
     static let mailLayoutKey = "appearance.mailLayout"
+    static let themeKey = "appearance.theme"
 
     @ObservationIgnored private let store: PreferenceStore
 
@@ -76,11 +77,20 @@ public final class MemoryPreferenceStore: PreferenceStore {
         didSet { store.set(mailLayout.rawValue, forKey: Self.mailLayoutKey) }
     }
 
-    /// `forcedMailLayout` (the `-mailLayout` launch option) is shown for this run and not saved.
-    public init(store: PreferenceStore, forcedMailLayout: MailLayout? = nil) {
+    /// System unless Light or Dark was chosen. Saved as soon as it changes.
+    public var theme: AppTheme {
+        didSet { store.set(theme.rawValue, forKey: Self.themeKey) }
+    }
+
+    /// `forcedMailLayout` and `forcedTheme` (the `-mailLayout` and `-theme` launch options) are
+    /// shown for this run and not saved.
+    public init(store: PreferenceStore, forcedMailLayout: MailLayout? = nil, forcedTheme: AppTheme? = nil) {
         self.store = store
         mailLayout = forcedMailLayout
             ?? store.string(forKey: Self.mailLayoutKey).flatMap(MailLayout.init(rawValue:))
             ?? .split
+        theme = forcedTheme
+            ?? store.string(forKey: Self.themeKey).flatMap(AppTheme.init(rawValue:))
+            ?? .system
     }
 }
