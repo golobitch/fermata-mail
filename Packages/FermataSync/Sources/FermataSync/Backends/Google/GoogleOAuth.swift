@@ -81,7 +81,7 @@ public struct GoogleOAuthClient: Sendable {
             URLQueryItem(name: "prompt", value: "consent"),
         ]
         if let loginHint { items.append(URLQueryItem(name: "login_hint", value: loginHint)) }
-        components.queryItems = items
+        components.setGoogleQuery(items)
         return GoogleAuthorization(url: components.url!, state: state, verifier: verifier)
     }
 

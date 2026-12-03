@@ -186,10 +186,10 @@ struct GmailClient: Sendable {
     private func upload(_ path: String, method: String, _ bytes: Data, metadata: [String: Any]? = nil, cost: Int) async throws -> Data {
         var components = URLComponents(url: Self.uploadBase.appending(path: path), resolvingAgainstBaseURL: false)!
         guard let metadata else {
-            components.queryItems = [URLQueryItem(name: "uploadType", value: "media")]
+            components.setGoogleQuery([URLQueryItem(name: "uploadType", value: "media")])
             return try await call(components.url!, method: method, body: bytes, contentType: "message/rfc822", cost: cost)
         }
-        components.queryItems = [URLQueryItem(name: "uploadType", value: "multipart")]
+        components.setGoogleQuery([URLQueryItem(name: "uploadType", value: "multipart")])
         let boundary = "Fermata-\(UUID().uuidString)"
         var body = Data("--\(boundary)\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".utf8)
         body += try JSONSerialization.data(withJSONObject: metadata, options: .sortedKeys)
@@ -205,7 +205,7 @@ struct GmailClient: Sendable {
         _ path: String, query: [URLQueryItem] = [], cost: Int, paged: Bool = false, isHistory: Bool = false
     ) async throws -> T {
         var components = URLComponents(url: Self.base.appending(path: path), resolvingAgainstBaseURL: false)!
-        components.queryItems = query.isEmpty ? nil : query
+        components.setGoogleQuery(query)
         return try decode(try await call(components.url!, method: "GET", cost: cost, paged: paged, isHistory: isHistory))
     }
 

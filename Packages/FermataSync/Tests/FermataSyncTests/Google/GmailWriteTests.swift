@@ -327,6 +327,40 @@ import Testing
         #expect(upload.httpBody == Self.replyBytes)
     }
 
+    /// Phase 3 final review C2: Gmail's own Message-IDs often hold a '+', which Google reads as a
+    /// space unless it is sent as `%2B`. The stub decodes both alike, so the raw URL is checked.
+    @Test func plusInAMessageIDIsEncodedInEverySearch() async throws {
+        let headers = "From: Me <me@example.test>\r\nTo: Ana <ana@example.test>\r\nSubject: Re: Hi\r\n"
+            + "Message-ID: <re+1@example.test>\r\nIn-Reply-To: <CA+test=x@mail.gmail.com>\r\n"
+        let reply = OutgoingMessage(
+            messageIDHeader: "<re+1@example.test>", from: EmailAddress(name: "Me", address: "me@example.test"),
+            recipients: [EmailAddress(name: "Ana", address: "ana@example.test")], bytes: Data((headers + "\r\nBody\r\n").utf8))
+        let threadSearch = "GET \(Self.api)/messages?q=rfc822msgid:CA+test=x@mail.gmail.com"
+        let stub = Self.stub([
+            Self.sentSearch: .fixture("messages-sent-none"), threadSearch: .fixture("messages-thread-found"),
+            Self.sendRoute: .fixture("send-ok"), "GET \(Self.api)/drafts": .fixture("drafts-none"),
+            "POST \(Self.upload)/drafts": .fixture("draft-d1"),
+        ])
+        let backend = backend(stub)
+        _ = try await backend.send(reply)
+        try await backend.apply(.saveDraft(reply.bytes, messageIDHeader: reply.messageIDHeader))
+
+        let sent = try #require(stub.requests(to: Self.sentSearch).first?.url?.absoluteString)
+        #expect(sent.contains("q=rfc822msgid:re%2B1@example.test"), "\(sent)")
+        let threads = stub.requests(to: threadSearch).compactMap { $0.url?.absoluteString }
+        #expect(threads.count == 2, "the send and the draft both look up the thread")
+        for url in threads {
+            #expect(url.contains("q=rfc822msgid:CA%2Btest%3Dx@mail.gmail.com"), "\(url)")
+        }
+        let drafts = try #require(stub.requests(to: "GET \(Self.api)/drafts").first?.url?.absoluteString)
+        #expect(drafts.contains("q=rfc822msgid:re%2B1@example.test"), "\(drafts)")
+        for request in stub.requests where request.url?.host == "gmail.googleapis.com" {
+            #expect(request.url?.query?.contains("+") == false, "\(request.url?.absoluteString ?? "")")
+        }
+        let upload = try #require(stub.requests(to: Self.sendRoute).first)
+        #expect(String(decoding: try #require(upload.httpBody), as: UTF8.self).contains(#"{"threadId":"t-orig"}"#), "the reply joins its thread")
+    }
+
     @Test func replyDraftKeepsItsThread() async throws {
         let stub = Self.stub([
             "GET \(Self.api)/drafts": .fixture("drafts-none"), Self.threadSearch: .fixture("messages-thread-found"),

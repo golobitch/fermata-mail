@@ -49,6 +49,15 @@ import Testing
         #expect(client().authorization(loginHint: nil).url.absoluteString.contains("login_hint") == false)
     }
 
+    /// Phase 3 final review C2: a '+' in the hint reaches Google as `%2B`, not as a space.
+    @Test func plusInLoginHintIsEncoded() {
+        let url = client().authorization(loginHint: "ana+work@example.test").url
+
+        #expect(url.absoluteString.contains("login_hint=ana%2Bwork@example.test"), "\(url.absoluteString)")
+        #expect(url.query?.contains("+") == false)
+        #expect(query(url)["login_hint"] == "ana+work@example.test")
+    }
+
     @Test func callbackWithWrongStateIsRefused() async {
         let oauth = client()
         let auth = oauth.authorization(loginHint: nil)
