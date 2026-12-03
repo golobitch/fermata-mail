@@ -30,8 +30,8 @@ settings:
     # release is signed with the private half; scripts/build-release.sh refuses to build without it.
     SPARKLE_PUBLIC_KEY: "FoGG011sgmB7abqOXbEvLSVPoLEt1RecZ0/Ff+x/gnw="
     # The Google OAuth client ID (spec section 4). It is not a secret: an iOS-type client has no
-    # client secret. Empty until the owner creates the client in the Google Cloud console.
-    GOOGLE_CLIENT_ID: ""
+    # client secret. The owner's personal-use client, from the Google Cloud console.
+    GOOGLE_CLIENT_ID: "933958533499-huegrvpupqjl5j8em90i1j579jqau6se.apps.googleusercontent.com"
 packages:
   FermataCore:
     path: ../Packages/FermataCore
