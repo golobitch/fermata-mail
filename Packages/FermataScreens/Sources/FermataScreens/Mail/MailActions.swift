@@ -61,7 +61,12 @@ public struct MailActions {
     /// Clears the failure the notice shows.
     public func dismissFailure() {
         guard let action = model.failedActions.first else { return }
-        model.syncController?.dismissFailure(action.id)
+        dismissFailure(action.id)
+    }
+
+    /// Clears one failure: a failed send's Dismiss in the Outbox.
+    public func dismissFailure(_ id: OutboxAction.ID) {
+        model.syncController?.dismissFailure(id)
     }
 
     public func message(_ id: Message.ID) -> Message? {

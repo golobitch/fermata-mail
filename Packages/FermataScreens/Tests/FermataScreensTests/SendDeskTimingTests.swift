@@ -344,6 +344,16 @@ struct SendDeskTimingTests {
         #expect(desk.ticks(after: Self.t0, outboxOpen: false).isEmpty, "“Sending…” waits on the send, not the clock")
     }
 
+    /// The Outbox's clock (task 9): each second a counting send's clock turns, and its 0:00, while
+    /// the Outbox is open and the banner hides.
+    @Test func clockTicksForTheOutbox() {
+        let desk = Self.desk([Self.counting(2.5), Self.send(.stalled, tried: true), Self.send(.due), Self.counting(4)])
+
+        #expect(desk.clockTicks(after: Self.t0) == [0.5, 1, 1.5, 2, 2.5, 3, 4].map { Self.t0.addingTimeInterval($0) })
+        #expect(desk.ticks(after: Self.t0, outboxOpen: true).isEmpty, "the banner's ticks stop")
+        #expect(desk.clockTicks(after: Self.t0.addingTimeInterval(4)).isEmpty, "every clock at 0:00")
+    }
+
     /// Plan call 8: "Sending…" stays until the send settles. The line that settles it goes 4
     /// seconds after it changes; a failure or a withdrawal ends "Sending…" too.
     @Test func sendingStaysUntilTheSendSettles() {

@@ -92,8 +92,9 @@ import Observation
     /// The mock's waiting sends and their drafts, for the launch screens that draw them.
     private let fixtureWaitingSends: FixtureSet.WaitingSends
     /// The launch screens that draw the mock's waiting sends, and which sends each draws.
-    /// MainSending.dc.html has the one counting down, alone: its Outbox count is 1.
-    static let launchSends: [String: (OutboxAction) -> Bool] = ["sending": { $0.attempts == 0 }]
+    /// MainSending.dc.html has the one counting down, alone: its Outbox count is 1. Outbox.dc.html
+    /// has both (R18a).
+    static let launchSends: [String: (OutboxAction) -> Bool] = ["sending": { $0.attempts == 0 }, "outbox": { _ in true }]
     /// Store matches for the search field; `nil` in fixture mode, where search doesn't filter.
     public var searcher: ((String) -> [Message.ID])?
     /// Asks for a message's body; `nil` in fixture mode.
@@ -159,15 +160,20 @@ import Observation
     }
 
     /// `-screen <name>`: opens that screen. A screen that draws the mock's waiting sends gets
-    /// them first, with their drafts; every other screen shows the fixture set as it is.
+    /// them first, with their drafts; every other screen shows the fixture set as it is. The
+    /// Outbox opens at its first row, as Outbox.dc.html shows it.
     public func applyLaunch(screen name: String) -> WindowEffect? {
         if let draws = Self.launchSends[name] {
             let sends = fixtureWaitingSends.outbox.filter { send in draws(send) && !outbox.contains { $0.id == send.id } }
+            let drafts = fixtureWaitingSends.drafts.filter { draft in sends.contains { $0.kind == .send(draftID: draft.id) } }
             // Drafts first: the desk reads a send's subject and recipient from its draft.
-            messages += fixtureWaitingSends.drafts.filter { draft in sends.contains { $0.kind == .send(draftID: draft.id) } }
+            messages += drafts
+            bodies += fixtureWaitingSends.bodies.filter { body in drafts.contains { $0.id == body.messageID } }
             outbox += sends
         }
-        return navigator.applyLaunch(screen: name)
+        let effect = navigator.applyLaunch(screen: name)
+        if navigator.isOutboxOpen { navigator.selectedSendID = sendDesk.sends.first?.id }
+        return effect
     }
 
     /// Fixture mode: the desk lists the fixture outbox's sends at the fixture instant.
@@ -215,7 +221,7 @@ import Observation
     }
 
     /// The mailboxes behind the Mail view on screen, for "Resync This Mailbox". Empty in fixture
-    /// mode and for views that are not mailboxes (Today, Flagged, Snoozed).
+    /// mode and for views that are not mailboxes (Today, Flagged, Snoozed, Outbox).
     public var mailboxesToResync: [Mailbox.ID] {
         guard syncController != nil, case .mail(let selection) = navigator.screen else { return [] }
         let role: Mailbox.Role
@@ -226,7 +232,7 @@ import Observation
         case .drafts: role = .drafts
         case .sent: role = .sent
         case .folder(let id): return mailboxes.contains { $0.id == id } ? [id] : []
-        case .today, .flagged, .snoozed: return []
+        case .today, .flagged, .snoozed, .outbox: return []
         }
         return mailboxes.filter { $0.role == role && (account == nil || $0.accountID == account) }.map(\.id)
     }

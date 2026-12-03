@@ -71,10 +71,12 @@ public struct FixtureSet: Sendable {
 extension FixtureSet {
     /// Send delay (Outbox.dc.html): a reply to Ana Novak counting down from 0:28 at the fixture
     /// instant, and a reply to Eva Petek that has been tried once. In fixture mode a draft is a
-    /// message; these are in no mailbox, since a waiting send is no longer in Drafts.
+    /// message; these are in no mailbox, since a waiting send is no longer in Drafts. The reply's
+    /// body is the text the Outbox's pane shows.
     public struct WaitingSends: Decodable, Sendable {
         public let outbox: [OutboxAction]
         public let drafts: [Message]
+        public let bodies: [MessageBody]
     }
 }
 

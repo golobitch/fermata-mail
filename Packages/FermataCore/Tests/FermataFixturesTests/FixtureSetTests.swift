@@ -132,6 +132,15 @@ struct FixtureSetTests {
                                                 "Paid today. Thanks for sending it early."])
         #expect(Set(sends.outbox.map(\.id)).isDisjoint(with: fixtures.outbox.map(\.id)))
         #expect(Set(sends.drafts.map(\.id)).isDisjoint(with: fixtures.messages.map(\.id)))
+
+        // The Outbox's pane shows the reply's text, as the mock does.
+        let body = try #require(sends.bodies.first)
+        #expect(sends.bodies.count == 1)
+        #expect(reply.kind == .send(draftID: body.messageID), "the reply's draft")
+        #expect(body.plainText == "Hi Ana,\n\nThursday at 14:00 clashes with my 1:1 with Luka. Any of these would work for both of us:"
+                    + "\n\nI’ll bring my top three and rough sizes either way.\n\nThanks")
+        #expect(body.sanitizedHTML == nil)
+        #expect(Set(sends.bodies.map(\.id)).isDisjoint(with: fixtures.bodies.map(\.id)))
     }
 
     private func fixtureAccount(_ number: Int) -> UUID {

@@ -67,6 +67,8 @@ struct NavigatorTests {
             ("subscriptions", .subscriptions), ("approvals", .approvals),
             // MainSending.dc.html: All Inboxes, with the send banner (AppModel adds the sends).
             ("sending", .mail(.allInboxes)),
+            // Outbox.dc.html: AppModel adds the mock's two sends and selects the first.
+            ("outbox", .mail(.outbox)),
         ]
         for (name, screen) in screens {
             let navigator = Navigator()

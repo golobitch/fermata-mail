@@ -1,8 +1,9 @@
 import FermataCore
 import Foundation
 
-/// Undo, Edit and Send now on the send banner, and Open Draft on the failure notice, all through
-/// the send desk (spec section 14). Each acts on the send the person sees, which the view names.
+/// Undo, Edit and Send now on the send banner and in the Outbox, and Open Draft on the failure
+/// notice, all through the send desk (spec section 14). Each acts on the send the person sees,
+/// which the view names.
 public struct SendActions {
     public let model: AppModel
 
@@ -28,5 +29,30 @@ public struct SendActions {
     public func sendNow(_ id: OutboxAction.ID) {
         let desk = model.sendDesk
         desk.sendNow(id, at: desk.now())
+    }
+
+    /// A failed send's Dismiss in the Outbox: that send's failure goes, as the notice's Dismiss
+    /// does for the first.
+    public func dismiss(_ id: OutboxAction.ID) {
+        MailActions(model: model).dismissFailure(id)
+    }
+
+    /// An Outbox pane's button, on the send it is drawn for. Edit and Open Draft give the draft
+    /// whose Compose window to open.
+    public func perform(_ action: OutboxRow.Action, on id: OutboxAction.ID) -> Draft.ID? {
+        switch action {
+        case .undo: undo(id)
+        case .edit, .openDraft: return edit(id)
+        case .sendNow: sendNow(id)
+        case .dismiss: dismiss(id)
+        }
+        return nil
+    }
+
+    /// The Outbox, at its first row, as Outbox.dc.html shows it: the sidebar's favourite, and
+    /// "N more waiting" on the banner (R15). The banner then hides.
+    public func openOutbox() {
+        _ = model.navigator.follow(.mailbox(.outbox))
+        model.navigator.selectedSendID = model.sendDesk.sends.first?.id
     }
 }

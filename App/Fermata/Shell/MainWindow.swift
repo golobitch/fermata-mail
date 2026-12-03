@@ -38,6 +38,7 @@ struct MainWindow: View {
 
     @ViewBuilder private var screen: some View {
         switch model.navigator.screen {
+        case .mail(.outbox): OutboxScreen()
         case .mail: MailScreen()
         case .calendar: CalendarScreen()
         case .subscriptions: SubscriptionsScreen()

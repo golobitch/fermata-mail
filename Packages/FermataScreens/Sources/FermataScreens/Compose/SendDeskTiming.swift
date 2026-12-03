@@ -178,18 +178,23 @@ extension SendDesk {
     /// for the notice, which stays until dismissed, and for "Sending…", which waits on the
     /// send. A new list or a new line changes the answer.
     public func ticks(after now: Date, outboxOpen: Bool) -> [Date] {
-        var ticks: Set<Date> = []
-        if !outboxOpen {
-            for send in sends {
-                guard case .counting(let until) = send.stage(at: now) else { continue }
-                // Counted back from its 0:00, so each tick lands on a whole second of its clock.
-                for second in 0..<Int(until.timeIntervalSince(now).rounded(.up)) {
-                    ticks.insert(until.addingTimeInterval(-Double(second)))
-                }
-            }
-        }
+        var ticks = Set(outboxOpen ? [] : clockTicks(after: now))
         if line != nil, !lineIsSending, let said = lineSaid, said.addingTimeInterval(Self.lineLasts) > now {
             ticks.insert(said.addingTimeInterval(Self.lineLasts))
+        }
+        return ticks.sorted()
+    }
+
+    /// Each second a counting send's clock turns after `now`, and its 0:00: what the banner
+    /// ticks on, and the Outbox while it is open.
+    public func clockTicks(after now: Date) -> [Date] {
+        var ticks: Set<Date> = []
+        for send in sends {
+            guard case .counting(let until) = send.stage(at: now) else { continue }
+            // Counted back from its 0:00, so each tick lands on a whole second of its clock.
+            for second in 0..<Int(until.timeIntervalSince(now).rounded(.up)) {
+                ticks.insert(until.addingTimeInterval(-Double(second)))
+            }
         }
         return ticks.sorted()
     }

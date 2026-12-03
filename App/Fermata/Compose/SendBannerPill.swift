@@ -6,8 +6,9 @@ import SwiftUI
 struct SendBannerPill: View {
     let clock: String
     let about: String
-    /// "1 more waiting", when another send waits.
+    /// "1 more waiting", when another send waits. It opens the Outbox (R15).
     var moreWaiting: String?
+    var openOutbox: (() -> Void)?
     var undo: (() -> Void)?
     var edit: (() -> Void)?
     var sendNow: (() -> Void)?
@@ -26,7 +27,9 @@ struct SendBannerPill: View {
                 if let moreWaiting {
                     HStack(spacing: 6) {
                         Text("·")
-                        Text(moreWaiting)
+                        Button(moreWaiting) { openOutbox?() }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Opens the Outbox")
                     }
                     .foregroundStyle(Theme.secondary)
                     .fixedSize()
@@ -66,8 +69,8 @@ struct SendCapsule: ViewModifier {
     }
 }
 
-/// Undo and Edit: 28 high, a `control` border on white.
-private struct QuietPillButton: ButtonStyle {
+/// Undo and Edit: 28 high, a `control` border on white. The Outbox's pane uses it too.
+struct QuietPillButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .fixedSize()
@@ -79,8 +82,8 @@ private struct QuietPillButton: ButtonStyle {
     }
 }
 
-/// Send now: filled accent with white semibold text.
-private struct FilledPillButton: ButtonStyle {
+/// Send now: filled accent with white semibold text. The Outbox's pane uses it too.
+struct FilledPillButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .fixedSize()

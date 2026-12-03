@@ -6,6 +6,8 @@ public nonisolated enum AppMode: Hashable, Sendable { case mail, calendar }
 
 public nonisolated enum MailboxSelection: Hashable, Sendable {
     case allInboxes, today, flagged, snoozed, drafts, sent
+    /// Every send waiting out its delay, being tried again or failed (spec section 14).
+    case outbox
     case account(Account.ID)
     /// A folder row under an account (spec section 6).
     case folder(Mailbox.ID)
@@ -51,6 +53,11 @@ public nonisolated enum WindowEffect: Equatable, Sendable { case openCompose, op
     /// always shows the selection in its reading pane and ignores this.
     public private(set) var isMessageOpen = false
     public var selectedEventID: Event.ID?
+    /// The send the Outbox shows in its pane. It is kept when the send goes, so the pane then
+    /// shows none rather than the next send.
+    public var selectedSendID: OutboxAction.ID?
+    /// While the Outbox is open the banner hides: the same controls are on screen (spec section 14).
+    public var isOutboxOpen: Bool { screen == .mail(.outbox) }
     /// The mailbox to return to when the user comes back to Mail.
     private(set) var lastMailbox: MailboxSelection = .allInboxes
 
@@ -114,6 +121,8 @@ public nonisolated enum WindowEffect: Equatable, Sendable { case openCompose, op
         case "mail": screen = .mail(.allInboxes)
         // MainSending.dc.html: Mail just after Send. AppModel.applyLaunch adds the mock's sends.
         case "sending": screen = .mail(.allInboxes)
+        // Outbox.dc.html: AppModel.applyLaunch adds the mock's two sends and selects the first.
+        case "outbox": screen = .mail(.outbox)
         case "calendar": screen = .calendar
         case "subscriptions": screen = .subscriptions
         case "approvals": screen = .approvals

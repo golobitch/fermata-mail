@@ -18,6 +18,8 @@ enum Theme {
     static let control = Color(hex: "#D0D0D6")
     static let panel = Color(hex: "#FAFAFB")
     static let dashed = Color(hex: "#B9B9C0")
+    /// The initials circle in a message's header: "Me" in the Outbox's pane (Outbox.dc.html).
+    static let avatar = Color(hex: "#E4E4EA")
     static let accent = Color(hex: "#0A7C86")
     static let warningBackground = Color(hex: "#FFF4E0")
     static let warningText = Color(hex: "#5C3A00")

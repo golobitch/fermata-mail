@@ -361,17 +361,24 @@ struct SendDeskTests {
         #expect(model.messages.filter { $0.id == draftID }.count == 1, "nor its draft")
     }
 
-    /// Every other launch screen draws the fixture set as it was: no send, no row, no count.
+    /// Every other launch screen draws the fixture set as it was: no send, no row, no count. The
+    /// screens with sends change no mail list or count but the Outbox's.
     @Test func otherLaunchScreensAddNoSends() throws {
         let plain = try fixtureModel()
-        let sending = try fixtureModel()
-        _ = sending.applyLaunch(screen: "sending")
-        for selection: MailboxSelection in [.allInboxes, .today, .flagged, .drafts, .sent, .account(FixtureIDs.work),
-                                            .account(FixtureIDs.sideProject)] {
-            #expect(MessageListModel.rows(selection, filter: .all, model: sending).map(\.id)
-                        == MessageListModel.rows(selection, filter: .all, model: plain).map(\.id), "\(selection)")
+        for name in ["sending", "outbox"] {
+            let sending = try fixtureModel()
+            _ = sending.applyLaunch(screen: name)
+            for selection: MailboxSelection in [.allInboxes, .today, .flagged, .drafts, .sent, .account(FixtureIDs.work),
+                                                .account(FixtureIDs.sideProject)] {
+                #expect(MessageListModel.rows(selection, filter: .all, model: sending).map(\.id)
+                            == MessageListModel.rows(selection, filter: .all, model: plain).map(\.id), "\(name), \(selection)")
+            }
+            let counts = SidebarCounts(model: sending), plainCounts = SidebarCounts(model: plain)
+            #expect(counts.outbox == sending.sendDesk.sends.count && plainCounts.outbox == 0, "\(name)")
+            let mail: (SidebarCounts) -> [Int] = { [$0.allInboxesUnread, $0.today, $0.flagged, $0.drafts, $0.subscriptions, $0.needsApproval] }
+            #expect(mail(counts) == mail(plainCounts), "\(name)")
+            #expect(counts.unreadByAccount == plainCounts.unreadByAccount && counts.syncFooter == plainCounts.syncFooter, "\(name)")
         }
-        #expect(SidebarCounts(model: sending) == SidebarCounts(model: plain))
 
         for name in ["mail", "calendar", "subscriptions", "approvals", "compose", "compose-settings", "accounts"] {
             let model = try fixtureModel()

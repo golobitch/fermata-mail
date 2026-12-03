@@ -92,5 +92,13 @@
       "isRead": true,
       "isFlagged": false
     }
+  ],
+  "bodies": [
+    {
+      "id": "00000005-0000-0000-0000-000000000011",
+      "messageID": "00000004-0000-0000-0000-000000000011",
+      "sanitizedHTML": null,
+      "plainText": "Hi Ana,\n\nThursday at 14:00 clashes with my 1:1 with Luka. Any of these would work for both of us:\n\nI’ll bring my top three and rough sizes either way.\n\nThanks"
+    }
   ]
 }
