@@ -51,6 +51,41 @@ struct BodyReportQueriesTests {
         #expect(!FileManager.default.fileExists(atPath: missing.path), "a store that isn't there is never created")
     }
 
+    /// The copy holds the owner's whole mailbox, so it goes when the database does.
+    @Test func copyGoesWithTheDatabase() throws {
+        let store = try OlderStore(.leftWithALog)
+        let copies = try CopiesFolder()
+        defer { store.remove(); copies.remove() }
+
+        var database: AppDatabase? = try AppDatabase.openReadOnly(at: store.url, copyingInto: copies.url)
+        #expect(try copies.left().count == 1, "the copy, in a folder of its own")
+        #expect(try BodyReportQueries(#require(database)).withRows { Set($0) } == Self.expected)
+
+        database = nil
+        #expect(try copies.left().isEmpty)
+    }
+
+    /// It goes too when the open fails, or the read does and the body report exits with an error.
+    @Test func copyGoesWhenTheOpenOrTheReadFails() throws {
+        let copies = try CopiesFolder()
+        defer { copies.remove() }
+        let missing = copies.sources.appending(path: "missing.sqlite")
+        let notADatabase = copies.sources.appending(path: "notes.sqlite")
+        try Data("Not a database.".utf8).write(to: notADatabase)
+        let notAStore = copies.sources.appending(path: "other.sqlite")
+        let pool = try DatabasePool(path: notAStore.path)
+        try pool.write { db in try db.execute(sql: "CREATE TABLE note (text TEXT)") }
+        try pool.close()
+
+        for source in [missing, notADatabase, notAStore] {
+            #expect(throws: (any Error).self, "\(source.lastPathComponent)") {
+                let database = try AppDatabase.openReadOnly(at: source, copyingInto: copies.url)
+                _ = try BodyReportQueries(database).withRows { Array($0) }
+            }
+            #expect(try copies.left().isEmpty, "\(source.lastPathComponent)")
+        }
+    }
+
     /// The fixture set's messages, held in memory, read as the store query reads them.
     @Test func rowForAMessageInMemory() {
         let id = UUID()
@@ -59,6 +94,28 @@ struct BodyReportQueriesTests {
                 == .plainText)
         #expect(BodyReportRow(from: Self.ana, stored: MessageBody(id: UUID(), messageID: id, plainText: "Hi", sanitizedHTML: "<p>Hi</p>")).body
                 == .html("<p>Hi</p>"))
+    }
+}
+
+/// A folder for one test's read-only copies, apart from every other test's, and one beside it for
+/// the files they are copied from.
+struct CopiesFolder {
+    let folder: URL
+    var url: URL { folder.appending(path: "copies", directoryHint: .isDirectory) }
+    var sources: URL { folder.appending(path: "sources", directoryHint: .isDirectory) }
+
+    init() throws {
+        folder = FileManager.default.temporaryDirectory.appending(path: "fermata-copies-\(UUID())", directoryHint: .isDirectory)
+        for url in [url, sources] { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+    }
+
+    /// What is still in the copies folder.
+    func left() throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: url.path)
+    }
+
+    func remove() {
+        try? FileManager.default.removeItem(at: folder)
     }
 }
 

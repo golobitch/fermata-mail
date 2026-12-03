@@ -44,10 +44,16 @@ public final class AppDatabase: Sendable {
     /// SQLite can't open a WAL database read-only unless its `-wal` and `-shm` exist or it may
     /// create them, which would write beside the store. So the file and its write-ahead log are
     /// copied into a folder of their own (on APFS a clone, so no time or space), and the copy is
-    /// opened read-only. The copy goes when the database does.
+    /// opened read-only. The copy holds the whole mailbox, so it goes when the database does, and
+    /// at once if the open fails.
     public static func openReadOnly(at url: URL) throws -> AppDatabase {
+        try openReadOnly(at: url, copyingInto: FileManager.default.temporaryDirectory)
+    }
+
+    /// The same, with the copy's folder made in `parent`, so a test can see what is left there.
+    static func openReadOnly(at url: URL, copyingInto parent: URL) throws -> AppDatabase {
         let files = FileManager.default
-        let folder = files.temporaryDirectory.appending(path: "fermata-read-only-\(UUID())", directoryHint: .isDirectory)
+        let folder = parent.appending(path: "fermata-read-only-\(UUID())", directoryHint: .isDirectory)
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
         do {
             let copy = folder.appending(path: url.lastPathComponent)

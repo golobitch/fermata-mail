@@ -68,6 +68,9 @@ public struct BodyReportQueries: Sendable {
 
 /// The messages of one read, in a single pass. A database error ends the sequence early, and
 /// `BodyReportQueries.withRows` throws it.
+///
+/// It reads through a database cursor that is valid only inside the `withRows` closure that
+/// hands it over: read it there, and never keep it or read it after that closure returns.
 public final class BodyReportRows: Sequence, IteratorProtocol {
     private let cursor: RowCursor
     fileprivate private(set) var error: (any Error)?

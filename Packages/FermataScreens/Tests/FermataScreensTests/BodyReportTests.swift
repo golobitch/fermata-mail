@@ -85,6 +85,10 @@ struct BodyReportTests {
         #expect(Self.section("Senders, own colours", in: report.text(sendersPerGroup: nil)) == ["          none"])
     }
 
+    @Test func negativeSenderLimitListsNone() {
+        #expect(BodyReport(rows: [Self.plain(from: Self.ana)]).text(sendersPerGroup: -1).contains("Senders, darkened (0 of 1, most first)"))
+    }
+
     /// Section 13 says mail people write in Gmail, Apple Mail or Outlook is darkened. Any that
     /// isn't is listed on its own, with the program and the reason, so the rule can be fixed.
     @Test func peopleMailKeptInOwnColoursIsListed() throws {

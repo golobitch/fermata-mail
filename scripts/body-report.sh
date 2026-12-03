@@ -21,11 +21,15 @@ for argument in "$@"; do
 done
 
 # A running Fermata (release or Debug) may be writing the store, and a copy taken mid-write
-# could be torn.
-if [ "$fixtures" = false ] && pgrep -xq Fermata; then
-  echo "body-report: Fermata is running. Quit it, then run this again." >&2
-  exit 1
-fi
+# could be torn. Checked now, so a run that can't go ahead stops before the build, and again
+# after it, just before the app takes its copy: the build can take minutes.
+refuse_if_fermata_runs() {
+  if [ "$fixtures" = false ] && pgrep -xq Fermata; then
+    echo "body-report: Fermata is running. Quit it, then run this again." >&2
+    exit 1
+  fi
+}
+refuse_if_fermata_runs
 
 # Its own derived data, so it never clashes with scripts/check.sh or another build here. The
 # option exists only in Debug builds; this one is optimised, since it reads every stored body.
@@ -39,4 +43,5 @@ xcodebuild build -quiet -allowProvisioningUpdates -project App/Fermata.xcodeproj
        echo "body-report: the build failed; the full log is $LOG_DIR/body-report-build.log" >&2
        exit 1; }
 
+refuse_if_fermata_runs
 "$DERIVED/Build/Products/Debug/Fermata.app/Contents/MacOS/Fermata" "${options[@]}"

@@ -218,8 +218,9 @@ public nonisolated struct BodyReport: Sendable {
     }
 
     /// A heading that says how many of the senders follow, then the `limit` most frequent, or all.
+    /// A limit below zero lists none.
     private static func senderSection(_ heading: String, _ counts: [String: Int], limit: Int?) -> [String] {
-        let shown = min(limit ?? counts.count, counts.count)
+        let shown = max(0, min(limit ?? counts.count, counts.count))
         if counts.isEmpty { return [heading] + listing(counts, limit: shown) }
         if shown < counts.count { return ["\(heading) (\(shown) of \(counts.count), most first)"] + listing(counts, limit: shown) }
         return ["\(heading) (all \(counts.count))"] + listing(counts, limit: shown)
@@ -239,7 +240,7 @@ public nonisolated struct BodyReport: Sendable {
             let order = left.key.localizedStandardCompare(right.key)
             return order == .orderedSame ? left.key < right.key : order == .orderedAscending
         }
-        return sorted.prefix(limit ?? sorted.count).map { line($0.value, $0.key) }
+        return sorted.prefix(max(0, limit ?? sorted.count)).map { line($0.value, $0.key) }
     }
 }
 

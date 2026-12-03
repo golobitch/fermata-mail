@@ -33,6 +33,8 @@ enum DebugBodyReport {
         return BodyReport(rows: fixtures.messages.map { BodyReportRow(from: $0.from, stored: bodies[$0.id]) })
     }
 
+    /// The read-only copy of the store goes with `database`, which this function alone holds: it
+    /// is gone when this returns or throws, before `exit`, which would skip its clean-up.
     private static func storeReport(at url: URL) throws -> BodyReport {
         guard FileManager.default.fileExists(atPath: url.path) else { throw ReportError.noStore(url.path) }
         let database = try AppDatabase.openReadOnly(at: url)
