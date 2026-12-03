@@ -18,7 +18,7 @@ public nonisolated enum Screen: Hashable, Sendable {
     public var mode: AppMode { self == .calendar ? .calendar : .mail }
 }
 
-public nonisolated enum SettingsPane: Hashable, Sendable { case appearance, accounts, agents, shortcuts }
+public nonisolated enum SettingsPane: Hashable, Sendable { case appearance, compose, accounts, agents, shortcuts }
 
 /// Every link in the mock's prototype (plan, task 0.3, link table).
 public nonisolated enum ShellLink: Hashable, Sendable {
@@ -118,6 +118,9 @@ public nonisolated enum WindowEffect: Equatable, Sendable { case openCompose, op
         case "compose": return .openCompose
         case "appearance":
             settingsPane = .appearance
+            return .openSettings
+        case "compose-settings":
+            settingsPane = .compose
             return .openSettings
         case "accounts":
             settingsPane = .accounts

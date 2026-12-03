@@ -37,6 +37,7 @@ nonisolated let linkTable: [LinkCase] = [
     LinkCase(row: 16, start: .subscriptions, link: .mailbox(.allInboxes), screen: .mail(.allInboxes)),
     LinkCase(row: 17, link: .agentSettings, screen: .approvals, pane: .agents, effect: .openSettings),
     LinkCase(row: 18, link: .settingsPane(.appearance), screen: .approvals, pane: .appearance),
+    LinkCase(row: 19, link: .settingsPane(.compose), screen: .approvals, pane: .compose),
 ]
 
 struct NavigatorTests {
@@ -139,5 +140,11 @@ struct OpenMessageTests {
         let navigator = Navigator()
         #expect(navigator.applyLaunch(screen: "appearance") == .openSettings)
         #expect(navigator.settingsPane == .appearance)
+    }
+
+    @Test func composeSettingsLaunchOpensItsPane() {
+        let navigator = Navigator()
+        #expect(navigator.applyLaunch(screen: "compose-settings") == .openSettings)
+        #expect(navigator.settingsPane == .compose)
     }
 }
