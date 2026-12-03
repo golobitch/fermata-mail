@@ -41,8 +41,9 @@ struct ReadingPane: View {
     }
 
     /// The body is at most 620 pt wide, as in the mock; an email in its own colours sits on a
-    /// light page of up to 640 (DarkOriginal.dc.html), which `MessageBodyView` sizes itself. So
-    /// does plain text shown in its original colours (DM6), dark on the light page.
+    /// light page of up to 640 (DarkOriginal.dc.html), which `MessageBodyView` sizes itself. Plain
+    /// text shown in its original colours (DM6) keeps its column on a light page of its own, which
+    /// `PlainTextBody` sizes.
     @ViewBuilder private var messageBody: some View {
         switch pane.body {
         case .html(let html):
@@ -68,37 +69,14 @@ struct ReadingPane: View {
                 model.inlineParts[pane.messageID] = await loader(pane.messageID)
             }
         case .paragraphs(let paragraphs):
-            if pane.showsOriginal {
-                VStack(alignment: .leading, spacing: 10) {
-                    OwnColoursPage(isOn: true, saysWhy: false) {
-                        VStack(alignment: .leading, spacing: 10) { texts(of: paragraphs) }
-                            .foregroundStyle(Color(rgba: PaletteColour.text.light))
-                            .padding(.vertical, 16)
-                            .padding(.horizontal, 20)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    AttachmentChips(messageID: pane.messageID)
-                        .frame(maxWidth: 620, alignment: .leading)
-                }
-            } else {
-                VStack(alignment: .leading, spacing: 10) {
-                    texts(of: paragraphs)
-                    AttachmentChips(messageID: pane.messageID)
-                }
-                .frame(maxWidth: 620, alignment: .leading)
+            VStack(alignment: .leading, spacing: 10) {
+                PlainTextBody(paragraphs: paragraphs, original: pane.showsOriginal)
+                AttachmentChips(messageID: pane.messageID)
+                    .frame(maxWidth: 620, alignment: .leading)
             }
         case .loading:
             Text("Loading…").font(.system(size: 14)).foregroundStyle(Theme.secondary)
                 .frame(maxWidth: 620, alignment: .leading)
-        }
-    }
-
-    private func texts(of paragraphs: [String]) -> some View {
-        ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
-            Text(paragraph)
-                .font(.system(size: 14))
-                .lineSpacing(7)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -208,6 +186,42 @@ struct ReadingPane: View {
         .padding(.vertical, 10)
         .padding(.horizontal, 12)
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.control))
+    }
+}
+
+/// A plain-text body: its paragraphs in 14 pt text, in a column at most 620 pt wide. Shown in its
+/// original colours (DM6), the same column sits dark on the light page, which grows round it by its
+/// padding to at most 660 (DarkMain.dc.html). Where the pane has room, the text keeps its width and
+/// its line breaks.
+struct PlainTextBody: View {
+    private static let column: CGFloat = 620
+    private static let side: CGFloat = 20
+    let paragraphs: [String]
+    var original = false
+
+    var body: some View {
+        let column = texts.frame(maxWidth: Self.column, alignment: .leading)
+        if original {
+            OwnColoursPage(isOn: true, saysWhy: false, width: Self.column + 2 * Self.side) {
+                column
+                    .foregroundStyle(Color(rgba: PaletteColour.text.light))
+                    .padding(.vertical, 16)
+                    .padding(.horizontal, Self.side)
+            }
+        } else {
+            column
+        }
+    }
+
+    private var texts: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                Text(paragraph)
+                    .font(.system(size: 14))
+                    .lineSpacing(7)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 
