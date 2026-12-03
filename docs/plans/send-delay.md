@@ -596,5 +596,49 @@ Built and tested. The snapshots could not be retaken at this commit (below), and
 - Copy the mocks don't draw: "· N more waiting" inline in the banner; the notice capsule ("N messages were sent when Fermata reopened."); "N failed" in the Outbox header; "(No recipient)"; "from Work · not sent yet" on a stalled send; the failed pane's header.
 - After Undo or Send now in the Outbox, the pane empties and the line shows in the window foot.
 - The Outbox ignores the List only layout.
-- Minor items deferred, listed in the ledger: the quit alert is not activated first when Fermata is in the background, `Theme.accentTint` is 0.1 opacity rather than spec section 13's exact values, and the quit wait's 10 s cap uses a frozen clock in fixture mode.
+- The Outbox pane shows the free times as the sent list, not as the mock's chips. Chips would need the draft's free-times data in the pane.
+
+**Minor items deferred**
+
+Minor findings from the task reviews, left for later. None of them lets a message go twice or go when it shouldn't. The larger ones are in `docs/plans/backlog.md`, under "From the send delay review".
+
+- **Sending and the store**
+  - `theRaceSendsOnce` doesn't record that both outcomes happened across its runs.
+  - `sendWaitsTenSeconds` keeps a 50 ms real sleep.
+  - Test warnings from before this work: `SMTPSessionTests:75`, `SMTPReplayServer:122`, `OutboxRunnerTests:180`, `RemoteContentStore:33`.
+  - `OutboxStore.markRunning` is public only for tests.
+  - `SyncController.sendNow` wakes every account's runner, because the ledger call carries no account.
+- **The send desk**
+  - Switching to store mode doesn't re-list the desk until the first snapshot.
+  - The store feed reads failed sends' drafts on the main actor at each snapshot, and the line that wires it is untested.
+  - The fixture ledger's recipients leave out Bcc; the store's include it.
+  - The doc comment on `sends` overstates their order.
+  - `line(at:)` and `lineSaid` use two clocks that must match. Add a comment.
+  - The line's timing state is split across `SendDesk.swift` and `SendDeskTiming.swift`, and `withdrew` reaches into `timing.overdue`.
+  - Three things are untested: the quit question's detail with no recipient, `didWake` without `willSleep`, and `wakeOutboxes`.
+  - The tick list has no cap. Cap it at 120 s.
+- **The banner and the Outbox**
+  - The fixture-mode check is in two places (`SendBanner.swift`, `AppModel.swift`).
+  - `applyLaunch` adds fixture sends in store mode too. Guard on `syncController == nil`.
+  - The Open Draft tests repeat the button's steps rather than calling one seam.
+  - The lines get no VoiceOver announcement; the mock has `role=status`.
+  - The banner's `.id(ticks)` is computed from `now` in `body`, so an unrelated redraw (a sync snapshot) recreates the `TimelineView`, which may drop hover or focus. Key it the way the Outbox's `SendClock` does, and keep one of the two.
+  - A selected favourite's count is secondary, where the mock uses the text colour. This is true of every favourite and predates this work.
+  - A long failure reason can't be read in full anywhere in the Outbox.
+  - "Select the first row" is written twice (`AppModel.swift`, `SendActions.swift`).
+  - `OutboxModelTests` reads `rows[0]` and `rows[1]` unguarded, and `undoSendTarget` is now called only by tests.
+  - `Theme.avatar` (#E4E4EA) is a colour name outside spec section 13's palette.
+  - The Outbox re-reads drafts from the store each time its body is evaluated.
+  - Going from Calendar back to Mail returns to the Outbox with a stale selection, even if its favourite has gone.
+- **Compose settings**
+  - The sample banner's buttons are real buttons, which take clicks and focus, where the mock draws hidden spans. It also adds a redundant `.isButton` trait.
+  - The segment titles test reads the same source as the view.
+  - The segments are sized to their content with a 104 minimum, not as equal columns.
+  - `.white` on Send now isn't a Theme name.
+- **Quit and wake**
+  - In fixture mode, `didLaunch` runs after `AppModel.init`'s first list, so its comment holds only in store mode.
+  - The wake test doesn't pin `didWake` before `wakeOutboxes`.
+  - The quit wait's 10 s cap reads `desk.now()`, which is frozen in fixture mode. Make it a tick count in `QuitFlow`.
+- **This plan**
+  - Task 11's text still names `screens.json` and a different commit subject. R18 and the Execution notes are right.
 
