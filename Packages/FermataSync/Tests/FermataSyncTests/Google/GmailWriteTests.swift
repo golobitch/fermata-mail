@@ -16,7 +16,8 @@ import Testing
     }
 
     static func stub(_ routes: [String: StubTransport.Reply] = [:]) -> StubTransport {
-        StubTransport(["POST /token": .fixture("token-refresh"), batch: .inline(status: 204, body: "")]
+        StubTransport(["POST /token": .fixture("token-refresh"), batch: .inline(status: 204, body: ""),
+                       "GET \(api)/drafts": .fixture("drafts-none")]
             .merging(routes) { _, new in new })
     }
 
@@ -215,11 +216,15 @@ import Testing
     }
 
     @Test func sentCopyFoundMeansNotSentAgain() async throws {
-        let stub = Self.stub([Self.sentSearch: .fixture("messages-sent-found"), Self.sendRoute: .fixture("send-ok")])
+        let stub = Self.stub([
+            Self.sentSearch: .fixture("messages-sent-found"), Self.sendRoute: .fixture("send-ok"),
+            "GET \(Self.api)/drafts": .fixture("drafts-one"), Self.draftSend: .fixture("send-ok"),
+        ])
         let id = try await backend(stub).send(Self.outgoing(recipients: [EmailAddress(name: "Ana", address: "ana@example.test")]))
 
         #expect(id == RemoteMessage.ID(rawValue: "sent-9"))
         #expect(stub.requests(to: Self.sendRoute).isEmpty)
+        #expect(stub.requests(to: Self.draftSend).isEmpty)
         let search = try #require(stub.requests(to: Self.sentSearch).first)
         #expect(Self.queryValue(search, "q") == "rfc822msgid:draft-1@example.test")
     }
@@ -373,5 +378,139 @@ import Testing
         let text = String(decoding: try #require(created.httpBody), as: UTF8.self)
         #expect(text.contains(#"{"message":{"threadId":"t-orig"}}"#))
         #expect(text.contains("Content-Type: message/rfc822\r\n\r\n" + String(decoding: Self.replyBytes, as: UTF8.self)))
+    }
+
+    // MARK: A message whose draft is in Gmail is sent as that draft
+
+    static let draftSend = "POST \(upload)/drafts/send"
+
+    /// The part of a multipart upload before the message: its JSON.
+    static func metadata(_ request: URLRequest) throws -> String {
+        let text = String(decoding: try #require(request.httpBody), as: UTF8.self)
+        let start = try #require(text.range(of: "Content-Type: application/json; charset=UTF-8\r\n\r\n"))
+        let end = try #require(text.range(of: "\r\n--", range: start.upperBound..<text.endIndex))
+        return String(text[start.upperBound..<end.lowerBound])
+    }
+
+    /// `drafts.send` turns the draft into the sent message in one step, so no sync pass can see the
+    /// sent message beside a draft that hasn't been deleted yet, which left two rows for good.
+    @Test func sendGoesOutThroughItsDraft() async throws {
+        let stub = Self.stub([
+            Self.sentSearch: .fixture("messages-sent-none"), "GET \(Self.api)/drafts": .fixture("drafts-one"),
+            Self.draftSend: .fixture("send-ok"), Self.sendRoute: .fixture("send-ok"),
+        ])
+        let ana = EmailAddress(name: "Ana", address: "ana@example.test")
+        let bob = EmailAddress(name: "Bob", address: "bob@example.test")
+        let message = Self.outgoing(recipients: [ana, bob])
+        let id = try await backend(stub).send(message)
+
+        #expect(id == RemoteMessage.ID(rawValue: "sent-1"))
+        #expect(stub.requests(to: Self.sendRoute).isEmpty)
+        let upload = try #require(stub.requests(to: Self.draftSend).first)
+        #expect(Self.queryValue(upload, "uploadType") == "multipart")
+        #expect(upload.value(forHTTPHeaderField: "Content-Type")?.hasPrefix("multipart/related; boundary=") == true)
+        #expect(try Self.metadata(upload) == #"{"id":"d1"}"#)
+        let text = String(decoding: try #require(upload.httpBody), as: UTF8.self)
+        #expect(text.contains("Content-Type: message/rfc822\r\n\r\n" + String(decoding: GmailBackend.withBcc(message), as: UTF8.self)))
+        #expect(text.contains("\r\nBcc: Bob <bob@example.test>"))
+    }
+
+    @Test func replyThroughItsDraftKeepsItsThread() async throws {
+        let stub = Self.stub([
+            Self.sentSearch: .fixture("messages-sent-none"), "GET \(Self.api)/drafts": .fixture("drafts-one"),
+            Self.threadSearch: .fixture("messages-thread-found"), Self.draftSend: .fixture("send-ok"),
+        ])
+        _ = try await backend(stub).send(Self.reply(recipients: [EmailAddress(name: "Ana", address: "ana@example.test")]))
+
+        let upload = try #require(stub.requests(to: Self.draftSend).first)
+        #expect(try Self.metadata(upload) == #"{"id":"d1","message":{"threadId":"t-orig"}}"#)
+    }
+
+    /// Gmail's search can lag behind a draft saved a moment ago; the draft this backend made is
+    /// still the one sent. Sending uses it up, so the runner's draft clean-up has nothing to delete.
+    @Test func draftSavedJustBeforeIsTheOneSent() async throws {
+        let stub = Self.stub([
+            Self.sentSearch: .fixture("messages-sent-none"), "POST \(Self.upload)/drafts": .fixture("draft-d1"),
+            Self.draftSend: .fixture("send-ok"), Self.sendRoute: .fixture("send-ok"),
+            "DELETE \(Self.api)/drafts/d1": .fixture("not-found", status: 404),
+        ])
+        let backend = backend(stub)
+        let message = Self.outgoing(recipients: [EmailAddress(name: "Ana", address: "ana@example.test")])
+        try await backend.apply(.saveDraft(message.bytes, messageIDHeader: Self.header))
+        _ = try await backend.send(message)
+        try await backend.apply(.deleteDraft(messageIDHeader: Self.header))
+
+        let upload = try #require(stub.requests(to: Self.draftSend).first)
+        #expect(try Self.metadata(upload) == #"{"id":"d1"}"#)
+        #expect(stub.requests(to: Self.sendRoute).isEmpty)
+        #expect(stub.requests(to: "DELETE \(Self.api)/drafts/d1").isEmpty)
+    }
+
+    /// Deleted in Gmail since the search: the message goes as a new one. Two sends' worth of quota
+    /// is more than a second allows, so the clock is moved on.
+    @Test func draftGoneSinceTheSearchIsSentAsANewMessage() async throws {
+        let stub = Self.stub([
+            Self.sentSearch: .fixture("messages-sent-none"), "GET \(Self.api)/drafts": .fixture("drafts-one"),
+            Self.draftSend: .fixture("not-found", status: 404), Self.sendRoute: .fixture("send-ok"),
+        ])
+        let clock = ManualClock()
+        let backend = GmailBackend(accountID: UUID(), tokens: GmailSyncTests.tokens(stub), transport: stub, clock: clock)
+        let send = Task { try await backend.send(Self.outgoing(recipients: [EmailAddress(name: "Ana", address: "ana@example.test")])) }
+        #expect(try await eventually("waiting for the quota") { clock.hasSleeper(endingIn: .seconds(1)) })
+        clock.advance(by: .seconds(1))
+        let id = try await send.value
+
+        #expect(id == RemoteMessage.ID(rawValue: "sent-1"))
+        #expect(stub.requests(to: Self.draftSend).count == 1)
+        let upload = try #require(stub.requests(to: Self.sendRoute).first)
+        #expect(upload.httpBody == Self.message())
+    }
+
+    /// A draft that 404s may be one an earlier try sent, whose answer was lost on the way back.
+    /// Sent is searched again before the message goes as a new one.
+    @Test func draftGoneBecauseItWasSentIsNotSentAgain() async throws {
+        let stub = Self.stub([
+            Self.sentSearch: .fixture("messages-sent-none"), "GET \(Self.api)/drafts": .fixture("drafts-one"),
+            Self.draftSend: .fixture("not-found", status: 404), Self.sendRoute: .fixture("send-ok"),
+        ])
+        // Gmail's search catches up with the earlier send while this one is under way.
+        let transport = BeforeEachRequest(stub) { request in
+            if request.url?.path.hasSuffix("/drafts/send") == true { stub.route(Self.sentSearch, to: .fixture("messages-sent-found")) }
+        }
+        let backend = GmailBackend(accountID: UUID(), tokens: GmailSyncTests.tokens(stub), transport: transport, clock: ManualClock())
+        let id = try await backend.send(Self.outgoing(recipients: [EmailAddress(name: "Ana", address: "ana@example.test")]))
+
+        #expect(id == RemoteMessage.ID(rawValue: "sent-9"))
+        #expect(stub.requests(to: Self.sentSearch).count == 2)
+        #expect(stub.requests(to: Self.sendRoute).isEmpty)
+    }
+
+    @Test func draftTooLargeIsPermanentWithGooglesLimit() async throws {
+        let stub = Self.stub([
+            Self.sentSearch: .fixture("messages-sent-none"), "GET \(Self.api)/drafts": .fixture("drafts-one"),
+            Self.draftSend: .fixture("send-too-large-413", status: 413), Self.sendRoute: .fixture("send-ok"),
+        ])
+        await #expect {
+            try await backend(stub).send(Self.outgoing(recipients: [EmailAddress(name: nil, address: "ana@example.test")]))
+        } throws: {
+            if case BackendError.permanent(let underlying) = $0, underlying as? GmailError == .tooLarge { true } else { false }
+        }
+        #expect(stub.requests(to: Self.sendRoute).isEmpty)
+    }
+}
+
+/// Answers through `stub`, after running `before` on each request.
+private struct BeforeEachRequest: HTTPTransport {
+    let stub: StubTransport
+    let before: @Sendable (URLRequest) -> Void
+
+    init(_ stub: StubTransport, before: @escaping @Sendable (URLRequest) -> Void) {
+        self.stub = stub
+        self.before = before
+    }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        before(request)
+        return try await stub.send(request)
     }
 }

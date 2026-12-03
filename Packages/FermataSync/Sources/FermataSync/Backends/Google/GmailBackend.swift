@@ -1,5 +1,6 @@
 import FermataCore
 import Foundation
+import os
 
 /// Google Workspace and Gmail accounts, over the Gmail API (phase 3). The read path (task 3.3a):
 /// labels as mailboxes, a full pass through each label in pages, then Gmail's history, fetched
@@ -21,6 +22,8 @@ public actor GmailBackend: MailBackend, MailPolling, PartFetching {
     private var histories: [String: (fetchedAt: Duration, history: History)] = [:]
     /// The draft ID this backend made for each Message-ID (plan call 9).
     private var draftIDs: [String: String] = [:]
+    /// Notes in the system log, never with an ID, an address or a token.
+    private static let log = os.Logger(subsystem: "com.fermata-mail.Fermata", category: "Gmail")
 
     public init(accountID: Account.ID, tokens: GoogleTokens, transport: any HTTPTransport = URLSessionTransport(),
                 clock: any Clock<Duration> = ContinuousClock()) {
@@ -141,11 +144,33 @@ public actor GmailBackend: MailBackend, MailPolling, PartFetching {
 
     /// RF-1: Sent is searched for the Message-ID before every upload, and a hit ends the send.
     /// Otherwise the message goes up as `message/rfc822`, with a Bcc header added (RF3-1).
+    ///
+    /// When Gmail holds the message's draft, `drafts.send` sends that draft with these bytes, and
+    /// the draft becomes the sent message in one step. Sending it beside the draft and deleting the
+    /// draft after left a moment when a sync pass saw both, and kept two rows for good. Without a
+    /// draft it goes by `messages.send`; so does one whose draft is gone since the search, once
+    /// Sent is searched again, as an earlier try may have sent it and lost Gmail's answer.
     public func send(_ message: OutgoingMessage) async throws -> RemoteMessage.ID {
         let client = self.client
+        let header = message.messageIDHeader
         return try await withGmailErrorsAsPermanent {
-            if let sent = try await client.sentCopy(messageID: message.messageIDHeader) { return RemoteMessage.ID(rawValue: sent) }
-            return RemoteMessage.ID(rawValue: try await client.send(Self.withBcc(message), threadID: try await threadID(replyingIn: message.bytes)))
+            if let sent = try await client.sentCopy(messageID: header) { return RemoteMessage.ID(rawValue: sent) }
+            let bytes = Self.withBcc(message)
+            let thread = try await threadID(replyingIn: message.bytes)
+            // A draft this backend made, which Gmail's search doesn't show yet.
+            if let draft = try await client.drafts(messageID: header).first ?? draftIDs[header] {
+                do {
+                    let sent = try await client.sendDraft(draft, bytes, threadID: thread)
+                    draftIDs[header] = nil
+                    return RemoteMessage.ID(rawValue: sent)
+                } catch GmailError.notFound {
+                    draftIDs[header] = nil
+                    // The live check reads this to tell the fallback from drafts.send.
+                    Self.log.notice("drafts.send found no draft (404); the message goes by messages.send")
+                    if let sent = try await client.sentCopy(messageID: header) { return RemoteMessage.ID(rawValue: sent) }
+                }
+            }
+            return RemoteMessage.ID(rawValue: try await client.send(bytes, threadID: thread))
         }
     }
 

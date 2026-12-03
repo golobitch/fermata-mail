@@ -493,8 +493,8 @@ Cancelling returns to `ready` with no message.
 
 The final review of the branch (2026-12-03) added these checks.
 
-- [ ] **Owner, live (RF-1):** Gmail keeps the Message-ID Fermata uploads on `messages.send`. Send from Fermata: the message shows once, and a send retried after a dropped connection doesn't go out twice.
-- [ ] **Owner, live:** a message sent from Fermata after its draft autosaved to Gmail shows once in Fermata, in Sent and All Mail, not twice.
+- [ ] **Owner, live (RF-1):** Gmail keeps the Message-ID Fermata uploads on `messages.send` and on `drafts.send`. Send from Fermata: the message shows once, and a send retried after a dropped connection doesn't go out twice.
+- [ ] **Owner, live:** a message sent from Fermata after its draft autosaved to Gmail shows once in Fermata, in Sent and All Mail, not twice. It goes by `drafts.send`, which takes the new text and the Bcc recipients. Change the text after the draft has reached Gmail, add a Bcc, and send: the recipient gets the changed text, the Bcc recipient gets it too, and Gmail's Drafts no longer holds it. Then `log show --last 10m --predicate 'subsystem == "com.fermata-mail.Fermata" AND category == "Gmail"'` shows no "drafts.send found no draft" line; one means Gmail refused `drafts.send` and the message went by `messages.send`, which leaves the old duplicate risk.
 - [ ] **Owner, live:** a message drafted in Gmail's web app for more than a minute, then sent there, shows once in Fermata.
 - [ ] **Owner, live:** a reply to a message whose Message-ID contains '+' (Gmail's own IDs often do) stays in its thread, in Gmail and in Fermata.
 - [ ] **Owner, live:** open a Gmail message larger than 1 MiB, and one with inline images. Check the text, the listed attachments and the images.

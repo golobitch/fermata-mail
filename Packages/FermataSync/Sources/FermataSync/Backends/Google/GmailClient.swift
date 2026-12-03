@@ -13,7 +13,7 @@ public enum GmailError: Error, Equatable {
 /// a failure into a `BackendError`, or a `GmailError` where the caller decides.
 struct GmailClient: Sendable {
     static let base = URL(string: "https://gmail.googleapis.com/gmail/v1/users/me/")!
-    /// Uploads (`messages.send`, `drafts.create` and `drafts.update`) take the message as `message/rfc822`.
+    /// Uploads (`messages.send`, `drafts.create`, `drafts.update` and `drafts.send`) take the message as `message/rfc822`.
     static let uploadBase = URL(string: "https://gmail.googleapis.com/upload/gmail/v1/users/me/")!
     static let pageSize = 500
     /// `messages.batchModify` takes at most 1,000 IDs.
@@ -36,6 +36,7 @@ struct GmailClient: Sendable {
         static let batchModify = 50
         static let messagesSend = 100
         static let drafts = 10
+        static let draftsSend = 100
     }
 
     let tokens: GoogleTokens
@@ -149,6 +150,16 @@ struct GmailClient: Sendable {
         return message.id
     }
 
+    /// `drafts.send` with these bytes in place of the draft's own: Gmail deletes the draft and
+    /// adds the sent message in one step. Returns the sent message's ID. A draft that is gone is
+    /// `GmailError.notFound`; over 25 MB is `GmailError.tooLarge`.
+    func sendDraft(_ id: String, _ bytes: Data, threadID: String?) async throws -> String {
+        var metadata: [String: Any] = ["id": id]
+        if let threadID { metadata["message"] = ["threadId": threadID] }
+        let message: GmailMessage = try decode(try await upload("drafts/send", method: "POST", bytes, metadata: metadata, cost: Cost.draftsSend))
+        return message.id
+    }
+
     /// The IDs of the drafts whose Message-ID header matches.
     func drafts(messageID: String) async throws -> [String] {
         let list: GmailDraftList = try await get(
@@ -181,8 +192,8 @@ struct GmailClient: Sendable {
         return try await call(Self.base.appending(path: path), method: "POST", body: body, contentType: body == nil ? nil : "application/json", cost: cost)
     }
 
-    /// The message as `message/rfc822`. With `metadata` (a `threadId`), a `multipart/related`
-    /// upload: the JSON part, then the message.
+    /// The message as `message/rfc822`. With `metadata` (a `threadId`, or the draft to send), a
+    /// `multipart/related` upload: the JSON part, then the message.
     private func upload(_ path: String, method: String, _ bytes: Data, metadata: [String: Any]? = nil, cost: Int) async throws -> Data {
         var components = URLComponents(url: Self.uploadBase.appending(path: path), resolvingAgainstBaseURL: false)!
         guard let metadata else {
