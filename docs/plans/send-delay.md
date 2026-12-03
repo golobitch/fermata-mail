@@ -523,4 +523,77 @@ Layout: `SendQuit.dc.html`.
 
 ## Execution notes
 
-Not started.
+Implemented 2026-12-03 on branch `feat/send-delay`, task by task, each reviewed in a fresh context, with fix rounds where a review found a gap. Every task passed `scripts/check.sh`.
+
+**Commits**
+- Task 1, decisions recorded: 5d15c43.
+- Task 2, the delay as a preference: 8022eae.
+- Tasks 3 and 4, the outbox decides and the runner sends only what it claimed: 568f205, 7049607, fix 19c6f1d.
+- Plan correction (task 4's expected failure, Edit on a tried send): f2891e5.
+- Task 5, `SendDesk` as the one place for Undo, Edit and Send now: a9d328d, fix 64799be.
+- Task 6, quitting, launch and wake decided headless: 0b07a50, fixes 7fb2d09, 3572782.
+- Task 7, Settings › Compose: 9e1bc86, fix f9dda8f.
+- Task 8, the banner: 8a55c0a, fix bc0cfc2.
+- Task 9, the Outbox: d256540, fix 00e7e01.
+- Task 10, the quit question, logout, sleep and wake: 4b94bbe.
+- Task 11, the free times in the waiting reply's fixture, and the snapshots: 7fd188d.
+
+**Rulings that changed behaviour or copy**
+- R1, R5: the store gained the new methods first and lost `cancel` and `nextRunnable` in tasks 4 and 5, so `check.sh` passed at every commit. Tasks 3 and 4 went to one implementer.
+- R3: a queued send with any try is "stalled" ("Couldn't send yet. Trying again"). The failure notice keeps its threshold of 3.
+- R7: a send that leaves the waiting list without a withdrawal and without failing counts as done.
+- Review of tasks 3 and 4: an interrupted claim counts as a try (spec section 14: no one can cancel a message that has begun to go), so a send cut off by a quit shows "trying again" with Edit only. The runner now wakes for a send that falls due between claim and timer.
+- Task 5: Edit on a tried send withdraws the retry (`withdrawRetry`), or says "“S” is being sent." when it is running. ⌘Z targets nothing while the Outbox is open with nothing selected.
+- R8 and R9: the quit question's detail says "is waiting for a connection" for a due send, and names the first waiting send then ", and N more waiting." for several.
+- R10: only counting or due sends make quitting ask. A quit mid-send interrupts it, and the send is retried at launch.
+- R11 and R14: a send overdue at launch, or fallen due over a sleep, is sent on return. The notice keeps one count per absence from its last dismissal, for example "1 message was sent when Fermata reopened. 1 message was sent when your Mac woke."
+- R12 and R12a: an action line lasts 4 s on an injected clock. "Sending…" stays until the send settles.
+- R13: the Compose pane's sample and the live banner share one drawing, `SendBannerPill`.
+- R15 to R17a: "· N more waiting" opens the Outbox. Open Draft in the failure notice goes through `SendDesk.edit`. The banner, the line and the notice stack at the foot of the window, bottom up in that order, as one capsule style.
+- R18, R18a, R20: fixture sends (in `sends.json`, not `screens.json`, accepted) join only the launch screens `outbox` (both), `sending` (the counting send) and `send-quit` (the counting send).
+- R19: Send Now and Quit shows a small panel, "Sending 1 message…", until Fermata quits or 10 s pass.
+- R21 and R21a: the quit question stays an `NSAlert`, as the approved plan says. See the owner decisions below.
+- Task 11: the waiting reply's body carries the mock's three slots the way Compose writes a free-times block (one list item each, day then time, en dash).
+
+## Done-when result
+
+Built and tested. The snapshots could not be retaken at this commit (below), and the owner's live checks are still to run.
+
+**`scripts/check.sh`** at 7fd188d: exit 0, ends "All checks passed." (FermataCore 7 + 81, FermataScreens 203, app 128 passed, the iOS builds, acknowledgements ok).
+
+**Snapshots** (`/private/tmp/fermata-snapshots/`, from `-fixtures`, for the owner to compare with the mock). All predate HEAD and could not be retaken (see "Snapshot environment"). Each was taken from the final code for its screen, before Task 11's change, which only adds the three slot chips to the Outbox pane's reply body:
+- `compose-settings-0.png`, `compose-settings-1.png`: 15:18 (Task 7, fixed at f9dda8f). Compare `ComposeSettings.dc.html`.
+- `sending-0.png`: 15:39 (Task 8). Compare `MainSending.dc.html`.
+- `outbox-0.png`: 15:57 (Task 9). Compare `Outbox.dc.html`. It does not show the slot chips.
+- `outboxmin-0.png`: 16:01, the Outbox at the minimum window size.
+- `send-quit-0.png`, `send-quit-1.png`: 16:22 (Task 10, 4b94bbe). Compare `SendQuit.dc.html`.
+
+**Snapshot environment.** Since about 16:22 no command-line launch of Fermata on this Mac writes a snapshot. The app runs idle and shows no window. Both a direct launch and `open -n Fermata.app --args …` of the current build wrote nothing. Not caused by the sandbox entitlement, the snapshot folder, `-ApplePersistenceIgnoreState`, `-snapshotSize`, or the build (an older build fails the same way). While running, `lsappinfo` reports the process with no WindowServer connection (`!cgsConnection`). The screen is not locked. The cause was not found, and it is outside this worktree. Retake the four after a log out and in, or from Xcode.
+
+**Owner's live checks** (unticked):
+- [ ] Each delay (10 s, 30 s, 1 min, 2 min) counts down and the message arrives just after. Off sends at once with no banner.
+- [ ] Undo leaves a draft and opens nothing, with "Back in Drafts. Nothing was sent."
+- [ ] Edit reopens the message complete (two attachments, Cc, From account, thread) and it arrives once.
+- [ ] Send now twice quickly sends once, and Sent holds one copy.
+- [ ] Quitting with a message waiting asks, and Don't Quit, Quit and Send Now and Quit each do what they say.
+- [ ] A message left waiting over a quit or a sleep is sent on return, with the notice.
+- [ ] Log out with a message waiting: the logout is not stopped, and the message goes at the next login's launch.
+
+**Not verified, and why**
+- Every live check above: they need a real account and the owner's Mac.
+- A real quit, log out, restart, shutdown, sleep and wake: tests drive the decisions headless. Nothing here triggered the real events, so that logout carries `kAEQuitReason` is unconfirmed.
+- Store-mode rendering of the Outbox pane: snapshots and tests use fixture mode.
+- The `TimelineView` ticking in store mode: not observable headless.
+- ⌘Z while typing in the quick reply: not exercised.
+- The snapshot shadow direction: the snapshot tool flips it. A window capture showed it right, but the PNGs may show it upside down.
+- The Outbox pane with the slot chips: the test pins the sanitised markup, but no snapshot was taken at this commit.
+- The quit question's panel look (R19), the default button colour when active, the 10 s cap offline, and quitting at the deadline mid-send.
+- The snapshot environment problem above.
+
+**Owner decisions**
+- The quit question's `NSAlert` differs from the mock (R21a). On macOS 27 it stacks its three buttons (Send Now and Quit at the top, then Quit, then Don’t Quit), not the mock's row. It is 260 wide, not 460. The title is 13 pt, not 15. The detail is in the primary colour, not secondary. The icon sits about 44 from the top, not 24. Text, button titles and icon match. A custom panel would match the mock, and costs standard Return, Esc and VoiceOver behaviour.
+- Copy the mocks don't draw: "· N more waiting" inline in the banner; the notice capsule ("N messages were sent when Fermata reopened."); "N failed" in the Outbox header; "(No recipient)"; "from Work · not sent yet" on a stalled send; the failed pane's header.
+- After Undo or Send now in the Outbox, the pane empties and the line shows in the window foot.
+- The Outbox ignores the List only layout.
+- Minor items deferred, listed in the ledger: the quit alert is not activated first when Fermata is in the background, `Theme.accentTint` is 0.1 opacity rather than spec section 13's exact values, and the quit wait's 10 s cap uses a frozen clock in fixture mode.
+
