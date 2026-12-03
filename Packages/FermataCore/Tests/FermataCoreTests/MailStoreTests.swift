@@ -203,6 +203,79 @@ struct MailStoreTests {
         #expect(try store.body(of: row.id) == nil, "the old text goes; the sent copy's body downloads next")
     }
 
+    /// Phase 3 final review C1: a Gmail draft sent from Fermata. Gmail lists the draft in Drafts
+    /// and All Mail; after the send, All Mail's changes remove the draft's copy and add the sent
+    /// one. The row stays one message, with its ID, its snooze and the outbox actions that name
+    /// it, and takes the sent copy's headers.
+    @Test func copyReplacedInOneChangeSetKeepsItsRowAndState() throws {
+        let store = MailStore(try AppDatabase.inMemory())
+        let account = Self.account()
+        let drafts = Mailbox(id: UUID(), accountID: account.id, name: "Drafts", role: .drafts, providerID: "DRAFT", unreadCount: 0)
+        let sent = Mailbox(id: UUID(), accountID: account.id, name: "Sent", role: .sent, providerID: "SENT", unreadCount: 0)
+        let allMail = Mailbox(id: UUID(), accountID: account.id, name: "All Mail", role: .archive, providerID: "ALL", unreadCount: 0)
+        try store.save(account)
+        try store.saveMailboxes([drafts, sent, allMail], for: account.id)
+        var draft = Self.incoming("d-1", header: "<m1@example.test>")
+        draft.subject = "Draft"
+        try store.apply(Self.changes(account, drafts, [draft], cursor: "c1"))
+        try store.apply(Self.changes(account, allMail, [draft], cursor: "c1"))
+        let row = try #require(try store.snapshot().messages.first)
+        try store.saveBody(MessageBody(id: UUID(), messageID: row.id, plainText: "draft text", sanitizedHTML: nil))
+        let snooze = Snooze(id: UUID(), accountID: account.id, messageIDHeader: "<m1@example.test>", until: Self.now, modifiedAt: Self.now)
+        try store.save(snooze)
+        let flag = OutboxAction(
+            id: UUID(), accountID: account.id, kind: .flag(messageIDs: [row.id], isFlagged: true), origin: .agent(clientID: UUID()),
+            needsApproval: true, approvedAt: nil, state: .queued, createdAt: Self.now, modifiedAt: Self.now)
+        try store.enqueue(flag)
+
+        var copy = Self.incoming("s-1", header: "<m1@example.test>")
+        copy.subject = "As sent"
+        try store.apply(Self.changes(account, sent, [copy], cursor: "c2"))
+        var draftGone = Self.changes(account, drafts, [], cursor: "c2")
+        draftGone.removedRemoteUIDs = ["d-1"]
+        try store.apply(draftGone)
+        var replaced = Self.changes(account, allMail, [copy], cursor: "c2")
+        replaced.removedRemoteUIDs = ["d-1"]
+        try store.apply(replaced)
+        try store.removeOrphanedMessages(account: account.id)
+
+        let snapshot = try store.snapshot()
+        #expect(snapshot.messages.map(\.id) == [row.id], "one message, the draft's row")
+        #expect(Set(snapshot.messages.first?.mailboxIDs ?? []) == [sent.id, allMail.id])
+        #expect(snapshot.messages.first?.subject == "As sent")
+        #expect(try store.body(of: row.id) == nil, "the draft's text goes; the sent copy's body downloads next")
+        #expect(snapshot.snoozes == [snooze])
+        #expect(try store.outbox(account: account.id).map(\.kind) == [.flag(messageIDs: [row.id], isFlagged: true)])
+    }
+
+    /// A draft saved again keeps its Message-ID, so one change set adds the new copy and removes
+    /// the old. The row stays and takes the new copy's headers, as a new row would have.
+    @Test func draftSavedAgainTakesTheNewCopysHeaders() throws {
+        let store = MailStore(try AppDatabase.inMemory())
+        let account = Self.account()
+        let drafts = Mailbox(id: UUID(), accountID: account.id, name: "Drafts", role: .drafts, providerID: "Drafts", unreadCount: 0)
+        try store.save(account)
+        try store.saveMailboxes([drafts], for: account.id)
+        var first = Self.incoming("d-1", header: "<m1@example.test>")
+        first.subject = "First"
+        try store.apply(Self.changes(account, drafts, [first], cursor: "c1"))
+        let row = try #require(try store.snapshot().messages.first)
+        try store.saveBody(MessageBody(id: UUID(), messageID: row.id, plainText: "first text", sanitizedHTML: nil))
+
+        var second = Self.incoming("d-2", header: "<m1@example.test>")
+        second.subject = "Second"
+        var saved = Self.changes(account, drafts, [second], cursor: "c2")
+        saved.removedRemoteUIDs = ["d-1"]
+        try store.apply(saved)
+
+        let snapshot = try store.snapshot()
+        #expect(snapshot.messages.map(\.id) == [row.id])
+        #expect(snapshot.messages.first?.subject == "Second")
+        #expect(snapshot.threads.map(\.subject) == ["Second"])
+        #expect(try store.body(of: row.id) == nil, "the old text goes; the new copy's body downloads next")
+        #expect(try store.bodyQueue(account: account.id, limit: 10).map(\.remoteUID) == ["d-2"])
+    }
+
     /// Any other merge (a move, a copy elsewhere) keeps the row as it is.
     @Test func otherMergesKeepTheirHeaders() throws {
         let store = MailStore(try AppDatabase.inMemory())

@@ -361,6 +361,59 @@ import Testing
         #expect(try store.snapshot().snoozes == [snooze])
     }
 
+    /// One message's `format=metadata` answer, with Fermata's draft's Message-ID.
+    static func draftHeaders(_ id: String, labels: [String]) -> StubTransport.Reply {
+        let labelList = labels.map { #""\#($0)""# }.joined(separator: ",")
+        return .inline(status: 200, body: #"""
+            {"id":"\#(id)","threadId":"t9","labelIds":[\#(labelList)],"snippet":"","internalDate":"1796000000000","payload":{"headers":[
+              {"name":"From","value":"ana@example.test"},{"name":"To","value":"bo@example.test"},{"name":"Subject","value":"Plans"},
+              {"name":"Message-ID","value":"<draft-1@example.test>"}]}}
+            """#)
+    }
+
+    /// Phase 3 final review C1: a draft that reached Gmail (in Drafts and All Mail), then sent
+    /// from Fermata. History adds the sent message and deletes the draft; the draft's row
+    /// becomes the sent message, once, in Sent and All Mail.
+    @Test func sentDraftIsOneMessage() async throws {
+        let draftList = StubTransport.Reply.inline(status: 200, body: #"{"messages":[{"id":"dm1","threadId":"t9"}]}"#)
+        let stub = StubTransport([
+            "POST /token": .fixture("token-refresh"),
+            "GET \(Self.api)/profile": .fixture("profile"),
+            "GET \(Self.api)/labels": .fixture("labels"),
+            "GET \(Self.api)/messages": .fixture("messages-empty"),
+            "GET \(Self.api)/messages?labelIds=DRAFT": draftList,
+            "GET \(Self.api)/messages?includeSpamTrash=false": draftList,
+            "GET \(Self.api)/messages/dm1": Self.draftHeaders("dm1", labels: ["DRAFT"]),
+            "GET \(Self.api)/messages/sm1": Self.draftHeaders("sm1", labels: ["SENT"]),
+            "GET \(Self.api)/history?startHistoryId=1001": .inline(status: 200, body: #"""
+                {"history":[
+                  {"id":"1002","messages":[{"id":"sm1","threadId":"t9"}],
+                   "messagesAdded":[{"message":{"id":"sm1","threadId":"t9","labelIds":["SENT"]}}]},
+                  {"id":"1003","messages":[{"id":"dm1","threadId":"t9"}],
+                   "messagesDeleted":[{"message":{"id":"dm1","threadId":"t9"}}]}
+                ],"historyId":"1004"}
+                """#),
+        ])
+        let clock = ManualClock()
+        let backend = backend(stub, clock: clock)
+        let worker = worker(backend)
+        try await worker.runPass()
+        let draft = try #require(try store.snapshot().messages.first)
+        #expect(try store.snapshot().messages.count == 1)
+        #expect(Set(try messages(in: "Drafts").map(\.id) + messages(in: "All Mail").map(\.id)) == [draft.id])
+        let snooze = Snooze(id: UUID(), accountID: account.id, messageIDHeader: "<draft-1@example.test>", until: Self.now, modifiedAt: Self.now)
+        try store.save(snooze)
+        clock.advance(by: backend.pollInterval)  // the next poll
+
+        try await worker.runPass()
+
+        let snapshot = try store.snapshot()
+        #expect(snapshot.messages.map(\.id) == [draft.id], "one message, the draft's row")
+        let mailboxes = Set(snapshot.mailboxes.filter { snapshot.messages.first?.mailboxIDs.contains($0.id) == true }.map(\.name))
+        #expect(mailboxes == ["Sent", "All Mail"])
+        #expect(snapshot.snoozes == [snooze])
+    }
+
     /// RF3-5
     @Test func messageWithoutMessageIDInTwoLabelsIsOneMessage() async throws {
         try await worker(backend(Self.stub())).runPass()
