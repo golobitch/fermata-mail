@@ -77,6 +77,12 @@ public nonisolated enum BodyDarkening {
         var highlights: [LooseSelector] = []
         let followed = SanitisedHTML.read(html, tag: { tag in
             if tag.style.contains(where: { $0.property == Declarations.fill }) { stylesSetFill = true }
+            // A declarative shadow root draws its content in a tree of its own, which the darkening
+            // style sheet doesn't reach: its links would keep WebKit's blue (DM5 fix round 3).
+            if CSSText.same(tag.name, "template"),
+                tag.attributes.keys.contains(where: { CSSText.same($0, "shadowrootmode") || CSSText.same($0, "shadowroot") }) {
+                failed = true
+            }
         }, styleSheet: { sheet in
             let text = CSSText(sheet)
             text.selectorRules { selectors, block in

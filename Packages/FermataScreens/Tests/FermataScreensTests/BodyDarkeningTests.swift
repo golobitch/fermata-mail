@@ -673,6 +673,36 @@ struct BodyDarkeningTests {
         #expect(darkened.contains(#"<b style="color:inherit !important">b</b>"#), "\(darkened)")
     }
 
+    /// Round 3: a CSS-wide keyword is darkened only where darkening reads what it comes to as the
+    /// browser does. `revert` and `revert-layer` go back to WebKit's own style sheet (a link's
+    /// blue, #0000EE, on the dark page), and `inherit`, `initial` and `unset` on a background, and
+    /// a background in the text's colour, aren't followed; each is shown in its own colours.
+    @Test func cssWideKeywordsAreDarkenedOnlyWhereTheirResultIsKnown() {
+        let link = #"<p><a href="https://example.test/" style="color:revert">the plan</a></p>"#
+        #expect(BodyLookRule.look(ofSanitisedHTML: link) == .darkened)
+        #expect(BodyDarkening.darkened(link) == nil)
+        #expect(BodyDrawing(ofSanitisedHTML: link, in: .dark) == .ownColours)
+        for keyword in ["revert", "revert-layer", "REVERT"] {
+            for property in ["color", "-webkit-text-fill-color", "background", "background-color", "background-image"] {
+                #expect(BodyDarkening.darkened(#"<p style="\#(property):\#(keyword)">a</p>"#) == nil, "\(property):\(keyword)")
+                #expect(BodyDarkening.darkened(#"<style>a{\#(property):\#(keyword)}</style><p><a href="https://example.test/">a</a></p>"#) == nil,
+                        "\(property):\(keyword) in a sheet")
+            }
+        }
+        for unsure in ["background-color:inherit", "background-color:initial", "background-color:unset", "background:inherit",
+                       "background-image:inherit", "background-color:currentcolor", "background:currentColor",
+                       "background-color:light-dark(currentcolor,#fff)"] {
+            #expect(BodyDarkening.darkened(##"<td bgcolor="#ffff00" style="\##(unsure)">a</td>"##) == nil, "\(unsure)")
+        }
+        // What darkening does follow: `inherit`, `initial` and `unset` on the colours, and a
+        // background or background image set back to none.
+        for known in ["color:inherit", "color:initial", "color:unset", "-webkit-text-fill-color:inherit", "-webkit-text-fill-color:initial",
+                      "-webkit-text-fill-color:unset", "background:initial", "background:unset", "background-image:initial",
+                      "background-image:unset", "color:currentcolor"] {
+            #expect(BodyDarkening.darkened(#"<p style="\#(known)">a</p>"#) != nil, "\(known)")
+        }
+    }
+
     /// Round 3: the last body darkened is remembered by its bytes. U+226E and "<" with a combining
     /// U+0338 are one string to Swift's `==`, but not to the browser.
     @Test func theLastBodyIsRememberedByItsBytes() throws {
@@ -684,6 +714,20 @@ struct BodyDarkeningTests {
             _ = BodyDarkening.darkened(composed)
             #expect(try #require(BodyDarkening.darkened(decomposed)).utf8.elementsEqual(expected))
         }
+    }
+
+    /// Round 3: a template that attaches a declarative shadow root draws its content in a tree the
+    /// darkening style sheet doesn't reach, so its links would keep WebKit's blue. Such an email is
+    /// shown in its own colours; a plain template is darkened as before.
+    @Test func aDeclarativeShadowRootIsShownInItsOwnColours() {
+        for template in [#"<template shadowrootmode="open">"#, #"<template shadowrootmode="closed">"#, "<TEMPLATE ShadowRootMode=open>",
+                         #"<template shadowroot="open">"#, "<template SHADOWROOT=closed>", #"<template x shadowrootmode="">"#] {
+            let html = template + #"<p><a href="https://example.test/">the plan</a></p></template><p style="color:#000">Minutes</p>"#
+            #expect(BodyLookRule.look(ofSanitisedHTML: html) == .darkened)
+            #expect(BodyDarkening.darkened(html) == nil, "\(template)")
+            #expect(BodyDrawing(ofSanitisedHTML: html, in: .dark) == .ownColours, "\(template)")
+        }
+        #expect(BodyDarkening.darkened(#"<template><p>a</p></template><p style="color:#000">b</p>"#) != nil)
     }
 
     /// Every colour written in `html`'s style attributes and colour attributes, in order.

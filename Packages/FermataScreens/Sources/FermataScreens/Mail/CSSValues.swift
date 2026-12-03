@@ -26,9 +26,11 @@ nonisolated enum CSSValues {
         guard checked.contains(declaration.property) else { return .valid }
         guard let value = ascii(declaration.value) else { return .unknown }
         if declaration.hasEscape || ["var(", "env(", "attr("].contains(where: value.contains) { return .unknown }
+        // A background in the text's colour, which darkening changes, isn't followed.
+        if declaration.property.hasPrefix("background"), value.contains("currentcolor") { return .unknown }
         let parts = components(value)
         guard let parts else { return .unknown }
-        if parts.count == 1, wide.contains(parts[0]) { return .valid }
+        if parts.count == 1, wide.contains(parts[0]) { return keyword(parts[0], in: declaration.property) }
         if parts.isEmpty || parts.contains(where: wide.contains) { return .invalid }
         switch declaration.property {
         case "background": return background(parts)
@@ -73,6 +75,24 @@ nonisolated enum CSSValues {
 
     /// The CSS-wide keywords, which every property takes alone.
     private static let wide: Set<String> = ["inherit", "initial", "unset", "revert", "revert-layer"]
+
+    /// A CSS-wide keyword alone, as `property`'s value: valid where darkening reads what it comes
+    /// to as the browser does (DM5 fix round 3). `revert` and `revert-layer` go back to WebKit's own
+    /// style sheet, a link's blue among it. `inherit`, `initial` and `unset` are followed for the
+    /// colour and the text fill colour (`initial` is black and currentColor, the others inherit),
+    /// and `initial` and `unset` for the shorthand and the image (no colour and no image). On
+    /// `background-color` they would hide a `bgcolor` or a rule's background, or repeat the
+    /// parent's, and on the shorthand and the image `inherit` repeats the parent's: none of which
+    /// darkening follows.
+    private static func keyword(_ keyword: String, in property: String) -> CSSValidity {
+        switch keyword {
+        case "inherit", "initial", "unset":
+            if ["color", "-webkit-text-fill-color"].contains(property) { return .valid }
+            return property == "background-color" || keyword == "inherit" ? .unknown : .valid
+        default:
+            return .unknown
+        }
+    }
 
     /// System colours, as CSS Color 4 and its deprecated list name them, beyond the four
     /// `CSSColourNames` reads.
