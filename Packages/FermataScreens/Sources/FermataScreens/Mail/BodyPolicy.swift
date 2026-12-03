@@ -64,10 +64,13 @@ public enum BodyPolicy {
     /// the margin round the body, text with no colour) is drawn dark too. If the email says which
     /// schemes it supports itself, its word stands and nothing is added. The box for a blocked
     /// image takes the image box's values for the appearance the body is drawn in. Nothing else
-    /// changes, the policy included.
-    public static func document(for html: String, drawn drawing: BodyDrawing = .light, remote: RemoteContent = .blocked,
+    /// changes, the policy included. A body drawn darkened that darkening can't read as the
+    /// browser does is shown in its own colours instead (DM5 fix round 2).
+    public static func document(for html: String, drawn: BodyDrawing = .light, remote: RemoteContent = .blocked,
                                 imageSchemes: [String] = ["https"], inline: [InlinePart] = []) -> String {
-        let sent = drawing == .darkened ? BodyDarkening.darkened(html) : html
+        let darkened = drawn == .darkened ? BodyDarkening.darkened(html) : nil
+        let drawing = drawn == .darkened && darkened == nil ? .ownColours : drawn
+        let sent = darkened ?? html
         let body = inliningImages(in: sent, parts: inline)
         let pageSupportsDark = drawing == .ownDark && !BodyLookRule.saysItsColourSchemes(ofSanitisedHTML: html)
         return "<meta http-equiv=\"Content-Security-Policy\" content=\"\(contentSecurityPolicy(remote, imageSchemes: imageSchemes))\">"

@@ -33,9 +33,15 @@ public nonisolated enum BodyDrawing: Equatable, Sendable {
         }
     }
 
-    /// As the rule sorts the email. In light the rule isn't read.
+    /// As the rule sorts the email. In light the rule isn't read. An email the rule would darken
+    /// that darkening can't read as the browser does is shown in its own colours (DM5 fix round 2).
     public init(ofSanitisedHTML html: String, in appearance: Appearance) {
-        self = appearance == .light ? .light : BodyDrawing(BodyLookRule.look(ofSanitisedHTML: html), in: appearance)
+        guard appearance == .dark else {
+            self = .light
+            return
+        }
+        let drawing = BodyDrawing(BodyLookRule.look(ofSanitisedHTML: html), in: appearance)
+        self = drawing == .darkened && BodyDarkening.darkened(html) == nil ? .ownColours : drawing
     }
 
     /// The appearance the body's web view draws in: light on the light page, else the app's.
@@ -232,10 +238,12 @@ nonisolated struct Painted {
         }
     }
 
-    init(_ tag: SanitisedHTML.Tag, style: [CSS.Declaration]) {
+    /// `exactly` reads `bgcolor` as the browser does (`browserLegacyColour`), as darkening needs;
+    /// the rule reads it as DM1 did.
+    init(_ tag: SanitisedHTML.Tag, style: [CSS.Declaration], exactly: Bool = false) {
         self.init(style)
         if image == nil { image = !(tag["background"] ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
-        if !setsColour { colour = tag["bgcolor"].flatMap(Self.legacyColour) }
+        if !setsColour { colour = tag["bgcolor"].flatMap(exactly ? Self.browserLegacyColour : Self.legacyColour) }
     }
 
     /// An image always counts; a colour counts unless it is white or near-white under `limits`.
@@ -265,5 +273,34 @@ nonisolated struct Painted {
     static func legacyColour(_ value: String) -> RGBA? {
         let value = value.trimmingCharacters(in: .whitespaces)
         return RGBA(css: value) ?? RGBA(hexDigits: Substring(value)).flatMap { [3, 6].contains(value.count) ? $0 : nil }
+    }
+
+    /// `bgcolor`, `color` or `text` exactly as the browser reads it (HTML, "rules for parsing a
+    /// legacy colour value"): a named colour, `#` and three hex digits, or else any text made
+    /// into three hex components, whitespace alone black; nil for nothing or `transparent` (DM5
+    /// fix round 2).
+    static func browserLegacyColour(_ value: String) -> RGBA? {
+        guard !value.isEmpty else { return nil }
+        let whitespace: Set<Unicode.Scalar> = [" ", "\t", "\n", "\u{0C}", "\r"]
+        var input = Array(value.unicodeScalars.drop { whitespace.contains($0) })
+        while let last = input.last, whitespace.contains(last) { input.removeLast() }
+        let text = String(String.UnicodeScalarView(input)).lowercased()
+        if text == "transparent" { return nil }
+        if let packed = CSSColourNames.values[text], !["canvas", "canvastext", "window", "windowtext"].contains(text) {
+            return RGBA(packed: packed)
+        }
+        if input.count == 4, input[0] == "#", let colour = RGBA(hexDigits: Substring(text.dropFirst())) { return colour }
+        input = input.flatMap { $0.value > 0xFFFF ? ["0", "0"] : [$0] }
+        if input.count > 128 { input = Array(input.prefix(128)) }
+        if input.first == "#" { input.removeFirst() }
+        input = input.map { $0.properties.isASCIIHexDigit ? $0 : "0" }
+        while input.isEmpty || input.count % 3 != 0 { input.append("0") }
+        let length = input.count / 3
+        var components = (0..<3).map { Array(input[($0 * length)..<(($0 + 1) * length)]) }
+        if length > 8 { components = components.map { Array($0.suffix(8)) } }
+        while components[0].count > 2, components.allSatisfy({ $0.first == "0" }) { components = components.map { Array($0.dropFirst()) } }
+        components = components.map { Array($0.prefix(2)) }
+        let channels = components.map { UInt32(String(String.UnicodeScalarView($0)), radix: 16) ?? 0 }
+        return RGBA(packed: channels[0] << 16 | channels[1] << 8 | channels[2])
     }
 }

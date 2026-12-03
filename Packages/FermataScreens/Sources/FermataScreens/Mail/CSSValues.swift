@@ -1,0 +1,301 @@
+import Foundation
+
+/// Whether the browser keeps a declaration darkening reads a colour or a background from, judged by
+/// its value alone (CSS Color 4, CSS Backgrounds 3; DM5 fix round 2, N3). The browser drops a
+/// declaration whose value doesn't parse, and the one before it applies; darkening has to know
+/// which. Where this can't be sure, as for `var()`, a colour function it doesn't read, a value the
+/// hashless colour quirk of a document with no doctype might read, or an escape, it says so, and
+/// darkening leaves the email in its own colours.
+nonisolated enum CSSValidity: Equatable {
+    case valid
+    case invalid
+    case unknown
+}
+
+nonisolated enum CSSValues {
+    /// The properties darkening reads colours and backgrounds from.
+    static let checked: Set<String> = ["color", "-webkit-text-fill-color", "background-color", "background", "background-image"]
+
+    /// Whether the browser keeps `declaration`; valid for a property darkening doesn't read.
+    static func validity(of declaration: CSS.Declaration) -> CSSValidity {
+        guard checked.contains(declaration.property) else { return .valid }
+        let value = declaration.value.lowercased()
+        if declaration.hasEscape || ["var(", "env(", "attr("].contains(where: value.contains) { return .unknown }
+        let parts = components(value)
+        guard let parts else { return .unknown }
+        if parts.count == 1, wide.contains(parts[0]) { return .valid }
+        if parts.isEmpty || parts.contains(where: wide.contains) { return .invalid }
+        switch declaration.property {
+        case "background": return background(parts)
+        case "background-image": return images(parts)
+        default: return parts.count == 1 ? colour(parts[0]) : .invalid
+        }
+    }
+
+    /// Whether `text` is a colour the browser keeps, in a property that takes one.
+    static func colour(_ text: String) -> CSSValidity {
+        let text = text.lowercased()
+        if text.hasPrefix("#") {
+            let digits = text.dropFirst()
+            return [3, 4, 6, 8].contains(digits.count) && digits.allSatisfy(\.isHexDigit) ? .valid : .invalid
+        }
+        if let open = text.firstIndex(of: "(") {
+            guard text.hasSuffix(")") else { return .unknown }
+            let name = String(text[..<open])
+            let inside = String(text[text.index(after: open)..<text.index(before: text.endIndex)])
+            switch name {
+            case "rgb", "rgba", "hsl", "hsla":
+                return isStrict(name, inside) && RGBA(css: text) != nil ? .valid : .unknown
+            case "light-dark":
+                let arguments = CSS.split(inside, at: [","]).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                guard arguments.count == 2 else { return .invalid }
+                let both = arguments.map(colour)
+                if both.allSatisfy({ $0 == .valid }) { return .valid }
+                return both.contains(.unknown) ? .unknown : .invalid
+            default:
+                // hwb(), lab(), oklch(), color(), color-mix() and the like, which this doesn't read.
+                return .unknown
+            }
+        }
+        if text.hasPrefix("\"") || text.hasPrefix("'") { return .invalid }
+        if ["currentcolor", "transparent"].contains(text) || CSSColourNames.values[text] != nil { return .valid }
+        if text.hasPrefix("-") || systemColours.contains(text) { return .unknown }
+        // The hashless colour quirk reads a number, or a name of hex digits, as a hex colour.
+        if let first = text.unicodeScalars.first, ("0"..."9").contains(first) || first == "." || first == "+" { return .unknown }
+        if !text.isEmpty, text.allSatisfy(\.isHexDigit) { return .unknown }
+        return .invalid
+    }
+
+    /// The CSS-wide keywords, which every property takes alone.
+    private static let wide: Set<String> = ["inherit", "initial", "unset", "revert", "revert-layer"]
+
+    /// System colours, as CSS Color 4 and its deprecated list name them, beyond the four
+    /// `CSSColourNames` reads.
+    private static let systemColours: Set<String> = [
+        "accentcolor", "accentcolortext", "activetext", "buttonborder", "buttonface", "buttontext", "field", "fieldtext",
+        "graytext", "highlight", "highlighttext", "linktext", "mark", "marktext", "selecteditem", "selecteditemtext",
+        "visitedtext", "activeborder", "activecaption", "appworkspace", "background", "buttonhighlight", "buttonshadow",
+        "captiontext", "inactiveborder", "inactivecaption", "inactivecaptiontext", "infobackground", "infotext", "menu",
+        "menutext", "scrollbar", "threeddarkshadow", "threedface", "threedhighlight", "threedlightshadow", "threedshadow",
+        "windowframe", "text", "webkit-link",
+    ]
+
+    /// `background-image`: a list of images, `none` among them.
+    private static func images(_ parts: [String]) -> CSSValidity {
+        var verdict = CSSValidity.valid
+        for layer in layers(parts) {
+            guard layer.count == 1 else { return .invalid }
+            switch image(layer[0]) {
+            case .valid?: break
+            case .unknown?: verdict = .unknown
+            case .invalid?, nil: return .invalid
+            }
+        }
+        return verdict
+    }
+
+    /// The `background` shorthand, layer by layer: at most one image, one repeat, one attachment,
+    /// one position with a size after "/", and two boxes, each kind's parts together; a colour only
+    /// in the last layer. A part that is none of these makes the declaration invalid; a position of
+    /// three or four parts, or one this can't read, unknown.
+    private static func background(_ parts: [String]) -> CSSValidity {
+        let layers = layers(parts)
+        var verdict = CSSValidity.valid
+        for (index, layer) in layers.enumerated() {
+            guard !layer.isEmpty else { return .invalid }
+            var kinds: [Kind] = []
+            var positions: [String] = []
+            var at = 0
+            while at < layer.count {
+                let part = layer[at]
+                at += 1
+                let kind: Kind
+                if part == "/" {
+                    // A size, straight after a position: cover or contain, or one or two lengths
+                    // or auto.
+                    guard kinds.last == .position, at < layer.count else { return .invalid }
+                    if ["cover", "contain"].contains(layer[at]) {
+                        at += 1
+                    } else {
+                        var sizes = 0
+                        while sizes < 2, at < layer.count, layer[at] == "auto" || isLength(layer[at]) {
+                            sizes += 1
+                            at += 1
+                        }
+                        guard sizes > 0 else { return isLengthLike(layer[at]) ? .unknown : .invalid }
+                    }
+                    kind = .size
+                } else if let validity = image(part) {
+                    guard validity != .invalid else { return .invalid }
+                    if validity == .unknown { verdict = .unknown }
+                    kind = .image
+                } else if ["repeat-x", "repeat-y"].contains(part) {
+                    kind = .repeatAxis
+                } else if ["repeat", "no-repeat", "space", "round"].contains(part) {
+                    kind = .repeating
+                } else if ["scroll", "fixed", "local"].contains(part) {
+                    kind = .attachment
+                } else if ["border-box", "padding-box", "content-box"].contains(part) {
+                    kind = .box
+                } else if ["top", "bottom", "left", "right", "center"].contains(part) || isLength(part) {
+                    positions.append(part)
+                    kind = .position
+                } else if isLengthLike(part) {
+                    // A unitless number, which the quirk for lengths may read, or a unit this
+                    // doesn't know.
+                    return .unknown
+                } else {
+                    switch colour(part) {
+                    case .valid: break
+                    case .unknown: verdict = .unknown
+                    case .invalid: return .invalid
+                    }
+                    kind = .colour
+                }
+                kinds.append(kind)
+            }
+            // Each kind's parts are together, and come as often as the grammar lets them.
+            var runs: [(kind: Kind, count: Int)] = []
+            for kind in kinds {
+                if runs.last?.kind == kind { runs[runs.count - 1].count += 1 } else { runs.append((kind, 1)) }
+            }
+            let count = { (kind: Kind) in runs.filter { $0.kind == kind }.count }
+            let longest = { (kind: Kind) in runs.filter { $0.kind == kind }.map(\.count).max() ?? 0 }
+            for kind in [Kind.image, .attachment, .size] where count(kind) > 1 || longest(kind) > 1 { return .invalid }
+            if count(.colour) > (index == layers.count - 1 ? 1 : 0) || longest(.colour) > 1 { return .invalid }
+            if kinds.filter({ $0 == .box }).count > 2 { return .invalid }
+            if count(.repeating) > 1 || longest(.repeating) > 2 || count(.repeatAxis) > 1 || longest(.repeatAxis) > 1
+                || (count(.repeating) > 0 && count(.repeatAxis) > 0) {
+                return .invalid
+            }
+            if count(.position) > 1 { return .invalid }
+            switch positions.count {
+            case 0, 1: break
+            case 2: if !isPosition(positions[0], positions[1]) { return .unknown }
+            default: return .unknown
+            }
+        }
+        return verdict
+    }
+
+    private enum Kind {
+        case image, repeating, repeatAxis, attachment, box, position, size, colour
+    }
+
+    /// Whether two parts make a position: a horizontal and a vertical, or two keywords either way.
+    private static func isPosition(_ first: String, _ second: String) -> Bool {
+        let horizontal: Set<String> = ["left", "right", "center"]
+        let vertical: Set<String> = ["top", "bottom", "center"]
+        if (horizontal.contains(first) || isLength(first)) && (vertical.contains(second) || isLength(second)) { return true }
+        return vertical.contains(first) && horizontal.contains(second)
+    }
+
+    /// An image or `none`; nil for a part that is no image.
+    private static func image(_ part: String) -> CSSValidity? {
+        if part == "none" { return .valid }
+        if part.hasPrefix("url("), part.hasSuffix(")") {
+            let inside = part.dropFirst(4).dropLast().trimmingCharacters(in: .whitespacesAndNewlines)
+            if let quote = inside.first, quote == "\"" || quote == "'" {
+                return inside.count >= 2 && inside.last == quote && !inside.dropFirst().dropLast().contains(quote) ? .valid : .unknown
+            }
+            return inside.contains(where: { $0.isWhitespace || "\"'(".contains($0) }) ? .unknown : .valid
+        }
+        guard let open = part.firstIndex(of: "(") else { return nil }
+        let name = part[..<open]
+        return name.hasSuffix("gradient") || name.hasSuffix("image-set") || name.hasSuffix("cross-fade") || ["image", "element", "paint"].contains(name)
+            ? .unknown : nil
+    }
+
+    /// Zero, or a number with a length unit or "%".
+    private static func isLength(_ part: String) -> Bool {
+        if part.wholeMatch(of: /[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:e[+-]?[0-9]+)?(px|em|rem|ex|ch|vw|vh|vmin|vmax|cm|mm|q|in|pt|pc|%)/) != nil {
+            return true
+        }
+        return part.wholeMatch(of: /[+-]?0+(?:\.0+)?/) != nil
+    }
+
+    /// A number, with or without a unit.
+    private static func isLengthLike(_ part: String) -> Bool {
+        part.wholeMatch(of: /[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:e[+-]?[0-9]+)?[a-z%]*/) != nil || part.hasPrefix("calc(")
+            || part.hasPrefix("min(") || part.hasPrefix("max(") || part.hasPrefix("clamp(")
+    }
+
+    /// The parts split at the commas between layers.
+    private static func layers(_ parts: [String]) -> [[String]] {
+        parts.split(separator: ",", omittingEmptySubsequences: false).map(Array.init)
+    }
+
+    /// The value's parts at the top level: split at whitespace, with "," and "/" as parts of their
+    /// own; brackets and strings kept whole. Nil if a bracket or a string is left open.
+    static func components(_ value: String) -> [String]? {
+        var parts: [String] = []
+        var current = ""
+        var depth = 0
+        var quote: Character?
+        func end() {
+            if !current.isEmpty { parts.append(current) }
+            current = ""
+        }
+        for character in value {
+            if let open = quote {
+                current.append(character)
+                if character == open { quote = nil }
+                continue
+            }
+            switch character {
+            case "\"", "'":
+                quote = character
+                current.append(character)
+            case "(":
+                depth += 1
+                current.append(character)
+            case ")":
+                depth -= 1
+                guard depth >= 0 else { return nil }
+                current.append(character)
+            case _ where depth > 0:
+                current.append(character)
+            case " ", "\t", "\n", "\r", "\u{0C}":
+                end()
+            case ",", "/":
+                end()
+                parts.append(String(character))
+            default:
+                current.append(character)
+            }
+        }
+        guard depth == 0, quote == nil else { return nil }
+        end()
+        return parts
+    }
+
+    /// Whether a `rgb()` or `hsl()` is written as CSS Color 4 allows: the legacy form with commas,
+    /// its numbers all numbers or all percentages; or the modern one with spaces and "/" before
+    /// the alpha.
+    private static func isStrict(_ name: String, _ inside: String) -> Bool {
+        let number = /[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:e[+-]?[0-9]+)?/
+        func isNumber(_ text: String) -> Bool { text.wholeMatch(of: number) != nil }
+        func isPercentage(_ text: String) -> Bool { text.hasSuffix("%") && isNumber(String(text.dropLast())) }
+        func isHue(_ text: String) -> Bool {
+            isNumber(text) || ["deg", "grad", "rad", "turn"].contains { text.hasSuffix($0) && isNumber(String(text.dropLast($0.count))) }
+        }
+        let isRGB = name.hasPrefix("rgb")
+        if inside.contains(",") {
+            let parts = inside.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            guard parts.count == 3 || parts.count == 4 else { return false }
+            if parts.count == 4, !(isNumber(parts[3]) || isPercentage(parts[3])) { return false }
+            if isRGB {
+                return parts.prefix(3).allSatisfy(isNumber) || parts.prefix(3).allSatisfy(isPercentage)
+            }
+            return isHue(parts[0]) && isPercentage(parts[1]) && isPercentage(parts[2])
+        }
+        guard let parts = components(inside) else { return false }
+        let channels = parts.prefix { $0 != "/" }
+        guard channels.count == 3 else { return false }
+        if parts.count > 3 {
+            guard parts.count == 5, parts[3] == "/", isNumber(parts[4]) || isPercentage(parts[4]) else { return false }
+        }
+        if isRGB { return channels.allSatisfy { isNumber($0) || isPercentage($0) } }
+        return isHue(channels[0]) && channels.dropFirst().allSatisfy { isNumber($0) || isPercentage($0) }
+    }
+}

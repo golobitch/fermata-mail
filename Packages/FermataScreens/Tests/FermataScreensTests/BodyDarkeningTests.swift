@@ -22,7 +22,9 @@ struct BodyDarkeningTests {
     @Test(arguments: ["#000", "black", "windowtext", "#222222", "#333333", "#444444", "#1F1F1F", "rgb(0, 0, 0)", "rgba(0,0,0,0.87)", "initial"])
     func defaultBlackAndGreysBecomeText(_ colour: String) {
         #expect(BodyDarkening.darkened(#"<div style="color:\#(colour)">a</div>"#) == #"<div style="color:\#(text.cssHex)">a</div>"#)
-        if RGBA(css: colour) != nil, !colour.hasPrefix("rgb") {
+        // HTML reads a colour attribute by rules of its own, which know no system colour
+        // (`colourAttributesAreReadAsTheBrowserReadsThem`).
+        if RGBA(css: colour) != nil, !colour.hasPrefix("rgb"), colour != "windowtext" {
             #expect(BodyDarkening.darkened(#"<font color="\#(colour)">a</font>"#) == #"<font color="\#(text.cssHex)">a</font>"#)
         }
     }
@@ -32,7 +34,7 @@ struct BodyDarkeningTests {
     @Test(arguments: ["#CC0000", "#1155CC", "#0B6623", "#5F6368", "rgb(96,96,96)", "#467886", "#96607D", "#7A1410"])
     func otherColoursKeepHueAndReachFourAndAHalf(_ written: String) throws {
         let original = try #require(RGBA(css: written))
-        let darkened = BodyDarkening.darkened(#"<span style="color:\#(written)">a</span>"#)
+        let darkened = try #require(BodyDarkening.darkened(#"<span style="color:\#(written)">a</span>"#))
         let shown = try #require(Self.colours(in: darkened).first)
         let ratio = ColourMath.contrast(shown, page)
         #expect(ratio >= 4.5)
@@ -43,6 +45,29 @@ struct BodyDarkeningTests {
             let turn = abs(after.hue - before.hue).truncatingRemainder(dividingBy: 360)
             #expect(min(turn, 360 - turn) < 3, "hue \(before.hue) became \(after.hue)")
         }
+    }
+
+    /// Round 2: `bgcolor`, `color` and `text` are read by HTML's rules for a legacy colour, as the
+    /// browser reads them: "fff" is #0F0F0F and "windowtext" #0D0E00, so a cell the rule takes for
+    /// white is kept as the near-black it is, and its text made to read on it.
+    @Test func colourAttributesAreReadAsTheBrowserReadsThem() throws {
+        let read = { (value: String) in Painted.browserLegacyColour(value)?.cssHex }
+        #expect(read("fff") == "#0F0F0F")
+        #expect(read("#fff") == "#FFFFFF")
+        #expect(read(" #FFFFFF ") == "#FFFFFF")
+        #expect(read("ffffe0") == "#FFFFE0")
+        #expect(read("White") == "#FFFFFF")
+        #expect(read("windowtext") == "#0D0E00")
+        #expect(read("chucknorris") == "#C00000")
+        #expect(read("#1A2B3C4D5E6F7") == "#1AC46F")
+        #expect(read("#000a000b000c") == "#0A0B0C")
+        #expect(read("  ") == "#000000")
+        #expect(read("") == nil)
+        #expect(read("transparent") == nil)
+        let cell = BodyDarkening.readable(PaletteColour.text.light, on: try #require(RGBA(css: "#0F0F0F"))).cssHex
+        #expect(BodyDarkening.darkened(#"<td bgcolor="fff">a</td>"#) == #"<td style="color:\#(cell) !important" bgcolor="fff">a</td>"#)
+        let font = BodyDarkening.readable(try #require(RGBA(css: "#0D0E00")), on: page).cssHex
+        #expect(BodyDarkening.darkened(#"<font color="windowtext">a</font>"#) == #"<font color="\#(font)">a</font>"#)
     }
 
     @Test func colourThatReadsAlreadyIsKept() {
@@ -56,7 +81,7 @@ struct BodyDarkeningTests {
         let plain = #"<a href="https://example.test/agenda">the agenda</a>"#
         #expect(BodyDarkening.darkened(plain) == plain)
 
-        let coloured = BodyDarkening.darkened(try BodyFixtures.stored("coloured-link"))
+        let coloured = try #require(BodyDarkening.darkened(try BodyFixtures.stored("coloured-link")))
         let link = try #require(coloured.firstMatch(of: /<a href="https:\/\/example.test\/agenda" style="color:(#[0-9A-F]{6})">/))
         let shown = try #require(RGBA(css: String(link.1)))
         let sent = try #require(RGBA(css: "#1155CC"))
@@ -67,7 +92,7 @@ struct BodyDarkeningTests {
     /// The fixture's yellow, its named yellow, Gmail's pale orange and a mark: each keeps its
     /// background, and its text is the light appearance's dark `text`, which reads on all four.
     @Test func highlightKeepsItsBackgroundAndDarkText() throws {
-        let darkened = BodyDarkening.darkened(try BodyFixtures.stored("highlight"))
+        let darkened = try #require(BodyDarkening.darkened(try BodyFixtures.stored("highlight")))
         let dark = "color:\(PaletteColour.text.light.cssHex) !important"
         #expect(darkened.contains(#"<span style="background-color:rgb(255,255,0);\#(dark)">Friday 11 December</span>"#))
         #expect(darkened.contains(#"<span style="background:yellow;\#(dark)">budget stays as it is</span>"#))
@@ -76,10 +101,10 @@ struct BodyDarkeningTests {
 
         // A link on a highlight takes the highlight's text, rather than accentText on yellow.
         let link = BodyDarkening.darkened(#"<span style="background:yellow">See <a href="https://example.test/">the plan</a></span>"#)
-        #expect(link == #"<span style="background:yellow;\#(dark)">See <a href="https://example.test/" style="color:inherit !important">the plan</a></span>"#)
+        #expect(link == #"<span style="background:yellow;\#(dark)">See <a style="color:inherit !important" href="https://example.test/">the plan</a></span>"#)
     }
 
-    @Test func imagesAreUntouched() {
+    @Test func imagesAreUntouched() throws {
         let html = #"""
             <p style="color:#000"><img src="https://images.example.test/a.png" width="120" height="40" alt="Logo" style="background:#FFFFFF;color:#000"> \#
             <span style="background-image:url(&quot;https://images.example.test/dots.png&quot;);color:#000">dots</span> \#
@@ -87,7 +112,7 @@ struct BodyDarkeningTests {
             <img src="data:image/png;base64,iVBORw0KGgo=" width="10" height="10"></p>\#
             <style>.badge{background:#FFFFFF url(https://images.example.test/b.png);color:#000}</style>
             """#
-        let darkened = BodyDarkening.darkened(html)
+        let darkened = try #require(BodyDarkening.darkened(html))
         #expect(darkened != html, "the text around the images was darkened")
         let images = { (html: String) in html.matches(of: /<img\b[^>]*>/).map { String($0.0) } }
         #expect(images(darkened) == images(html))
@@ -136,7 +161,7 @@ struct BodyDarkeningTests {
         let bodies = try darkened.map { ($0, try BodyFixtures.stored($0)) } + (Self.hostileColours + Self.hostileHighlights).map { ($0, $0) }
         for (name, html) in bodies {
             #expect(BodyLookRule.look(ofSanitisedHTML: html) == .darkened, "\(name)")
-            let check = TextContrastCheck(darkenedBody: BodyDarkening.darkened(html))
+            let check = TextContrastCheck(darkenedBody: try #require(BodyDarkening.darkened(html), "\(name)"))
             #expect(!check.runs.isEmpty, "\(name) has text")
             for run in check.runs where run.ratio < 4.5 {
                 Issue.record("\(name): “\(run.text)” in \(run.colour.cssHex) on \(run.backdrop.cssHex), \(run.ratio)")
@@ -162,6 +187,13 @@ struct BodyDarkeningTests {
         #"<style>p.note{color:#000 ! important}</style><p class="note" style="color:#999">Minutes attached.</p>"#,
         #"<style>p.note{-webkit-text-fill-color:#111}</style><p class="note">Minutes attached.</p>"#,
         #"<style>p.note{color:light-dark(#111,#EEE)}</style><p class="note">Minutes attached.</p>"#,
+        // N3 (round 2): a later declaration the browser drops, its value invalid, hides none of these.
+        #"<p style="color:#000;color:junk">Minutes attached.</p>"#,
+        #"<p style="color:#000 !important;color:junk !important">Minutes attached.</p>"#,
+        #"<p style="color:#000;color:#12345">Minutes attached.</p>"#,
+        #"<p style="-webkit-text-fill-color:#111;-webkit-text-fill-color:junk">Minutes attached.</p>"#,
+        #"<p>Due <span style="background-color:#FCE8B2;background:junk">on <b>Friday</b></span>.</p>"#,
+        #"<style>p.note{color:#000;color:junk}</style><p class="note">Minutes attached.</p>"#,
     ]
 
     /// I1: invented bodies with a highlight a sender's rule paints, and text inside it that sets
@@ -231,7 +263,7 @@ struct BodyDarkeningTests {
         let dark = PaletteColour.text.light.cssHex
         #expect(BodyDarkening.darkened(html) == #"""
             <style>span.hl{background:#FCE8B2;color:\#(dark) !important}</style><span class="hl">see \#
-            <a href="https://example.test/" style="color:inherit !important">the plan</a> and <i style="color:inherit !important">this</i></span>
+            <a style="color:inherit !important" href="https://example.test/">the plan</a> and <i style="color:inherit !important">this</i></span>
             """#)
     }
 
@@ -264,13 +296,16 @@ struct BodyDarkeningTests {
         let image = "background-image:url(data:image/png;base64,AAAA)"
         let hidden = [
             #"<span style="background:#fff/*;\#(image);x:*/">a</span>"#,
-            #"<span style="background:#fff/&ast;;\#(image);x:&ast;/">a</span>"#,
             #"<span style="background:#fff/&#42;;\#(image);x:&#x2A;/">a</span>"#,
+            #"<span style="background:#fff &#0000000047;&#0000000042;;\#(image);x:&#0000000042;&#0000000047;">a</span>"#,
             #"<span style="background:#fff" style="\#(image)">a</span>"#,
         ]
         for html in hidden {
             #expect(BodyDarkening.darkened(html) == "<span>a</span>", "\(html)")
         }
+        // A named reference other than the five darkening reads, in a value it must change: the
+        // email is shown in its own colours (round 2, rule c).
+        #expect(BodyDarkening.darkened(#"<span style="background:#fff/&ast;;\#(image);x:&ast;/">a</span>"#) == nil)
         // A string opened by a reference makes the whole declaration one the browser drops: kept.
         let string = #"<span style="background:white &#34;;\#(image);x:&#34;">a</span>"#
         #expect(BodyDarkening.darkened(string) == string)
@@ -296,7 +331,7 @@ struct BodyDarkeningTests {
                 #expect(BodyPolicy.document(for: html, drawn: .darkened, remote: remote).hasPrefix(policy), "\(name)")
             }
             // The rewrite brings in nothing that could load.
-            let darkened = BodyDarkening.darkened(html)
+            guard let darkened = BodyDarkening.darkened(html) else { continue }
             for loads in ["url(", "@import", "src=", "href="] {
                 #expect(darkened.components(separatedBy: loads).count == html.components(separatedBy: loads).count, "\(name): \(loads)")
             }
@@ -334,8 +369,11 @@ struct BodyDarkeningTests {
         let fixtures = try BodyFixtures.allNames().map { try BodyFixtures.stored($0) }
         let hostile = Self.hostileNames.map(HTMLSanitizer.sanitize)
         #expect(hostile.allSatisfy { $0.contains("style=") }, "the sanitiser keeps them")
-        for html in fixtures + hostile + [hostile.joined()] {
-            let darkened = BodyDarkening.darkened(html)
+        let markup = Self.hostileMarkup + Self.hostileMarkup.map(HTMLSanitizer.sanitize)
+        let styles = Self.hostileColours + Self.hostileHighlights
+        for html in fixtures + hostile + [hostile.joined()] + markup + styles {
+            // Darkened as the browser reads it, or not at all.
+            guard let darkened = BodyDarkening.darkened(html) else { continue }
             let (before, after) = (BrowserTokens.read(html), BrowserTokens.read(darkened))
             #expect(after.map(\.withoutColours) == before.map(\.withoutColours), "\(html.prefix(80))")
             for name in ["script", "iframe", "link", "meta", "base", "style", "form", "object", "embed", "textarea", "plaintext"] {
@@ -345,6 +383,211 @@ struct BodyDarkeningTests {
         // What can be darkened still is: the paragraph's black and the white behind the bold.
         let mixed = BodyDarkening.darkened(HTMLSanitizer.sanitize(#"<p style="color:#000">g <b style="background:#fff">i</b></p>"#))
         #expect(mixed == #"<p style="color:\#(text.cssHex)">g <b>i</b></p>"#)
+    }
+
+    /// N1 and the reviews' other probes (DM5 fix rounds 1 and 2): invented markup the browser reads
+    /// as a comment, a bogus comment, a doctype, a value or raw text, which a rewrite that misread
+    /// it would split, and comments that end at once.
+    static let hostileMarkup = [
+        #"<p><?x <i style="background:yellow" title="> <!-- ">a<span x-->b</span><b title="--><iframe srcdoc=&quot;<p>hi</p>&quot;></iframe>">c</b></i></p>"#,
+        #"<p></ x <i style="background:yellow" title="> <!-- ">a<span x-->b</span><b title="--><meta http-equiv=refresh content=0;url=https://example.test/>">c</b></i></p>"#,
+        #"<p><?x <i style="background:yellow" title="> <!-- ">a<span x--!>b</span><b title="--!><iframe srcdoc=x></iframe>">c</b></i></p>"#,
+        #"<p><!x <i style="background:yellow" title="> <!-- ">a<span x-->b</span><b title="--><iframe srcdoc=x></iframe>">c</b></i></p>"#,
+        #"<p><![CDATA[ <i style="background:yellow" title="> <!-- ">a<span x-->b</span><b title="--><iframe srcdoc=x></iframe>">c</b></i></p>"#,
+        #"<!DOCTYPE html x="> <!-- "><p style="background:yellow">a<span x-->b</span><b title="--><iframe srcdoc=x></iframe>">c</b></p>"#,
+        #"<p style="color:#000">a<!-->b<span style="color:#000">c</span><!--->d<i style="color:#000">e</i></p>"#,
+        #"<span title="<script>" style="color:#000">a</span><b title='<iframe srcdoc=x>' style="color:#000">b</b>"#,
+        #"<span style="color:#000" x="<scr" y="ipt>">a</span>"#,
+        #"<span style="color:#000;x:'<!--'">a</span><i style="color:#000">b</i><!-- c --><b style="color:#000">d</b>"#,
+        #"<p style="color:#000">a</p title="<i style='color:#000'>"><span style="color:#000">b</ span></1x><i style="color:#000">c</i>"#,
+        #"<title><b style="color:#000"></title><textarea><i style="background:yellow"></textarea><xmp><span style="color:#000"></xmp><p style="color:#000">a</p>"#,
+        #"<span =style="background:yellow" style="color:#000">a</span>"#,
+        ##"<td style="background:#fff"x=1>a</td><td bgcolor="#fff"y=2>b</td>"##,
+        #"<!--[if mso]><p style="color:#000">a</p><![endif]--><![if !supportLists]><span style="color:#000">1.</span><![endif]><?xml:namespace prefix = o ns = "urn:schemas-microsoft-com:office:office" /><o:p style="color:#000">b</o:p>"#,
+    ]
+
+    /// Round 2: markup the walk can't follow as the browser reads it (foreign content's CDATA and
+    /// style, script data, a select, plaintext, a noscript) is never darkened.
+    static let unfollowedMarkup = [
+        #"<svg><![CDATA[ x > <i style="background:yellow" title="]]>">a<span x-->b</span>]]></svg><p style="color:#000">c</p>"#,
+        #"<p style="color:#000">a</p><math><style><b style="color:#000">b</b></style></math>"#,
+        #"<p style="color:#000">a</p><SVG><desc>b</desc></SVG>"#,
+        #"<p style="color:#000">a</p><select><style></select><b title="</style><iframe srcdoc=x>">b</b>"#,
+        #"<p style="color:#000">a</p><noscript><p style="color:#000">b</p></noscript>"#,
+        #"<p style="color:#000">a</p><plaintext><b style="color:#000">b"#,
+        #"<p style="color:#000">a</p><script>x</script>"#,
+    ]
+
+    /// N1 (round 2): the walk reads comments, bogus comments, doctypes, quoted values and raw text
+    /// as the browser's tokenizer does, so the tags it darkens are the browser's tags.
+    @Test func theWalkReadsMarkupAsTheBrowserDoes() {
+        let t = text.cssHex
+        // `<!-->` and `<!--->` end where they start: what follows is darkened.
+        #expect(BodyDarkening.darkened(#"<p style="color:#000">a<!-->b<span style="color:#000">c</span><!--->d<i style="color:#000">e</i></p>"#)
+            == #"<p style="color:\#(t)">a<!-->b<span style="color:\#(t)">c</span><!--->d<i style="color:\#(t)">e</i></p>"#)
+        // A tag inside a bogus comment is no tag; a new style goes straight after the name.
+        #expect(BodyDarkening.darkened(Self.hostileMarkup[0]) == Self.hostileMarkup[0])
+        #expect(BodyDarkening.darkened(#"<i style="background:yellow">a<span x-->b</span></i>"#)
+            == #"<i style="background:yellow;color:\#(PaletteColour.text.light.cssHex) !important">a<span style="color:inherit !important" x-->b</span></i>"#)
+        // Outlook's conditional markup is read as the browser reads it, and darkened.
+        #expect(BodyDarkening.darkened(Self.hostileMarkup[14]) == #"""
+            <!--[if mso]><p style="color:#000">a</p><![endif]--><![if !supportLists]><span style="color:\#(t)">1.</span><![endif]>\#
+            <?xml:namespace prefix = o ns = "urn:schemas-microsoft-com:office:office" /><o:p style="color:\#(t)">b</o:p>
+            """#)
+        // What the sanitiser leaves of the markup the walk can't follow is never darkened.
+        let unfollowed = ["<svg", "<math", "<select", "<noscript", "<script", "<plaintext"]
+        for html in Self.unfollowedMarkup + Self.unfollowedMarkup.map(HTMLSanitizer.sanitize)
+            where unfollowed.contains(where: html.lowercased().contains) {
+            #expect(BodyDarkening.darkened(html) == nil, "\(html.prefix(60))")
+        }
+    }
+
+    /// I2 (round 2): a numeric reference is read with any number of digits, leading zeros and all,
+    /// as the browser reads it, so `&#0000000047;&#0000000042;` opens a comment for darkening too.
+    /// Of named references only the five a sanitiser writes are read; darkening changes no value
+    /// holding any other, or an "&" the browser wouldn't read as a reference.
+    @Test func characterReferencesAreReadAsTheBrowserReadsThem() {
+        #expect(HTMLReferences.decoded("&#0000000047;&#0000000042;") == "/*")
+        #expect(HTMLReferences.decoded("&#00000059;&#x000003B;&#x0000000000003b") == ";;;")
+        #expect(HTMLReferences.decoded("&#128;&#x9F;&#129;") == "\u{20AC}\u{178}\u{81}")
+        #expect(HTMLReferences.decoded("&#0;&#xD800;&#x110000;&#99999999999999999999;") == "\u{FFFD}\u{FFFD}\u{FFFD}\u{FFFD}")
+        #expect(HTMLReferences.decoded("&foo;&ampx;&amp;x&lt&ltx") == "&foo;&ampx;&x<&ltx")
+        #expect(HTMLReferences.isPlain("color:&#35;000;font-family:&quot;A&quot;&amp;&apos;&lt;&gt;&#x3B;"))
+        for text in ["x:&eacute;", "x:&ast;", "a & b", "&#;", "&#x;", "&amp", "&foo;"] {
+            #expect(!HTMLReferences.isPlain(text), "\(text)")
+        }
+        let image = "background-image:url(data:image/png;base64,AAAA)"
+        let revival = #"<span style="background:#fff &#0000000047;&#0000000042;;\#(image);x:&#0000000042;&#0000000047;">t</span>"#
+        let darkened = BodyDarkening.darkened(revival)
+        #expect(darkened == nil || darkened == "<span>t</span>", "\(darkened ?? "nil")")
+        #expect(BodyDarkening.darkened(#"<p style="color:#000;x:&eacute;">a</p>"#) == nil)
+        #expect(BodyDarkening.darkened(#"<p style="font-family:&quot;Segoe UI&quot;;color:#000">a</p>"#)
+            == #"<p style="font-family:&quot;Segoe UI&quot;;color:\#(text.cssHex)">a</p>"#)
+    }
+
+    /// N3 (round 2): a declaration the browser drops, its value invalid, hides no colour before
+    /// it. One whose value darkening can't tell valid or not leaves the email in its own colours.
+    @Test func aDeclarationTheBrowserDropsHidesNoColour() {
+        let t = text.cssHex
+        #expect(BodyDarkening.darkened(#"<p style="color:#000;color:junk">a</p>"#) == #"<p style="color:\#(t)">a</p>"#)
+        #expect(BodyDarkening.darkened(#"<p style="color:#000 !important;color:junk !important">a</p>"#)
+            == #"<p style="color:\#(t) !important">a</p>"#)
+        #expect(BodyDarkening.darkened(#"<p style="color:#000;color:#12345">a</p>"#) == #"<p style="color:\#(t)">a</p>"#)
+        #expect(BodyDarkening.darkened(#"<div style="background:#fff;background:junk">a</div>"#) == "<div>a</div>")
+        #expect(BodyDarkening.darkened(#"<style>p{color:#000;color:junk}</style><p>a</p>"#) == #"<style>p{color:\#(t)}</style><p>a</p>"#)
+        for unsure in ["color:var(--ink)", "color:color-mix(in srgb, #000, #111)", "background:#fff calc(1px + 1px)",
+                       "-webkit-text-fill-color:env(x)", "background-color:oklch(0.2 0 0)"] {
+            #expect(BodyDarkening.darkened(#"<p style="color:#000;\#(unsure)">a</p>"#) == nil, "\(unsure)")
+            #expect(BodyDarkening.darkened(#"<style>p{\#(unsure)}</style><p>a</p>"#) == nil, "\(unsure)")
+        }
+    }
+
+    /// Round 2: darkening checks what it wrote with a reader of its own, written apart from the
+    /// walk. Read as the browser reads them, the tags, their names, every attribute but the colour
+    /// ones, the text and the comments must be as they were, and what it can't read as the browser
+    /// does doesn't pass. A rewrite that broke them, as the one before round 2 did N1's bodies,
+    /// gives no darkened document.
+    @Test func aRewriteThatBreaksTheMarkupIsCaught() {
+        // The rewrite before round 2 put a new style just before ">", wherever it found one.
+        func broken(_ html: String) -> String {
+            html.replacing(/<([a-z]+)([^<>]*)>/) { "<\($0.1)\($0.2) style=\"color:inherit !important\">" }
+        }
+        for html in Self.hostileMarkup.prefix(3) {
+            #expect(BodyDarkening.verified(html, rewritten: broken(html)) == nil, "\(html.prefix(40))")
+        }
+        let benign = #"<p style="color:#000">a <b>b</b></p>"#
+        #expect(BodyDarkening.verified(benign, rewritten: broken(benign)) == broken(benign))
+
+        let keeps = BodyDarkening.keepsMarkup
+        #expect(keeps(#"<p>a</p>"#, #"<p style="color:#fff">a</p>"#))
+        #expect(keeps(##"<td bgcolor="#fff" title=x>a</td>"##, #"<td title=x>a</td>"#))
+        #expect(keeps(##"<font color="#000">a</font><body text="#000">"##, ##"<font color="#F2F2F4">a</font><body text="#F2F2F4">"##))
+        #expect(keeps("<style>p{color:#000}</style>a", "<style>p{color:#fff}</style>a"))
+        #expect(keeps("<p>a<!-->b<!--->c<!--d--!>e</p>", "<p>a<!-->b<!--->c<!--d--!>e</p>"))
+        #expect(!keeps("<p>a</p>", "<p>b</p>"))
+        #expect(!keeps("<p>a</p>", "<div>a</div>"))
+        #expect(!keeps("<p title=x>a</p>", "<p>a</p>"))
+        #expect(!keeps("<p title=x>a</p>", "<p title=y>a</p>"))
+        #expect(!keeps("<p>a<!--x-->b</p>", "<p>a<!--y-->b</p>"))
+        #expect(!keeps("<p>a</p>", "<p>a</p><i>"))
+        #expect(!keeps("<p>a</p>", "<p>a</p></i>"))
+        #expect(!keeps(##"<p color="#000">a</p>"##, "<p>a</p>"))
+        #expect(!keeps("<style>p{}</style>a", "<style>p{}</style>b"))
+        #expect(!keeps("<title>a</title>", "<title>b</title>"))
+        for unfollowed in ["<svg></svg>", "<math></math>", "<script></script>", "<select></select>", "<noscript></noscript>", "<plaintext>",
+                           "<iframe></iframe>", "<noembed></noembed>", "<noframes></noframes>", "<frameset></frameset>"] {
+            #expect(!keeps(unfollowed, unfollowed), "\(unfollowed)")
+        }
+    }
+
+    /// Round 2: the walk and the check that reads what darkening wrote are written apart, and read
+    /// markup alike. Over invented fragments of what both must follow (comments, bogus comments,
+    /// doctypes, raw text, quoted values, odd names), each finds the same start tags with the same
+    /// attributes, the same end tags and the same style sheets, in the same order.
+    @Test func theWalkAndTheCheckReadMarkupAlike() {
+        let pieces = [
+            "<", ">", "!", "-", "--", "/", "?", "\"", "'", "=", " ", "\n", "\t", "\u{0C}", "p", "s", "x", "A", "é", "[", "&", "#", ";",
+            "<!--", "-->", "--!>", "<!-->", "<!--->", "</", "<p", "<b ", "<!", "<?", "<!DOCTYPE", "<![CDATA[", "]]>", "/>", "=\"",
+            "<style>", "</style>", "</STYLE ", "<STYLE", "style", "<title>", "</title", "<textarea>", "</textarea>", "<xmp>", "</xmp>",
+            "&quot;", "<td style=\"", "<span x",
+        ]
+        var seed: UInt64 = 0x9E37_79B9_7F4A_7C15
+        func next(_ bound: Int) -> Int {
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Int((seed >> 33) % UInt64(bound))
+        }
+        var mismatches = 0
+        for _ in 0..<20_000 {
+            let html = (0...next(24)).map { _ in pieces[next(pieces.count)] }.joined()
+            var walked: [String] = []
+            _ = SanitisedHTML.rewrite(html, tag: { tag, _ in
+                walked.append("start \(tag.name) \(tag.written.sorted { $0.key < $1.key })")
+                return nil
+            }, endTag: { walked.append("end \($0)") }, styleSheet: { sheet in
+                if !sheet.isEmpty { walked.append("sheet \(sheet)") }
+                return nil
+            })
+            var read: [String] = []
+            for token in HTMLTokens.read(html) ?? [] {
+                switch token {
+                case .startTag(let name, let attributes):
+                    let written = Dictionary(attributes.map { ($0.name, $0.value) }, uniquingKeysWith: { first, _ in first })
+                    read.append("start \(name) \(written.sorted { $0.key < $1.key })")
+                case .endTag(let name): read.append("end \(name)")
+                case .styleText(let text): read.append("sheet \(text)")
+                default: break
+                }
+            }
+            if walked != read, mismatches < 5 {
+                mismatches += 1
+                Issue.record("\(html.debugDescription)\nwalk: \(walked)\ncheck: \(read)")
+            }
+        }
+    }
+
+    /// Round 2: the bodies darkening was made for are darkened still, not shown in their own
+    /// colours. near-line-grey is darkened only under the lower luminance limit the report shows.
+    @Test func fixturesThatWereDarkenedStillAre() throws {
+        for name in ["gmail-reply", "apple-mail", "outlook-desktop", "outlook-web", "outlook-web-new", "highlight", "coloured-link",
+                     "near-line-grey", "fixture-set-plain-email"] {
+            let html = try BodyFixtures.stored(name)
+            #expect(BodyDarkening.darkened(html) != nil, "\(name)")
+            if try BodyFixtures.look(name) == .darkened {
+                #expect(BodyDrawing(ofSanitisedHTML: html, in: .dark) == .darkened, "\(name)")
+            }
+        }
+    }
+
+    /// Round 2: an email the rule would darken that darkening can't read as the browser does is
+    /// shown in its own colours, on the light page, as one that sets its own.
+    @Test func anEmailThatCannotBeDarkenedShowsInItsOwnColours() {
+        for html in [#"<p style="color:var(--ink)">Minutes attached.</p>"#, #"<p style="color:#000">a</p><svg></svg>"#] {
+            #expect(BodyLookRule.look(ofSanitisedHTML: html) == .darkened)
+            #expect(BodyDarkening.darkened(html) == nil)
+            #expect(BodyDrawing(ofSanitisedHTML: html, in: .dark) == .ownColours)
+            #expect(BodyDrawing(ofSanitisedHTML: html, in: .light) == .light)
+            #expect(BodyPolicy.document(for: html, drawn: .darkened) == BodyPolicy.document(for: html, drawn: .ownColours))
+        }
     }
 
     /// Every colour written in `html`'s style attributes and colour attributes, in order.
@@ -588,9 +831,10 @@ struct TextContrastCheck {
         }
     }
 
-    /// The declaration CSS applies of `property`: the last important one, else the last.
+    /// The declaration CSS applies of `property`: the last important one, else the last, of those
+    /// whose value is a colour; the browser drops any other.
     private static func winning(_ property: String, in declarations: [Declaration]) -> Declaration? {
-        let all = declarations.filter { $0.property == property }
+        let all = declarations.filter { $0.property == property && value($0.value) != nil }
         return all.last(where: \.important) ?? all.last
     }
 
@@ -614,13 +858,28 @@ struct TextContrastCheck {
         let ordered = declarations.filter { !$0.important } + declarations.filter(\.important)
         let colours = ordered.compactMap { declaration -> RGBA?? in
             switch declaration.property {
-            case "background-color": .some(colour(declaration.value))
-            case "background": .some(CSS.tokens(declaration.value).lazy.compactMap(colour).first)
+            case "background-color" where value(declaration.value) != nil: .some(colour(declaration.value))
+            case "background" where isBackground(declaration.value): .some(CSS.tokens(declaration.value).lazy.compactMap(colour).first)
             default: nil
             }
         }
         guard let last = colours.last, let colour = last, colour.alpha > 0 else { return nil }
         return colour
+    }
+
+    /// Whether the browser keeps a `background` shorthand: each part a colour, at most one, an
+    /// image, a keyword, or a length.
+    private static func isBackground(_ text: String) -> Bool {
+        let keywords: Set<String> = [
+            "none", "repeat", "no-repeat", "repeat-x", "repeat-y", "space", "round", "scroll", "fixed", "local", "top", "bottom",
+            "left", "right", "center", "auto", "cover", "contain", "border-box", "padding-box", "content-box", "text",
+        ]
+        let parts = CSS.tokens(text.lowercased())
+        let colours = parts.filter { value($0) != nil }
+        return colours.count <= 1 && parts.allSatisfy { part in
+            value(part) != nil || keywords.contains(part) || part.hasPrefix("url(") || part.contains("gradient(") || part.contains("image-set(")
+                || part.wholeMatch(of: /-?[0-9.]+(px|em|rem|%|pt|vh|vw|ex|ch|cm|mm|in|pc)?/) != nil
+        }
     }
 
     private static func attributes(_ text: String) -> [String: String] {
@@ -634,8 +893,9 @@ struct TextContrastCheck {
 
 /// A document's tokens as a browser's tokenizer reads them (HTML, section 13.2.5), enough to
 /// compare two documents. A tag name runs from the ASCII letter after "<" or "</" to whitespace,
-/// "/" or ">"; an attribute value is read whole, quoted or not; comments and bogus comments are
-/// passed over; raw-text elements hold text up to their own end tag, and plaintext to the end.
+/// "/" or ">"; an attribute value is read whole, quoted or not; comments (`<!-->` and `<!--->`
+/// included, ending at `-->` or `--!>`) and bogus comments are passed over; raw-text elements hold
+/// text up to their own end tag, and plaintext to the end.
 struct BrowserTokens {
     enum Token: Equatable {
         case start(String, [Attribute])
@@ -692,10 +952,17 @@ struct BrowserTokens {
             }
             let next = text[index + 1]
             if text[index...].starts(with: "<!--".unicodeScalars) {
+                // `<!-->` and `<!--->` end at once; any other comment at the first `-->` or `--!>`.
                 flush()
                 index += 4
-                while index < text.count, !text[index...].starts(with: "-->".unicodeScalars) { index += 1 }
-                index = min(index + 3, text.count)
+                if text[index...].starts(with: ">".unicodeScalars) || text[index...].starts(with: "->".unicodeScalars) {
+                    index += text[index] == ">" ? 1 : 2
+                    continue
+                }
+                while index < text.count, !text[index...].starts(with: "-->".unicodeScalars), !text[index...].starts(with: "--!>".unicodeScalars) {
+                    index += 1
+                }
+                index = min(index + (text[index...].starts(with: "--!>".unicodeScalars) ? 4 : 3), text.count)
             } else if next == "!" || next == "?" || (next == "/" && !(index + 2 < text.count && isASCIILetter(text[index + 2]))) {
                 if next == "/", index + 2 < text.count, text[index + 2] == ">" {
                     index += 3

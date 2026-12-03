@@ -29,7 +29,7 @@ nonisolated struct CSSText {
     /// `text` as CSS reads it; a style attribute's value with `references` decoded first.
     init(_ text: String, references: Bool = false) {
         bytes = Array(text.utf8)
-        let input = references ? HTMLReferences.decode(text, unknownNamed: .asOneCharacter) : HTMLReferences.scalars(text)
+        let input = references ? HTMLReferences.decode(text) : HTMLReferences.scalars(text)
         var reader = Reader(input)
         reader.read()
         characters = reader.output
@@ -98,7 +98,8 @@ nonisolated struct CSSText {
                 value = trimmed(before.dropLast())
             }
         }
-        return CSS.Declaration(property: string(property), value: string(value.map(\.scalar)), important: important)
+        return CSS.Declaration(property: string(property), value: string(value.map(\.scalar)), important: important,
+                               hasEscape: value.contains(where: \.isEscape))
     }
 
     private static func isSpace(_ scalar: Unicode.Scalar) -> Bool { [" ", "\t", "\n", "\r", "\u{0C}"].contains(scalar) }
@@ -326,25 +327,37 @@ nonisolated struct CSSText {
 }
 
 /// Character references as a browser decodes them in an attribute value (HTML, section
-/// 13.2.5.72): numeric ones, and the named ones that stand for ASCII, which are the only ones that
-/// can change how CSS reads a value. Every other named reference stands for a character outside
-/// ASCII, or for nothing and is left as written.
+/// 13.2.5.72): numeric ones with any number of digits, and the named ones that stand for ASCII,
+/// which are the only ones that can change how CSS reads a value. Any other `&name;` is left as
+/// written. That is right for a name the browser doesn't know, and wrong for one that stands for a
+/// character outside ASCII, so darkening changes no value that holds one (`isPlain`).
 nonisolated enum HTMLReferences {
-    enum UnknownNamed {
-        /// `&name;` left as written: right for a value read as text.
-        case asWritten
-        /// `&name;` read as one character outside ASCII, its ";" included: right for CSS, since a
-        /// reference the browser decodes never ends a declaration, and merging is the safe way to
-        /// be wrong.
-        case asOneCharacter
-    }
-
     /// `text` decoded.
     static func decoded(_ text: String) -> String {
         guard text.contains("&") else { return text }
         var result = ""
-        result.unicodeScalars.append(contentsOf: decode(text, unknownNamed: .asWritten).map(\.scalar))
+        result.unicodeScalars.append(contentsOf: decode(text).map(\.scalar))
         return result
+    }
+
+    /// Whether every "&" in `text` begins a reference this decoder reads exactly as the browser
+    /// does: a numeric one, or `&quot;`, `&amp;`, `&apos;`, `&lt;` or `&gt;` (DM5 fix round 2).
+    static func isPlain(_ text: String) -> Bool {
+        let scalars = Array(text.unicodeScalars)
+        for (index, scalar) in scalars.enumerated() where scalar == "&" {
+            let rest = scalars[(index + 1)...]
+            if rest.first == "#" {
+                let afterHash = rest.dropFirst()
+                if let mark = afterHash.first, mark == "x" || mark == "X" {
+                    guard let digit = afterHash.dropFirst().first, digit.properties.isASCIIHexDigit else { return false }
+                } else {
+                    guard let digit = afterHash.first, ("0"..."9").contains(digit) else { return false }
+                }
+                continue
+            }
+            guard ["quot;", "amp;", "apos;", "lt;", "gt;"].contains(where: { rest.starts(with: $0.unicodeScalars) }) else { return false }
+        }
+        return true
     }
 
     /// Each character of `text`, with the bytes it was written as.
@@ -360,7 +373,7 @@ nonisolated enum HTMLReferences {
     }
 
     /// Each character of `text` with its references decoded, with the bytes it was written as.
-    static func decode(_ text: String, unknownNamed: UnknownNamed) -> [(scalar: Unicode.Scalar, source: Range<Int>)] {
+    static func decode(_ text: String) -> [(scalar: Unicode.Scalar, source: Range<Int>)] {
         let input = scalars(text)
         guard text.contains("&") else { return input }
         var result: [(scalar: Unicode.Scalar, source: Range<Int>)] = []
@@ -377,12 +390,14 @@ nonisolated enum HTMLReferences {
             let start = index
             var end = index + 1
             if end < input.count, input[end].scalar == "#" {
-                // &#123; or &#x7B;, the ";" optional.
+                // &#123; or &#x7B;, any number of digits, leading zeros and all; the ";" optional.
                 end += 1
                 let hex = end < input.count && (input[end].scalar == "x" || input[end].scalar == "X")
                 if hex { end += 1 }
                 let digitsStart = end
-                while end < input.count, hex ? input[end].scalar.properties.isASCIIHexDigit : ("0"..."9").contains(input[end].scalar) {
+                var value: UInt32 = 0
+                while end < input.count, let digit = hex ? Self.hexValue(input[end].scalar) : Self.decimalValue(input[end].scalar) {
+                    value = value > 0x10FFFF ? value : value * (hex ? 16 : 10) + digit
                     end += 1
                 }
                 guard end > digitsStart else {
@@ -390,29 +405,18 @@ nonisolated enum HTMLReferences {
                     index += 1
                     continue
                 }
-                let digits = String(String.UnicodeScalarView(input[digitsStart..<end].map(\.scalar)))
                 if end < input.count, input[end].scalar == ";" { end += 1 }
-                let value = digits.count > 7 ? 0x110000 : UInt32(digits, radix: hex ? 16 : 10) ?? 0x110000
-                let scalar: Unicode.Scalar = value == 0 || value > 0x10FFFF || (0xD800...0xDFFF).contains(value) || (0x80...0x9F).contains(value)
-                    ? "\u{FFFD}" : Unicode.Scalar(value) ?? "\u{FFFD}"
-                result.append((scalar, input[start].source.lowerBound..<input[end - 1].source.upperBound))
+                result.append((Self.scalar(forReference: value), input[start].source.lowerBound..<input[end - 1].source.upperBound))
                 index = end
                 continue
             }
             while end < input.count, isAlphanumeric(input[end].scalar) { end += 1 }
             let name = String(String.UnicodeScalarView(input[(index + 1)..<end].map(\.scalar)))
             let source = { (end: Int) in input[start].source.lowerBound..<input[end - 1].source.upperBound }
-            if !name.isEmpty, end < input.count, input[end].scalar == ";" {
-                if let decoded = ascii[name] {
-                    for scalar in decoded.unicodeScalars { result.append((scalar, source(end + 1))) }
-                    index = end + 1
-                    continue
-                }
-                if unknownNamed == .asOneCharacter {
-                    result.append(("\u{FFFD}", source(end + 1)))
-                    index = end + 1
-                    continue
-                }
+            if !name.isEmpty, end < input.count, input[end].scalar == ";", let decoded = ascii[name] {
+                for scalar in decoded.unicodeScalars { result.append((scalar, source(end + 1))) }
+                index = end + 1
+                continue
             }
             // A legacy name with no ";": decoded unless a letter, a digit or "=" follows.
             if let legacy = legacy.first(where: { name.hasPrefix($0.key) }) {
@@ -428,6 +432,35 @@ nonisolated enum HTMLReferences {
         }
         return result
     }
+
+    private static func decimalValue(_ scalar: Unicode.Scalar) -> UInt32? {
+        ("0"..."9").contains(scalar) ? scalar.value - 48 : nil
+    }
+
+    private static func hexValue(_ scalar: Unicode.Scalar) -> UInt32? {
+        switch scalar {
+        case "0"..."9": scalar.value - 48
+        case "a"..."f": scalar.value - 87
+        case "A"..."F": scalar.value - 55
+        default: nil
+        }
+    }
+
+    /// The character a numeric reference stands for: U+FFFD for zero, a surrogate or a value past
+    /// U+10FFFF; the Windows-1252 character for 0x80 to 0x9F where it has one; else the value.
+    static func scalar(forReference value: UInt32) -> Unicode.Scalar {
+        if value == 0 || value > 0x10FFFF || (0xD800...0xDFFF).contains(value) { return "\u{FFFD}" }
+        if let replaced = windows1252[value], let scalar = Unicode.Scalar(replaced) { return scalar }
+        return Unicode.Scalar(value) ?? "\u{FFFD}"
+    }
+
+    /// HTML's table for numeric references from 0x80 to 0x9F.
+    private static let windows1252: [UInt32: UInt32] = [
+        0x80: 0x20AC, 0x82: 0x201A, 0x83: 0x0192, 0x84: 0x201E, 0x85: 0x2026, 0x86: 0x2020, 0x87: 0x2021, 0x88: 0x02C6,
+        0x89: 0x2030, 0x8A: 0x0160, 0x8B: 0x2039, 0x8C: 0x0152, 0x8E: 0x017D, 0x91: 0x2018, 0x92: 0x2019, 0x93: 0x201C,
+        0x94: 0x201D, 0x95: 0x2022, 0x96: 0x2013, 0x97: 0x2014, 0x98: 0x02DC, 0x99: 0x2122, 0x9A: 0x0161, 0x9B: 0x203A,
+        0x9C: 0x0153, 0x9E: 0x017E, 0x9F: 0x0178,
+    ]
 
     /// Every named reference that stands for ASCII (HTML, section 13.5).
     private static let ascii: [String: String] = [

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// The rewrite that darkens an email in dark (spec section 13, "Message bodies"; dark mode plan,
 /// call 6), and the style sheet it is shown with. It reads and writes the sanitised HTML alone, so
@@ -12,6 +13,11 @@ import Foundation
 ///   a style attribute paints it or a rule of the sender's;
 /// - has its white and near-white backgrounds dropped, so no text goes light on a white box;
 /// - never has an image or a background image changed. Nothing is inverted.
+///
+/// It darkens only what it can show it reads as the browser does (DM5 fix round 2): markup as the
+/// tokenizer reads it, character references, and whether the browser keeps each colour. Where it
+/// can't, there is no darkened document, and the email is shown in its own colours. What it
+/// writes is checked by a reader of its own (`HTMLTokens`) before it is shown.
 public nonisolated enum BodyDarkening {
     /// The style sheet a darkened email is shown with, from the palette's dark values. It loads
     /// nothing. Tables are told to inherit the colour, since a document with no doctype is in quirks
@@ -22,30 +28,91 @@ public nonisolated enum BodyDarkening {
     /// The email darkened: its colours and backgrounds rewritten in its style attributes, its colour
     /// attributes and its style sheets. Every other byte, images included, is kept as written. CSS
     /// is read as the browser reads it (`CSSText`): a declaration is changed or dropped whole, and
-    /// the one CSS applies is the one read, `!important` first.
-    public static func darkened(_ html: String) -> String {
+    /// the one CSS applies is the one read, `!important` first, of those the browser keeps.
+    ///
+    /// Nil if darkening can't read the email as the browser does: markup the tokenizer alone
+    /// doesn't decide (foreign content, script, `select` and the like), a value it must change
+    /// holding a character reference it doesn't read, a colour or background it can't tell the
+    /// browser keeps, or a change that would have to be made where it can't be. Nil too if what it
+    /// wrote doesn't read back as the email's own markup but for colours.
+    public static func darkened(_ html: String) -> String? {
+        let cached: String?? = last.withLock { $0.flatMap { $0.html == html ? .some($0.darkened) : nil } }
+        if let cached { return cached }
+        let darkened = verified(html, rewritten: rewrite(html))
+        last.withLock { $0 = (html, darkened) }
+        return darkened
+    }
+
+    /// The last body darkened, and what came of it: the app asks for the same body when it picks
+    /// how to draw it and again when it prepares the page.
+    private static let last = Mutex<(html: String, darkened: String?)?>(nil)
+
+    /// `rewritten`, if it keeps `html`'s markup as the browser reads it, but for colours
+    /// (`keepsMarkup`).
+    static func verified(_ html: String, rewritten: String?) -> String? {
+        guard let rewritten, keepsMarkup(html, rewritten) else { return nil }
+        return rewritten
+    }
+
+    /// Whether `rewritten` has `html`'s tags, attributes, text and comments as the browser reads
+    /// them, but for colours, by a reader that shares no code with the walk (`HTMLTokens`).
+    static func keepsMarkup(_ html: String, _ rewritten: String) -> Bool {
+        HTMLTokens.keepsMarkup(html, rewritten)
+    }
+
+    /// The rewrite, unchecked; nil where the walk can't read the email as the browser does.
+    private static func rewrite(_ html: String) -> String? {
+        // In SVG or MathML, CDATA and a style element's content are markup the tokenizer reads
+        // otherwise.
+        guard html.range(of: "<svg", options: .caseInsensitive) == nil, html.range(of: "<math", options: .caseInsensitive) == nil else {
+            return nil
+        }
         // What the walk needs to know of the sheets before it starts: whether they set a text fill
         // colour, and which of their rules keep a background (a highlight) and may pick what.
+        var failed = false
         var sheetsSetFill = false
         var stylesSetFill = false
         var highlights: [LooseSelector] = []
-        SanitisedHTML.read(html, tag: { tag in
+        let followed = SanitisedHTML.read(html, tag: { tag in
             if tag.style.contains(where: { $0.property == Declarations.fill }) { stylesSetFill = true }
         }, styleSheet: { sheet in
             let text = CSSText(sheet)
             text.selectorRules { selectors, block in
                 var declarations = Declarations(text.written(block), attribute: false)
+                if declarations.isUnsure { failed = true }
                 if declarations.parsed.contains(where: { $0.property == Declarations.fill }) { sheetsSetFill = true }
                 if declarations.droppingNearWhiteBackground() != nil { highlights += LooseSelector.list(selectors) }
             }
         })
+        guard followed, !failed else { return nil }
         var walk = Walk(sheetsSetFill: sheetsSetFill, highlights: highlights)
         let setsFill = sheetsSetFill || stylesSetFill
-        return SanitisedHTML.rewrite(html, tag: { walk.start($0, source: $1) }, endTag: { walk.end($0) },
-                                     styleSheet: { sheet in
-            let rewritten = CSS.rewriting(sheet: sheet) { rewrittenRule($0, fillIsSet: setsFill) }
-            return rewritten == sheet ? nil : rewritten
+        let rewritten = SanitisedHTML.rewrite(html, tag: { walk.start($0, source: $1) }, endTag: { walk.end($0) },
+                                              styleSheet: { sheet in
+            switch rewrittenSheet(sheet, fillIsSet: setsFill) {
+            case .keep: return nil
+            case .replace(let text): return text
+            case .fail:
+                failed = true
+                return nil
+            }
         })
+        guard let rewritten, !failed, !walk.failed else { return nil }
+        return rewritten
+    }
+
+    /// What darkening does with one style sheet, one rule, or one tag's style.
+    enum Change {
+        case keep
+        case replace(String)
+        /// It can't be darkened as the browser would read it.
+        case fail
+    }
+
+    /// Whether `text` can be written into a document without being read as anything but what it
+    /// says: no markup, no reference, no quote, no comment and no escape, in HTML or CSS.
+    static func isInert(_ text: String) -> Bool {
+        !text.contains(where: { "<>\"'&\\".contains($0) }) && !["--", "/*", "*/"].contains(where: text.contains)
     }
 
     static let page = PaletteColour.content.dark
@@ -101,6 +168,32 @@ public nonisolated enum BodyDarkening {
         own.alpha < 1 || shown != written(own)
     }
 
+    /// A sender's style sheet, rule by rule (`rewrittenRule`). It fails if any rule fails, or if
+    /// the sheet as rewritten reads as other rules: other conditions, other selectors, or blocks
+    /// other than the ones written.
+    private static func rewrittenSheet(_ sheet: String, fillIsSet: Bool) -> Change {
+        var failed = false
+        var blocks: [String] = []
+        let rewritten = CSS.rewriting(sheet: sheet) { block in
+            switch rewrittenRule(block, fillIsSet: fillIsSet) {
+            case .keep:
+                blocks.append(block)
+                return nil
+            case .replace(let text):
+                blocks.append(text)
+                return text
+            case .fail:
+                failed = true
+                return nil
+            }
+        }
+        if failed { return .fail }
+        if rewritten == sheet { return .keep }
+        var read: [String] = []
+        CSS.read(sheet: rewritten, rule: { _, block in read.append(block) }, condition: { _ in })
+        return read == blocks && CSS.outline(of: rewritten) == CSS.outline(of: sheet) ? .replace(rewritten) : .fail
+    }
+
     /// One rule of a sender's style sheet. A colour is made to read on the page; a text fill
     /// colour, which paints over the colour, the same way.
     ///
@@ -110,15 +203,16 @@ public nonisolated enum BodyDarkening {
     /// walk writes for the page in the styles of the elements the rule may pick (`Walk`). Its text
     /// fill colour, if it sets one or anything does (`fillIsSet`), is made to read or follows the
     /// colour, important too. A transparent colour, text the sender hid, stays as written.
-    private static func rewrittenRule(_ block: String, fillIsSet: Bool) -> String? {
+    private static func rewrittenRule(_ block: String, fillIsSet: Bool) -> Change {
         var declarations = Declarations(block, attribute: false)
+        guard !declarations.isUnsure else { return .fail }
         guard let background = declarations.droppingNearWhiteBackground() else {
             for property in Declarations.textColours {
                 guard let own = declarations.colour(property), own.alpha > 0 else { continue }
                 let shown = onPage(own)
                 if replaces(own, with: shown) { declarations.set(property, shown.cssHex, important: declarations.isImportant(property)) }
             }
-            return declarations.isChanged ? declarations.text : nil
+            return declarations.change
         }
         let colour = declarations.colour("color")
         if colour?.alpha != 0 {
@@ -130,7 +224,7 @@ public nonisolated enum BodyDarkening {
         } else if fill == nil, fillIsSet || declarations.sets(Declarations.fill) {
             declarations.set(Declarations.fill, "currentcolor", important: true)
         }
-        return declarations.isChanged ? declarations.text : nil
+        return declarations.change
     }
 
     /// The elements open at each tag, so the text on a highlight is known for what it is.
@@ -163,6 +257,8 @@ public nonisolated enum BodyDarkening {
         /// The selectors of the sender's rules that keep a background.
         let highlights: [LooseSelector]
         private var open: [Open] = []
+        /// Whether a tag couldn't be read or darkened as the browser would read it.
+        private(set) var failed = false
 
         init(sheetsSetFill: Bool, highlights: [LooseSelector]) {
             self.sheetsSetFill = sheetsSetFill
@@ -172,18 +268,25 @@ public nonisolated enum BodyDarkening {
         /// The start tag rewritten, or nil to keep it as written. Only its colour attributes change:
         /// `style`, `bgcolor`, and `font`'s `color` and `body`'s `text`. Its name and every other
         /// byte stay. A tag whose name is not plain ASCII, or is one the sanitiser drops, is never
-        /// rewritten; what it paints still counts for the elements inside it.
+        /// rewritten; what it paints still counts for the elements inside it, and if it would have
+        /// to change, the walk fails. So it does if a value it reads holds a character reference it
+        /// doesn't read as the browser does, or a colour the browser may or may not keep.
         mutating func start(_ tag: SanitisedHTML.Tag, source: String) -> String? {
             guard tag.name != "img" else { return nil }
             let parent = open.last
             let attributes = SanitisedHTML.attributes(ofStartTag: source)
-            var style = Declarations(attributes.first { $0.name == "style" }?.value ?? "", attribute: true)
+            let colourAttribute = ["font": "color", "body": "text"][tag.name]
+            let read = ["style", "bgcolor"] + (colourAttribute.map { [$0] } ?? []) + (highlights.isEmpty ? [] : ["class", "id"])
+            if read.contains(where: { !HTMLReferences.isPlain(tag.written[$0] ?? "") }) { failed = true }
+            let styleAttribute = attributes.first { $0.name == "style" }
+            var style = Declarations(styleAttribute?.value ?? "", attribute: true)
+            if style.isUnsure { failed = true }
             let element = LooseSelector.Element(name: tag.name, classes: tag["class"], id: tag["id"])
 
             // A white background goes, `bgcolor` with it, since a style's would have hidden it. What
             // still paints is a highlight.
             var dropsBgcolor = false
-            var paints = Painted(tag, style: style.parsed).colour
+            var paints = Painted(tag, style: style.parsed, exactly: true).colour
             if let colour = paints, colour.alpha > 0, BodyLookRule.isNearWhite(colour) {
                 style.removeBackgroundColours()
                 dropsBgcolor = attributes.contains { $0.name == "bgcolor" }
@@ -210,8 +313,7 @@ public nonisolated enum BodyDarkening {
             let inRule = parent?.underRule == true
 
             // A colour attribute counts where the style sets none, as in CSS.
-            let colourAttribute = style.colour == nil ? ["font": "color", "body": "text"][tag.name] : nil
-            let attributeColour = colourAttribute.flatMap { tag[$0] }.flatMap(Painted.legacyColour)
+            let attributeColour = style.colour == nil ? colourAttribute.flatMap { tag[$0] }.flatMap(Painted.browserLegacyColour) : nil
             let own = (style.colour ?? attributeColour).flatMap { $0.alpha > 0 ? $0 : nil }
             let lightColour = own ?? parent?.lightColour ?? PaletteColour.text.light
             let ownFill = style.colour(Declarations.fill).flatMap { $0.alpha > 0 ? $0 : nil }
@@ -286,9 +388,6 @@ public nonisolated enum BodyDarkening {
                                  underRule: underRule))
             }
 
-            guard Self.isRewritable(tag.name), dropsBgcolor || style.isChanged || (attributeColour != nil && shown != nil) else {
-                return nil
-            }
             var edits: [(name: String, value: String?)] = []
             if dropsBgcolor { edits.append(("bgcolor", nil)) }
             if let colourAttribute, let attributeColour, let shown, replaces(attributeColour, with: shown),
@@ -296,10 +395,20 @@ public nonisolated enum BodyDarkening {
                 edits.append((colourAttribute, shown.cssHex))
             }
             if style.isChanged {
-                let value = style.text.trimmingCharacters(in: .whitespaces)
+                // The style as rewritten must read as the declarations darkening made, in a value
+                // the sanitiser quoted, with nothing it added read as anything else.
+                guard styleAttribute.map({ $0.value == nil || $0.isDoubleQuoted }) ?? true, case .replace(let text) = style.change else {
+                    failed = true
+                    return nil
+                }
+                let value = text.trimmingCharacters(in: .whitespaces)
                 edits.append(("style", value.isEmpty ? nil : value))
             }
-            let rewritten = SanitisedHTML.editing(source, edits)
+            guard !edits.isEmpty else { return nil }
+            guard Self.isRewritable(tag.name), let rewritten = SanitisedHTML.editing(source, edits) else {
+                failed = true
+                return nil
+            }
             return rewritten == source ? nil : rewritten
         }
 
@@ -353,29 +462,62 @@ private nonisolated struct Declarations {
         let declaration: CSS.Declaration
         /// As written, or as darkening wrote it.
         let text: String
+        /// Whether the browser keeps it (`CSSValues`); one it drops counts for nothing.
+        let validity: CSSValidity
+
+        init(_ declaration: CSS.Declaration, text: String) {
+            self.declaration = declaration
+            self.text = text
+            validity = CSSValues.validity(of: declaration)
+        }
+
+        var isKept: Bool { validity == .valid }
     }
 
     private var parts: [Part]
     /// Whether text added at the end is read on its own. Where the text as written ends in a
     /// comment, a string or a bracket left open, a declaration is added at the start instead.
     private let endsClean: Bool
+    private let attribute: Bool
     private(set) var isChanged = false
+    /// Whether a declaration darkening reads may or may not be kept by the browser, which
+    /// darkening can't tell.
+    let isUnsure: Bool
+    /// Whether darkening wrote text that could be read as something else (`isInert`).
+    private var wroteUnsafe = false
 
     /// `text` as written; a style attribute's has its character references decoded to be read.
     init(_ text: String, attribute: Bool) {
         let read = CSSText(text, references: attribute)
         endsClean = read.endsClean
-        parts = text.isEmpty ? [] : read.declarations().map { Part(declaration: $0.declaration, text: read.written($0.source)) }
+        self.attribute = attribute
+        parts = text.isEmpty ? [] : read.declarations().map { Part($0.declaration, text: read.written($0.source)) }
+        isUnsure = parts.contains { $0.validity == .unknown }
     }
 
     var text: String { parts.map(\.text).joined(separator: ";") }
 
-    /// As `CSS.declarations` reads them, for `Painted`.
-    var parsed: [CSS.Declaration] { parts.map(\.declaration).filter { !$0.property.isEmpty } }
+    /// What darkening does with them: keep them as written, write them as changed, or fail where
+    /// what it would write doesn't read back as the declarations it made, or wrote text that
+    /// isn't inert.
+    var change: BodyDarkening.Change {
+        guard isChanged else { return .keep }
+        // A part holding nothing, as a closing ";" or an empty style leaves, says nothing.
+        let saysSomething = { (declaration: CSS.Declaration) in !declaration.property.isEmpty || !declaration.value.isEmpty }
+        let read = CSSText(text, references: attribute).declarations().map(\.declaration).filter(saysSomething)
+        let made = parts.map(\.declaration).filter(saysSomething)
+        let readsBack = read.count == made.count && zip(read, made).allSatisfy { read, made in
+            read.property == made.property && read.value == made.value && read.important == made.important
+        }
+        return readsBack && !wroteUnsafe ? .replace(text) : .fail
+    }
 
-    /// The colour the declaration CSS applies of `property` sets: the last important one, else
-    /// the last. For `color`, `initial` is the default black; `inherit`, `currentColor` and what
-    /// can't be read are no colour of its own.
+    /// As `CSS.declarations` reads them, of those the browser keeps, for `Painted`.
+    var parsed: [CSS.Declaration] { parts.filter(\.isKept).map(\.declaration).filter { !$0.property.isEmpty } }
+
+    /// The colour the declaration CSS applies of `property` sets: of those the browser keeps, the
+    /// last important one, else the last (N3). For `color`, `initial` is the default black;
+    /// `inherit`, `currentColor` and what can't be read are no colour of its own.
     func colour(_ property: String) -> RGBA? {
         guard let value = CSS.winning(property, in: parsed)?.value else { return nil }
         if value.lowercased() == "initial" { return property == "color" ? RGBA(css: "black") : nil }
@@ -389,22 +531,24 @@ private nonisolated struct Declarations {
     func sets(_ property: String) -> Bool { parsed.contains { $0.property == property } }
 
     /// `property` set to `value` in place of the declaration CSS applies, the others of that
-    /// property gone; or added.
+    /// property gone, dropped ones too; or added.
     mutating func set(_ property: String, _ value: String, important: Bool) {
         let text = property + ":" + value + (important ? " !important" : "")
+        if !BodyDarkening.isInert(text) { wroteUnsafe = true }
         let declaration = CSS.Declaration(property: property, value: value, important: important)
         let all = parts.indices.filter { parts[$0].declaration.property == property }
-        if let applied = all.last(where: { parts[$0].declaration.important }) ?? all.last {
+        let kept = all.filter { parts[$0].isKept }
+        if let applied = kept.last(where: { parts[$0].declaration.important }) ?? kept.last ?? all.last {
             guard all.count > 1 || parts[applied].text.trimmingCharacters(in: .whitespacesAndNewlines) != text else { return }
-            parts[applied] = Part(declaration: declaration, text: String(parts[applied].text.prefix { $0.isWhitespace }) + text)
+            parts[applied] = Part(declaration, text: String(parts[applied].text.prefix { $0.isWhitespace }) + text)
             for index in all.reversed() where index != applied { parts.remove(at: index) }
         } else if !endsClean {
-            parts.insert(Part(declaration: declaration, text: text), at: 0)
+            parts.insert(Part(declaration, text: text), at: 0)
         } else if let last = parts.last, last.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             // Before the empty part a closing semicolon leaves.
-            parts.insert(Part(declaration: declaration, text: text), at: parts.count - 1)
+            parts.insert(Part(declaration, text: text), at: parts.count - 1)
         } else {
-            parts.append(Part(declaration: declaration, text: text))
+            parts.append(Part(declaration, text: text))
         }
         isChanged = true
     }
