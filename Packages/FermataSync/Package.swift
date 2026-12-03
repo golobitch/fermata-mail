@@ -36,7 +36,8 @@ let package = Package(
                 .product(name: "NIOIMAP", package: "swift-nio-imap"),
                 .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "NIOEmbedded", package: "swift-nio"),
-            ]
+            ],
+            resources: [.copy("Fixtures")]
         ),
     ],
     swiftLanguageModes: [.v6]
