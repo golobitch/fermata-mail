@@ -32,11 +32,18 @@ public nonisolated struct OKLab: Hashable, Sendable {
 }
 
 /// The measures dark mode works with (spec section 13). This half reads colours and measures
-/// them; DM3 adds the way back from OKLCH and contrast ratios.
+/// them, contrast included; DM3 adds the way back from OKLCH.
 public nonisolated enum ColourMath {
     /// WCAG 2's relative luminance, 0 for black to 1 for white. Alpha is ignored: flatten first.
     public static func relativeLuminance(of colour: RGBA) -> Double {
         0.2126 * linear(colour.red) + 0.7152 * linear(colour.green) + 0.0722 * linear(colour.blue)
+    }
+
+    /// WCAG 2's contrast ratio between two colours, from 1 (the same) to 21 (black and white),
+    /// whichever comes first. Alpha is ignored: flatten first.
+    public static func contrast(_ first: RGBA, _ second: RGBA) -> Double {
+        let (one, other) = (relativeLuminance(of: first), relativeLuminance(of: second))
+        return (max(one, other) + 0.05) / (min(one, other) + 0.05)
     }
 
     /// The colour in OKLab. Alpha is ignored: flatten first.

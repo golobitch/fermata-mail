@@ -317,17 +317,17 @@ Fermata has a light and a dark appearance. Added by the owner on 2026-12-03, fro
 | `control` | `#D0D0D6` | `#48484C` | Edge of a button or input |
 | `dashed` | `#B9B9C0` | `#5A5A60` | Dashed edge of a suggestion in the reading pane |
 | `ring` | `#8E8E96` | `#7A7A82` | Unticked radio ring; dashed edge of a free slot in Compose and of a mail suggestion in Calendar; a trail marker |
-| `selectedRow` | `#D3D3D9` | `#3E3E42` | Selected row in a sidebar |
+| `selectedRow` | `#D3D3D9` | `#3C3C40` | Selected row in a sidebar |
 | `avatar` | `#E4E4EA` | `#3A3A3E` | Initials circle in the reading pane and the inspector |
 | `pressed` | `#E4E4EA` | `#3A3A3E` | A quiet toggle that is on |
 | `segmentTrack` | `#DCDCE1` | `#141416` | Track of a segmented control |
 | `segmentPill` | `#FFFFFF` | `#48484C` | Selected segment |
 | `segmentShadow` | `#0000001F` | `#00000080` | Shadow under the selected segment |
 | `text` | `#1D1D1F` | `#F2F2F4` | Primary text |
-| `secondary` | `#5E5E63` | `#A6A6AD` | Secondary text and quiet icons |
+| `secondary` | `#5B5B60` | `#A6A6AD` | Secondary text and quiet icons |
 | `toolbarIcon` | `#3A3A3F` | `#C9C9CF` | Toolbar icons |
 | `accent` | `#0A7C86` | `#0A7C86` | Filled accent: primary buttons, the selected message. White text on it |
-| `accentText` | `#0A7C86` | `#30B4C0` | Accent used as text, an icon, an outline or the unread dot. The dark value is the app icon's teal |
+| `accentText` | `#0A7983` | `#30B4C0` | Accent used as text, an icon, an outline or the unread dot. The dark value is the app icon's teal |
 | `accentTint` | `#E4F2F3` | `#12393D` | Tinted accent background |
 | `chipOnSelection` | `#FFFFFF` | `#075A62` | A chip on the selected message |
 | `onAccent` | `#FFFFFF` | `#FFFFFF` | Text and marks on `accent` |
@@ -354,12 +354,12 @@ Fermata has a light and a dark appearance. Added by the owner on 2026-12-03, fro
 | `sketchSoft` | `#DCDCE1` | `#4A4A4F` | The same |
 | `imageBox` | `#F2F2F4` | `#2C2C2F` | Box standing in for a blocked image in a message body |
 | `imageBoxEdge` | `#E2E2E6` | `#3A3A3E` | Its edge |
-| `imageBoxText` | `#8A8A8E` | `#A6A6AD` | Its alt text |
+| `imageBoxText` | `#6E6E72` | `#A6A6AD` | Its alt text |
 
 - A value with eight hex digits carries an alpha: `weekend` and `segmentShadow` are drawn over what lies beneath them. The rows from `weekend` on that the first draft lacked were added by the owner on 2026-12-03 (`docs/plans/dark-mode.md`, Q1): the app already drew them.
 - There are two accents. `accent` is a fill, the same in both appearances, with white text on it. `accentText` is the accent as text, an icon, an outline or the unread dot; its dark value is the teal of the dark app icon.
 - Surfaces get lighter as they rise: `content` is the darkest, then `rail` and `sidebar`, then `elevated` and `field`.
-- The palette records which text colours go on which surfaces. A headless test checks every such pair in both appearances: 4.5:1 for text, 3:1 for icons and other marks.
+- The palette records which text colours go on which surfaces. A headless test checks every such pair in both appearances: 4.5:1 for text, 3:1 for icons and other marks. Four values were adjusted so every pair the app draws meets its target: `secondary` and `accentText` in light, `imageBoxText` in light and `selectedRow` in dark (owner, 2026-12-03; `docs/plans/dark-mode.md`, Q2).
 
 **Account and calendar colours.** They keep their hue. In dark, a colour whose OKLCH lightness is under 0.67 is raised to 0.67, with its chroma lowered only as far as staying in sRGB needs, so each reaches at least 3:1 against `content`. An event block is a tint of the calendar's colour with text of the same hue: a dark tint with light text in dark, a light tint with dark text in light. Both are worked out by rule in both appearances, not looked up, because calendars arrive with any colour. The blue, orange and purple rows in the palette show the result to aim for. The lightness floor and the rule for light were decided by the owner on 2026-12-03 (`docs/plans/dark-mode.md`, Q3 and Q4).
 

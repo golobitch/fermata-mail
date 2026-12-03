@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import FermataScreens
 
-/// Dark mode, DM2: the palette is written from the table in spec section 13, which stays the
-/// source. Dark values join the check in DM3; until then each is its light value.
+/// Dark mode, DM2 and DM3: the palette is written from the table in spec section 13, which stays
+/// the source, light and dark values alike.
 struct PaletteTests {
     @Test func namesAreUnique() {
         let names = Palette.all.map(\.name)
@@ -16,7 +16,9 @@ struct PaletteTests {
         #expect(Palette.all.map(\.name) == rows.map(\.name))
         for (colour, row) in zip(Palette.all, rows) {
             let light = try #require(RGBA(css: row.light), "\(row.name): \(row.light)")
-            #expect(colour.light == light, "\(colour.name): \(colour.light) is not the table's \(row.light)")
+            let dark = try #require(RGBA(css: row.dark), "\(row.name): \(row.dark)")
+            #expect(colour.light == light, "\(colour.name): light \(colour.light.cssHex) is not the table's \(row.light)")
+            #expect(colour.dark == dark, "\(colour.name): dark \(colour.dark.cssHex) is not the table's \(row.dark)")
         }
     }
 
@@ -38,15 +40,21 @@ struct PaletteTests {
         #expect(PaletteColour.segmentShadow.light.cssHex == "#0000001F")
     }
 
-    /// The rows of the palette table in section 13: name and light value, in order.
-    static func specRows() throws -> [(name: String, light: String)] {
+    @Test func valueFollowsTheAppearance() {
+        #expect(PaletteColour.content.value(in: .light) == PaletteColour.content.light)
+        #expect(PaletteColour.content.value(in: .dark) == PaletteColour.content.dark)
+        #expect(PaletteColour.content.value(in: .light) != PaletteColour.content.value(in: .dark))
+    }
+
+    /// The rows of the palette table in section 13: name, light value and dark value, in order.
+    static func specRows() throws -> [(name: String, light: String, dark: String)] {
         let root = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let spec = try String(contentsOf: root.appending(path: "docs/SPEC.md"), encoding: .utf8)
         let section = try #require(spec.components(separatedBy: "\n## 13.").dropFirst().first?.components(separatedBy: "\n## ").first)
         return section.split(separator: "\n").compactMap { line in
             guard let match = line.wholeMatch(of: /\| `(\w+)` \| `(#[0-9A-F]+)` \| `(#[0-9A-F]+)` \|.*/) else { return nil }
-            return (String(match.1), String(match.2))
+            return (String(match.1), String(match.2), String(match.3))
         }
     }
 }

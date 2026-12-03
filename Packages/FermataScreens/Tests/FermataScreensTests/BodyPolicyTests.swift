@@ -11,12 +11,13 @@ struct BodyPolicyTests {
     }
 
     /// Dark mode, DM2: the box standing in for a blocked image takes its colours from the
-    /// palette, and in light its stylesheet is still today's, character for character.
-    @Test func imageBoxStyleIsUnchangedInLight() {
+    /// palette, and in light its stylesheet is still today's, character for character, but for
+    /// the alt text, darkened from #8A8A8E so it reads at 4.5:1 (DM3, the owner's answer to Q2).
+    @Test func imageBoxStyleInLight() {
         let document = BodyPolicy.document(for: "<img src=\"https://images.example.test/a.png\" width=\"120\" height=\"40\" alt=\"Logo\">")
         #expect(document.contains("""
             <style>.fermata-placeholder{display:inline-block;box-sizing:border-box;overflow:hidden;vertical-align:middle;\
-            background:#F2F2F4;border:1px solid #E2E2E6;border-radius:3px;color:#8A8A8E;font:12px -apple-system,sans-serif;\
+            background:#F2F2F4;border:1px solid #E2E2E6;border-radius:3px;color:#6E6E72;font:12px -apple-system,sans-serif;\
             padding:2px 4px}</style>
             """))
     }

@@ -69,6 +69,15 @@ struct ColourMathTests {
         #expect(abs(blue.chroma - 0.3132) < 1e-3)
     }
 
+    /// WCAG 2's contrast ratio, the same whichever colour comes first.
+    @Test func contrast() {
+        #expect(abs(ColourMath.contrast(rgba(0, 0, 0), rgba(255, 255, 255)) - 21) < 1e-9)
+        #expect(abs(ColourMath.contrast(rgba(255, 255, 255), rgba(0, 0, 0)) - 21) < 1e-9)
+        #expect(abs(ColourMath.contrast(rgba(10, 124, 134), rgba(10, 124, 134)) - 1) < 1e-9)
+        #expect(abs(ColourMath.contrast(rgba(118, 118, 118), rgba(255, 255, 255)) - 4.54) < 0.01)
+        #expect(abs(ColourMath.contrast(rgba(255, 255, 255), rgba(28, 28, 30)) - 17.01) < 0.01)
+    }
+
     @Test func flattensAlphaOntoWhatIsBelow() throws {
         let white = rgba(255, 255, 255)
         try Self.expectClose(rgba(0, 0, 0, 0.5).flattened(onto: white), rgba(127.5, 127.5, 127.5))
