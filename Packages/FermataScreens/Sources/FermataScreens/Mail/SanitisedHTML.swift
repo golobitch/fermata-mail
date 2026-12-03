@@ -12,10 +12,15 @@ nonisolated enum SanitisedHTML {
         /// As written, with ASCII letters lower-cased, as a browser reads it.
         let name: String
         /// By lower-cased name; the first of a repeated name wins, as in a browser. Values have
-        /// quotes and ampersands decoded (the sanitiser writes `"` in a value as `&quot;`).
+        /// their character references decoded (the sanitiser writes `"` in a value as `&quot;`).
         let attributes: [String: String]
+        /// The same values as written, references and all.
+        let written: [String: String]
 
         subscript(_ attribute: String) -> String? { attributes[attribute] }
+
+        /// The declarations of its `style`, as the browser reads them.
+        var style: [CSS.Declaration] { CSS.declarations(attribute: written["style"] ?? "") }
 
         /// The names in the `class` attribute.
         var classes: [Substring] { attributes["class"]?.split(whereSeparator: \.isWhitespace) ?? [] }
@@ -143,11 +148,11 @@ nonisolated enum SanitisedHTML {
     /// A start tag whose name begins at `start`, and the index just after it.
     private static func readTag(_ bytes: [UInt8], from start: Int) -> (Tag, end: Int) {
         let read = readAttributes(bytes, from: start)
-        var attributes: [String: String] = [:]
-        for attribute in read.attributes where !attribute.name.isEmpty && attributes[attribute.name] == nil {
-            attributes[attribute.name] = decoded(attribute.value ?? "")
+        var written: [String: String] = [:]
+        for attribute in read.attributes where !attribute.name.isEmpty && written[attribute.name] == nil {
+            written[attribute.name] = attribute.value ?? ""
         }
-        return (Tag(name: read.name, attributes: attributes), read.end)
+        return (Tag(name: read.name, attributes: written.mapValues(HTMLReferences.decoded), written: written), read.end)
     }
 
     /// One attribute as written: its name, its value between any quotes (nil for a bare name), the
@@ -202,12 +207,6 @@ nonisolated enum SanitisedHTML {
         return (name, attributes, index)
     }
 
-    private static func decoded(_ value: String) -> String {
-        guard value.contains("&") else { return value }
-        return value.replacing("&quot;", with: "\"").replacing("&#34;", with: "\"").replacing("&apos;", with: "'")
-            .replacing("&#39;", with: "'").replacing("&amp;", with: "&")
-    }
-
     private static func find(_ needle: [UInt8], in bytes: [UInt8], from start: Int, ignoringCase: Bool = false) -> Int? {
         guard needle.count <= bytes.count else { return nil }
         var index = start
@@ -230,27 +229,31 @@ nonisolated enum SanitisedHTML {
 }
 
 /// Reads CSS as mail writes it, enough for the body rule: the declarations of a style attribute
-/// or a rule, and the rules of a style sheet.
+/// or a rule, and the rules of a style sheet, as a browser reads them (`CSSText`).
 nonisolated enum CSS {
     struct Declaration {
-        /// Lower-cased.
+        /// Lower-cased, escapes resolved.
         let property: String
-        /// Trimmed, without `!important`.
+        /// Trimmed, without `!important`; comments read as a space, escapes resolved.
         let value: String
+        let important: Bool
     }
 
-    /// The declarations in order. A semicolon inside brackets or quotes, as in a `data:` URL,
-    /// doesn't end one.
+    /// A rule's declarations in order, as written in a style sheet.
     static func declarations(_ text: String) -> [Declaration] {
-        split(text, at: [";"]).compactMap { part in
-            guard let colon = part.firstIndex(of: ":") else { return nil }
-            let property = part[..<colon].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            var value = part[part.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines)
-            if value.lowercased().hasSuffix("!important") {
-                value = String(value.dropLast("!important".count)).trimmingCharacters(in: .whitespaces)
-            }
-            return property.isEmpty ? nil : Declaration(property: property, value: value)
-        }
+        CSSText(text).declarations().map(\.declaration).filter { !$0.property.isEmpty }
+    }
+
+    /// A style attribute's declarations, its value as written: character references are decoded
+    /// first, as the browser decodes them.
+    static func declarations(attribute text: String) -> [Declaration] {
+        CSSText(text, references: true).declarations().map(\.declaration).filter { !$0.property.isEmpty }
+    }
+
+    /// The declaration of `property` CSS applies: the last important one, else the last.
+    static func winning(_ property: String, in declarations: [Declaration]) -> Declaration? {
+        let all = declarations.filter { $0.property == property }
+        return all.last(where: \.important) ?? all.last
     }
 
     /// A value's parts, split at spaces, commas and slashes outside brackets: "url(a b) #FFF" is
@@ -259,113 +262,26 @@ nonisolated enum CSS {
         split(value, at: [" ", "\t", "\n", "\r", "\r\n", ",", "/"]).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
-    /// Every style rule of a sheet, with its selectors and its declaration block, the rules inside
-    /// `@media`, `@supports` and the like included; `condition` gets each of those at-rules'
-    /// preludes. `@font-face`, `@page` and other at-rules are passed over. Comments, and the
-    /// HTML comment marks Outlook wraps its style sheets in, are ignored.
+    /// Every style rule of a sheet, with its selectors and its declaration block as written, the
+    /// rules inside `@media`, `@supports` and the like included; `condition` gets each of those
+    /// at-rules' preludes. `@font-face`, `@page` and other at-rules are passed over.
     static func read(sheet: String, rule: (_ selectors: String, _ block: String) -> Void, condition: (String) -> Void) {
-        let bytes = Array(withoutComments(sheet).utf8)
-        walkRules(bytes, rule: { selectors, block in rule(selectors, String(decoding: bytes[block], as: UTF8.self)) }, condition: condition)
+        let text = CSSText(sheet)
+        text.rules({ selectors, block in rule(selectors, text.written(block)) }, condition: condition)
     }
 
     /// The sheet with each style rule's declaration block replaced by what `block` returns for it
     /// (nil keeps it), found as `read` finds them, `@media` and the like included. Every other
-    /// byte is kept: selectors, at-rules, comments and spacing. `block` gets the block with its
-    /// comments blanked out.
+    /// byte is kept: selectors, at-rules, comments and spacing. `block` gets the block as written.
     static func rewriting(sheet: String, block: (String) -> String?) -> String {
-        let original = Array(sheet.utf8)
-        let blanked = withCommentsBlanked(original)
-        var result: [UInt8] = []
-        var copied = 0
-        walkRules(blanked, rule: { _, range in
-            guard let replacement = block(String(decoding: blanked[range], as: UTF8.self)) else { return }
-            result += original[copied..<range.lowerBound]
-            result += replacement.utf8
-            copied = range.upperBound
+        let text = CSSText(sheet)
+        var changes: [(range: Range<Int>, text: String)] = []
+        text.rules({ _, range in
+            if let replacement = block(text.written(range)) { changes.append((range, replacement)) }
         }, condition: { _ in })
-        result += original[copied...]
+        var result = text.bytes
+        for change in changes.reversed() { result.replaceSubrange(change.range, with: Array(change.text.utf8)) }
         return String(decoding: result, as: UTF8.self)
-    }
-
-    private static func walkRules(_ bytes: [UInt8], rule: (String, Range<Int>) -> Void, condition: (String) -> Void) {
-        var index = 0
-        while index < bytes.count {
-            readRules(bytes, &index, rule, condition)
-        }
-    }
-
-    private static let grouping: Set<String> = ["media", "supports", "document", "-moz-document", "container", "layer", "scope"]
-
-    /// Rules up to the end of the enclosing block (or the sheet), leaving `index` after its "}".
-    private static func readRules(
-        _ bytes: [UInt8], _ index: inout Int, _ rule: (String, Range<Int>) -> Void, _ condition: (String) -> Void
-    ) {
-        while index < bytes.count {
-            let start = index
-            while index < bytes.count, !"{;}".utf8.contains(bytes[index]) { index += 1 }
-            let prelude = String(decoding: bytes[start..<index], as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard index < bytes.count else { return }
-            let delimiter = bytes[index]
-            index += 1
-            if delimiter == UInt8(ascii: ";") { continue }
-            if delimiter == UInt8(ascii: "}") { return }
-            if prelude.hasPrefix("@") {
-                let name = prelude.dropFirst().prefix { $0.isLetter || $0 == "-" }.lowercased()
-                if grouping.contains(name) {
-                    condition(prelude)
-                    readRules(bytes, &index, rule, condition)
-                } else {
-                    skipBlock(bytes, &index)
-                }
-            } else {
-                let blockStart = index
-                skipBlock(bytes, &index)
-                let blockEnd = max(blockStart, index - 1)
-                rule(prelude, blockStart..<blockEnd)
-            }
-        }
-    }
-
-    /// Moves `index` past the "}" that closes the block it is in.
-    private static func skipBlock(_ bytes: [UInt8], _ index: inout Int) {
-        var depth = 1
-        while index < bytes.count {
-            if bytes[index] == UInt8(ascii: "{") { depth += 1 }
-            if bytes[index] == UInt8(ascii: "}") { depth -= 1 }
-            index += 1
-            if depth == 0 { return }
-        }
-    }
-
-    private static func withoutComments(_ sheet: String) -> String {
-        var text = sheet.replacing(/\/\*[\s\S]*?(\*\/|$)/, with: "")
-        for mark in ["&lt;!--", "<!--", "-->"] { text = text.replacing(mark, with: "") }
-        return text
-    }
-
-    /// The same comments and marks as `withoutComments` takes out, each byte of them a space, so
-    /// everything else stays where it was.
-    private static func withCommentsBlanked(_ bytes: [UInt8]) -> [UInt8] {
-        var blanked = bytes
-        let space = UInt8(ascii: " ")
-        var index = 0
-        scan: while index < blanked.count {
-            if blanked[index...].starts(with: "/*".utf8) {
-                var end = index + 2
-                while end < blanked.count, !blanked[end...].starts(with: "*/".utf8) { end += 1 }
-                end = min(end + 2, blanked.count)
-                blanked.replaceSubrange(index..<end, with: repeatElement(space, count: end - index))
-                index = end
-                continue
-            }
-            for mark in ["&lt;!--", "<!--", "-->"] where blanked[index...].starts(with: mark.utf8) {
-                blanked.replaceSubrange(index..<(index + mark.utf8.count), with: repeatElement(space, count: mark.utf8.count))
-                index += mark.utf8.count
-                continue scan
-            }
-            index += 1
-        }
-        return blanked
     }
 
     /// `text` cut at each separator that is outside brackets and quotes.

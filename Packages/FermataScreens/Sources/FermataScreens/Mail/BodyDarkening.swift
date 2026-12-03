@@ -19,9 +19,17 @@ public nonisolated enum BodyDarkening {
         + "table{color:inherit}a{color:\(PaletteColour.accentText.dark.cssHex)}</style>"
 
     /// The email darkened: its colours and backgrounds rewritten in its style attributes, its colour
-    /// attributes and its style sheets. Every other byte, images included, is kept as written.
+    /// attributes and its style sheets. Every other byte, images included, is kept as written. CSS
+    /// is read as the browser reads it (`CSSText`): a declaration is changed or dropped whole, and
+    /// the one CSS applies is the one read, `!important` first.
     public static func darkened(_ html: String) -> String {
-        var walk = Walk()
+        var setsFill = false
+        SanitisedHTML.read(html, tag: { _ in }, styleSheet: { sheet in
+            CSS.read(sheet: sheet) { _, block in
+                if CSS.declarations(block).contains(where: { $0.property == Declarations.fill }) { setsFill = true }
+            } condition: { _ in }
+        })
+        var walk = Walk(sheetsSetFill: setsFill)
         return SanitisedHTML.rewrite(html, tag: { walk.start($0, source: $1) }, endTag: { walk.end($0) },
                                      styleSheet: { sheet in
             let rewritten = CSS.rewriting(sheet: sheet, block: rewrittenRule)
@@ -83,17 +91,20 @@ public nonisolated enum BodyDarkening {
     }
 
     /// One rule of a sender's style sheet. Its selector is not matched to the page, so a colour is
-    /// made to read on the rule's own background if it keeps one, else on the page. A rule that keeps
-    /// a background (a highlight, in a darkened email) and sets no colour is given one that reads on
-    /// it, the text left dark as in light where it can be.
+    /// made to read on the rule's own background if it keeps one, else on the page; a text fill
+    /// colour, which paints over the colour, the same way. A rule that keeps a background (a
+    /// highlight, in a darkened email) and sets no colour is given one that reads on it, the text
+    /// left dark as in light where it can be.
     private static func rewrittenRule(_ block: String) -> String? {
-        var declarations = Declarations(block)
+        var declarations = Declarations(block, attribute: false)
         let background = declarations.droppingNearWhiteBackground()
-        if let own = declarations.colour, own.alpha > 0 {
+        for property in Declarations.textColours {
+            guard let own = declarations.colour(property), own.alpha > 0 else { continue }
             let shown = background.map { readable(own, on: $0) } ?? onPage(own)
-            if replaces(own, with: shown) { declarations.setColour(shown.cssHex, important: declarations.isColourImportant) }
-        } else if let background, declarations.colour == nil {
-            declarations.setColour(readable(PaletteColour.text.light, on: background).cssHex, important: false)
+            if replaces(own, with: shown) { declarations.set(property, shown.cssHex, important: declarations.isImportant(property)) }
+        }
+        if let background, declarations.colour("color") == nil {
+            declarations.set("color", readable(PaletteColour.text.light, on: background).cssHex, important: false)
         }
         return declarations.isChanged ? declarations.text : nil
     }
@@ -107,8 +118,12 @@ public nonisolated enum BodyDarkening {
             /// The colour the text inside had in light, its own or inherited: what text on a
             /// highlight keeps, as far as it reads.
             let lightColour: RGBA
+            /// Whether a style here or above sets a text fill colour, which paints over the colour.
+            let fills: Bool
         }
 
+        /// Whether a sender's rule sets a text fill colour, which may pick any element.
+        let sheetsSetFill: Bool
         private var open: [Open] = []
 
         /// The start tag rewritten, or nil to keep it as written. Only its colour attributes change:
@@ -119,9 +134,7 @@ public nonisolated enum BodyDarkening {
             guard tag.name != "img" else { return nil }
             let parent = open.last
             let attributes = SanitisedHTML.attributes(ofStartTag: source)
-            // The sanitiser writes a quote in a value as &quot;, and nothing else.
-            let styleText = attributes.first { $0.name == "style" }?.value?.replacing("&quot;", with: "\"") ?? ""
-            var style = Declarations(styleText)
+            var style = Declarations(attributes.first { $0.name == "style" }?.value ?? "", attribute: true)
 
             // A white background goes, `bgcolor` with it, since a style's would have hidden it. What
             // still paints is a highlight.
@@ -145,10 +158,13 @@ public nonisolated enum BodyDarkening {
             let attributeColour = colourAttribute.flatMap { tag[$0] }.flatMap(Painted.legacyColour)
             let own = (style.colour ?? attributeColour).flatMap { $0.alpha > 0 ? $0 : nil }
             let lightColour = own ?? parent?.lightColour ?? PaletteColour.text.light
+            let ownFill = style.colour(Declarations.fill).flatMap { $0.alpha > 0 ? $0 : nil }
+            let fills = style.colour(Declarations.fill) != nil || parent?.fills == true
 
             // On a highlight every element's colour is set in its style, over any rule of the
             // sender's: its own colour or the one it had in light, made to read on the highlight,
-            // or else whatever it inherits. Elements with no content hold no text.
+            // or else whatever it inherits. A text fill colour is made to read there too, or told to
+            // follow the colour. Elements with no content hold no text.
             var shown: RGBA?
             if !Self.void.contains(tag.name) {
                 if let highlight {
@@ -157,14 +173,24 @@ public nonisolated enum BodyDarkening {
                     } else if highlight != parent?.highlight {
                         shown = readable(lightColour, on: highlight)
                     }
-                    style.setColour(shown?.cssHex ?? "inherit", important: true)
-                } else if let own {
-                    shown = onPage(own)
-                    if style.colour != nil, replaces(own, with: shown!) {
-                        style.setColour(shown!.cssHex, important: style.isColourImportant)
+                    style.set("color", shown?.cssHex ?? "inherit", important: true)
+                    if let ownFill {
+                        style.set(Declarations.fill, readable(ownFill, on: highlight).cssHex, important: true)
+                    } else if parent?.fills == true || sheetsSetFill {
+                        style.set(Declarations.fill, "currentcolor", important: true)
+                    }
+                } else {
+                    if let own {
+                        shown = onPage(own)
+                        if style.colour != nil, replaces(own, with: shown!) {
+                            style.set("color", shown!.cssHex, important: style.isImportant("color"))
+                        }
+                    }
+                    if let ownFill, case let fill = onPage(ownFill), replaces(ownFill, with: fill) {
+                        style.set(Declarations.fill, fill.cssHex, important: style.isImportant(Declarations.fill))
                     }
                 }
-                open.append(Open(name: tag.name, highlight: highlight, lightColour: lightColour))
+                open.append(Open(name: tag.name, highlight: highlight, lightColour: lightColour, fills: fills))
             }
 
             guard Self.isRewritable(tag.name), dropsBgcolor || style.isChanged || (attributeColour != nil && shown != nil) else {
@@ -213,62 +239,67 @@ public nonisolated enum BodyDarkening {
 }
 
 /// A style attribute's or a rule's declarations as written, so one can change and the rest stay
-/// as they are.
+/// as they are. They are read as the browser reads them (`CSSText`), so each part is one
+/// declaration to the browser too: dropping or changing one leaves the others as they were.
 private nonisolated struct Declarations {
+    /// The properties that colour text: a text fill colour paints over the colour.
+    static let textColours = ["color", fill]
+    static let fill = "-webkit-text-fill-color"
+
     private struct Part {
-        /// Lower-cased; empty for a part with no colon.
-        let property: String
-        /// Trimmed, without `!important`.
-        let value: String
-        let important: Bool
+        let declaration: CSS.Declaration
+        /// As written, or as darkening wrote it.
         let text: String
     }
 
     private var parts: [Part]
+    /// Whether text added at the end is read on its own. Where the text as written ends in a
+    /// comment, a string or a bracket left open, a declaration is added at the start instead.
+    private let endsClean: Bool
     private(set) var isChanged = false
 
-    init(_ text: String) {
-        parts = text.isEmpty ? [] : CSS.split(text, at: [";"]).map { text in
-            guard let colon = text.firstIndex(of: ":") else { return Part(property: "", value: "", important: false, text: text) }
-            var value = text[text.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines)
-            let important = value.lowercased().hasSuffix("!important")
-            if important { value = String(value.dropLast("!important".count)).trimmingCharacters(in: .whitespaces) }
-            let property = text[..<colon].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            return Part(property: property, value: value, important: important, text: text)
-        }
+    /// `text` as written; a style attribute's has its character references decoded to be read.
+    init(_ text: String, attribute: Bool) {
+        let read = CSSText(text, references: attribute)
+        endsClean = read.endsClean
+        parts = text.isEmpty ? [] : read.declarations().map { Part(declaration: $0.declaration, text: read.written($0.source)) }
     }
 
     var text: String { parts.map(\.text).joined(separator: ";") }
 
     /// As `CSS.declarations` reads them, for `Painted`.
-    var parsed: [CSS.Declaration] {
-        parts.filter { !$0.property.isEmpty }.map { CSS.Declaration(property: $0.property, value: $0.value) }
+    var parsed: [CSS.Declaration] { parts.map(\.declaration).filter { !$0.property.isEmpty } }
+
+    /// The colour the declaration CSS applies of `property` sets: the last important one, else
+    /// the last. For `color`, `initial` is the default black; `inherit`, `currentColor` and what
+    /// can't be read are no colour of its own.
+    func colour(_ property: String) -> RGBA? {
+        guard let value = CSS.winning(property, in: parsed)?.value else { return nil }
+        if value.lowercased() == "initial" { return property == "color" ? RGBA(css: "black") : nil }
+        return Painted.colour(value)
     }
 
-    /// The colour the last `color` sets. `initial` is the default black; `inherit`, `currentColor`
-    /// and what can't be read are no colour of its own.
-    var colour: RGBA? {
-        guard let value = parts.last(where: { $0.property == "color" })?.value else { return nil }
-        return value.lowercased() == "initial" ? RGBA(css: "black") : RGBA(css: value)
-    }
+    var colour: RGBA? { colour("color") }
 
-    var isColourImportant: Bool { parts.last { $0.property == "color" }?.important ?? false }
+    func isImportant(_ property: String) -> Bool { CSS.winning(property, in: parsed)?.important ?? false }
 
-    /// The colour set in place of the last `color` there was, the others gone; or added at the end.
-    mutating func setColour(_ value: String, important: Bool) {
-        let text = "color:" + value + (important ? " !important" : "")
-        let colours = parts.indices.filter { parts[$0].property == "color" }
-        let part = Part(property: "color", value: value, important: important, text: text)
-        if let last = colours.last {
-            guard colours.count > 1 || parts[last].text.trimmingCharacters(in: .whitespacesAndNewlines) != text else { return }
-            parts[last] = Part(property: "color", value: value, important: important,
-                               text: String(parts[last].text.prefix { $0.isWhitespace }) + text)
-            for index in colours.dropLast().reversed() { parts.remove(at: index) }
+    /// `property` set to `value` in place of the declaration CSS applies, the others of that
+    /// property gone; or added.
+    mutating func set(_ property: String, _ value: String, important: Bool) {
+        let text = property + ":" + value + (important ? " !important" : "")
+        let declaration = CSS.Declaration(property: property, value: value, important: important)
+        let all = parts.indices.filter { parts[$0].declaration.property == property }
+        if let applied = all.last(where: { parts[$0].declaration.important }) ?? all.last {
+            guard all.count > 1 || parts[applied].text.trimmingCharacters(in: .whitespacesAndNewlines) != text else { return }
+            parts[applied] = Part(declaration: declaration, text: String(parts[applied].text.prefix { $0.isWhitespace }) + text)
+            for index in all.reversed() where index != applied { parts.remove(at: index) }
+        } else if !endsClean {
+            parts.insert(Part(declaration: declaration, text: text), at: 0)
         } else if let last = parts.last, last.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             // Before the empty part a closing semicolon leaves.
-            parts.insert(part, at: parts.count - 1)
+            parts.insert(Part(declaration: declaration, text: text), at: parts.count - 1)
         } else {
-            parts.append(part)
+            parts.append(Part(declaration: declaration, text: text))
         }
         isChanged = true
     }
@@ -289,7 +320,7 @@ private nonisolated struct Declarations {
     mutating func removeBackgroundColours() {
         let count = parts.count
         parts.removeAll { part in
-            part.property == "background-color" || (part.property == "background" && !Painted.isImage(part.value))
+            part.declaration.property == "background-color" || (part.declaration.property == "background" && !Painted.isImage(part.declaration.value))
         }
         if parts.count != count {
             parts.removeAll { $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }

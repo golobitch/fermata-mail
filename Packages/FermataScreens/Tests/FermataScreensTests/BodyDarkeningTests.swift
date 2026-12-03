@@ -132,8 +132,10 @@ struct BodyDarkeningTests {
         let darkened = try BodyFixtures.allNames().filter { try BodyFixtures.look($0) == .darkened }
         #expect(Set(["hostile-dark-box", "hostile-near-white", "fixture-set-plain-email", "gmail-reply", "outlook-desktop"])
             .isSubset(of: darkened))
-        for name in darkened {
-            let check = TextContrastCheck(darkenedBody: BodyDarkening.darkened(try BodyFixtures.stored(name)))
+        let bodies = try darkened.map { ($0, try BodyFixtures.stored($0)) } + Self.hostileColours.map { ($0, $0) }
+        for (name, html) in bodies {
+            #expect(BodyLookRule.look(ofSanitisedHTML: html) == .darkened, "\(name)")
+            let check = TextContrastCheck(darkenedBody: BodyDarkening.darkened(html))
             #expect(!check.runs.isEmpty, "\(name) has text")
             for run in check.runs where run.ratio < 4.5 {
                 Issue.record("\(name): “\(run.text)” in \(run.colour.cssHex) on \(run.backdrop.cssHex), \(run.ratio)")
@@ -141,6 +143,70 @@ struct BodyDarkeningTests {
             for rule in check.unreadableRules { Issue.record("\(name): \(rule)") }
         }
     }
+
+    /// M1: invented bodies whose colours CSS reads by its precedence. An important colour wins
+    /// over a later one, with or without a space after "!", in any case; `-webkit-text-fill-color`
+    /// paints over `color`; `light-dark()` draws its first colour on a page with no dark scheme,
+    /// as a darkened page is. Each stayed dark on the dark page before (RF-DM-4).
+    static let hostileColours = [
+        #"<p style="color:#000 !important;color:#999">Minutes attached.</p>"#,
+        #"<p style="color:#000 ! important;color:#999">Minutes attached.</p>"#,
+        #"<p style="color:#111 !IMPORTANT ;color:#999">Minutes attached.</p>"#,
+        #"<p style="color:#000 !/**/important;color:#999">Minutes attached.</p>"#,
+        #"<p style="color:light-dark(#111,#111)">Minutes attached.</p>"#,
+        #"<p style="color:light-dark(#111111, #EEEEEE)">Minutes attached.</p>"#,
+        #"<p style="-webkit-text-fill-color:#111">Minutes attached.</p>"#,
+        #"<p style="color:#999;-webkit-text-fill-color:#111">Minutes <b>attached</b>.</p>"#,
+        #"<div style="-webkit-text-fill-color:#111">Minutes <span style="background:yellow">attached</span>.</div>"#,
+        #"<style>p.note{color:#000 ! important}</style><p class="note" style="color:#999">Minutes attached.</p>"#,
+        #"<style>p.note{-webkit-text-fill-color:#111}</style><p class="note">Minutes attached.</p>"#,
+        #"<style>p.note{color:light-dark(#111,#EEE)}</style><p class="note">Minutes attached.</p>"#,
+    ]
+
+    /// I2: CSS is read as WebKit read it in a dark web view (probe, DM5 fix round 1): character
+    /// references in a style attribute are decoded first; comments, strings, escapes and `url()`
+    /// are read as CSS reads them; "!important" may have space or a comment after the "!".
+    @Test func declarationsAreReadAsWebKitReadsThem() {
+        func colour(_ style: String) -> String? { CSS.winning("color", in: CSS.declarations(attribute: style))?.value }
+        #expect(colour("color:#000000 ! important;color:#999999") == "#000000")
+        #expect(colour("color:#000000 !/**/important;color:#999999") == "#000000")
+        #expect(colour("color:#000000 !IMPORTANT ;color:#999999") == "#000000")
+        #expect(colour("color:#000000;color:#999999") == "#999999")
+        #expect(colour("background:#fff/*;color:#ff0000;x:*/") == nil)
+        #expect(CSS.declarations(attribute: "background:#fff/*;color:#ff0000;x:*/").map(\.value) == ["#fff"])
+        #expect(colour("color&colon;#ff0000") == "#ff0000")
+        #expect(colour("x:1&#59;color:#ff0000") == "#ff0000")
+        #expect(colour("color:&#35;ff0000") == "#ff0000")
+        #expect(colour(#"\63 olor:#ff0000"#) == "#ff0000")
+        #expect(colour(#"content:"/*";color:#ff0000"#) == "#ff0000")
+        #expect(colour("background:url(https://images.example.test/a/*b.png);color:#ff0000") == "#ff0000")
+        #expect(colour("x:&eacute;;color:#ff0000") == "#ff0000")
+        // In a style sheet references are not decoded, as the browser leaves them.
+        #expect(CSS.winning("color", in: CSS.declarations("color&colon;#ff0000")) == nil)
+    }
+
+    /// I2: dropping a white background never brings hidden CSS to life. A declaration is dropped
+    /// whole, as the browser reads it, comments and all, or not at all; every copy of a style
+    /// attribute goes with it.
+    @Test func droppingADeclarationBringsNothingToLife() {
+        let image = "background-image:url(data:image/png;base64,AAAA)"
+        let hidden = [
+            #"<span style="background:#fff/*;\#(image);x:*/">a</span>"#,
+            #"<span style="background:#fff/&ast;;\#(image);x:&ast;/">a</span>"#,
+            #"<span style="background:#fff/&#42;;\#(image);x:&#x2A;/">a</span>"#,
+            #"<span style="background:#fff" style="\#(image)">a</span>"#,
+        ]
+        for html in hidden {
+            #expect(BodyDarkening.darkened(html) == "<span>a</span>", "\(html)")
+        }
+        // A string opened by a reference makes the whole declaration one the browser drops: kept.
+        let string = #"<span style="background:white &#34;;\#(image);x:&#34;">a</span>"#
+        #expect(BodyDarkening.darkened(string) == string)
+        // In a style sheet a comment mark inside a string opens no comment: the white still goes.
+        #expect(BodyDarkening.darkened(#"<style>p{content:"/*";background:#fff;x:"*/"}</style><p>a</p>"#)
+            == #"<style>p{content:"/*";x:"*/"}</style><p>a</p>"#)
+    }
+
 
     /// The checker finds what it is there to find: the same hostile fixtures, not darkened.
     @Test func checkFindsTextThatDoesNotRead() throws {
@@ -241,6 +307,9 @@ struct TextContrastCheck {
         let classes: Set<String>
         let id: String?
         let colours: [RGBA]
+        /// The text fill colours it may have, own or inherited, which paint over `colours`; nil
+        /// where none is in effect and the text is drawn in its colour.
+        var fills: [RGBA?] = [nil]
         let backdrop: RGBA
     }
 
@@ -248,6 +317,9 @@ struct TextContrastCheck {
         let selectors: [String]
         let colour: Value?
         let important: Bool
+        /// The text fill colour it sets, as written, which paints over the colour.
+        let fill: String?
+        let fillImportant: Bool
     }
 
     private enum Value: Equatable {
@@ -263,12 +335,18 @@ struct TextContrastCheck {
         for sheet in html.matches(of: /<style\b[^>]*>([\s\S]*?)<\/style>/) {
             CSS.read(sheet: String(sheet.1)) { selectors, block in
                 let declarations = Self.declarations(block)
-                let colour = declarations.last { $0.property == "color" }
+                let colour = Self.winning("color", in: declarations)
+                let fill = Self.winning("-webkit-text-fill-color", in: declarations)
                 rules.append(Rule(selectors: selectors.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) },
-                                  colour: colour.flatMap { Self.value($0.value) }, important: colour?.important ?? false))
+                                  colour: colour.flatMap { Self.value($0.value) }, important: colour?.important ?? false,
+                                  fill: fill?.value, fillImportant: fill?.important ?? false))
                 if let background = Self.background(declarations) {
                     let backdrop = background.flattened(onto: Self.page)
-                    let shown = colour.flatMap { RGBA(css: $0.value) }
+                    let painted = [fill, colour].compactMap { $0 }.first { $0.value.lowercased() != "currentcolor" }
+                    let shown = painted.flatMap { Self.value($0.value) }.flatMap { value -> RGBA? in
+                        if case .colour(let colour) = value { return colour }
+                        return nil
+                    }
                     if shown.map({ ColourMath.contrast($0, backdrop) < 4.5 }) ?? true {
                         unreadableRules.append("\(selectors) { \(block) } paints \(backdrop.cssHex) with no colour that reads on it")
                     }
@@ -300,7 +378,7 @@ struct TextContrastCheck {
     private mutating func record(_ text: Substring, in element: Element) {
         let visible = text.replacing("&nbsp;", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !visible.isEmpty else { return }
-        for colour in element.colours {
+        for colour in element.fills.flatMap({ $0.map { [$0] } ?? element.colours }) {
             runs.append(Run(text: String(visible.prefix(40)), colour: colour.flattened(onto: element.backdrop), backdrop: element.backdrop))
         }
     }
@@ -324,11 +402,10 @@ struct TextContrastCheck {
             case .inherit: parent.colours
             }
         }
-        let inline = style.last { $0.property == "color" }
+        let inline = winning("color", in: style)
         let ancestors = Array(open.dropFirst())
-        let matching = rules.filter { rule in
-            rule.colour != nil && rule.selectors.contains { selects($0, name: name, classes: classes, id: id, ancestors: ancestors) }
-        }
+        let picking = rules.filter { rule in rule.selectors.contains { selects($0, name: name, classes: classes, id: id, ancestors: ancestors) } }
+        let matching = picking.filter { $0.colour != nil }
         let attribute = ["font": "color", "basefont": "color", "body": "text"][name].flatMap { attributes[$0] }.flatMap { RGBA(css: $0) }
         var colours: [RGBA]
         if let inline, let value = value(inline.value) {
@@ -344,7 +421,27 @@ struct TextContrastCheck {
         } else {
             colours = parent.colours
         }
-        return Element(name: name, classes: classes, id: id, colours: colours, backdrop: backdrop)
+
+        // The fill colour paints over the colour: the inline one, beside any an important rule may
+        // set; else any a rule may set, or the parent's where the rule does not apply; else the
+        // parent's. currentColor draws the text in its colour again.
+        func fill(_ text: String) -> [RGBA?] {
+            let text = text.lowercased().trimmingCharacters(in: .whitespaces)
+            if text == "currentcolor" { return [nil] }
+            guard case .colour(let colour)? = value(text) else { return parent.fills }
+            return [colour]
+        }
+        let inlineFill = winning("-webkit-text-fill-color", in: style)
+        let fillRules = picking.filter { $0.fill != nil }
+        let fills: [RGBA?]
+        if let inlineFill {
+            fills = fill(inlineFill.value) + fillRules.filter { $0.fillImportant && !inlineFill.important }.flatMap { fill($0.fill!) }
+        } else if !fillRules.isEmpty {
+            fills = fillRules.flatMap { fill($0.fill!) } + parent.fills
+        } else {
+            fills = parent.fills
+        }
+        return Element(name: name, classes: classes, id: id, colours: colours, fills: fills, backdrop: backdrop)
     }
 
     /// Whether `selector` may pick the element, reading `>`, `+` and `~` as loosely as a space, and
@@ -378,29 +475,46 @@ struct TextContrastCheck {
         let important: Bool
     }
 
+    /// A style's declarations, its comments gone; "!important" may have space after the "!".
     private static func declarations(_ text: String) -> [Declaration] {
-        text.replacing("&quot;", with: "\"").split(separator: ";").compactMap { part in
+        text.replacing("&quot;", with: "\"").replacing(/\/\*[\s\S]*?(\*\/|$)/, with: " ").split(separator: ";").compactMap { part in
             guard let colon = part.firstIndex(of: ":") else { return nil }
             var value = part[part.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines)
-            let important = value.lowercased().hasSuffix("!important")
-            if important { value = String(value.dropLast("!important".count)).trimmingCharacters(in: .whitespaces) }
-            return Declaration(property: part[..<colon].trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), value: value, important: important)
+            let important = value.firstMatch(of: /(?i)!\s*important\s*$/)
+            if let important { value = String(value[..<important.range.lowerBound]).trimmingCharacters(in: .whitespaces) }
+            return Declaration(property: part[..<colon].trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), value: value,
+                               important: important != nil)
         }
     }
 
+    /// The declaration CSS applies of `property`: the last important one, else the last.
+    private static func winning(_ property: String, in declarations: [Declaration]) -> Declaration? {
+        let all = declarations.filter { $0.property == property }
+        return all.last(where: \.important) ?? all.last
+    }
+
+    /// A colour as CSS reads it. `light-dark()` draws its first colour on a page with no dark
+    /// colour scheme, as a darkened page is.
     private static func value(_ text: String) -> Value? {
-        let text = text.lowercased()
+        let text = text.lowercased().trimmingCharacters(in: .whitespaces)
         if text == "inherit" || text == "currentcolor" { return .inherit }
         if text == "initial" { return .colour(RGBA(css: "black")!) }
+        if let pair = text.firstMatch(of: /^light-dark\((.*),(.*)\)$/) { return value(String(pair.1)) }
         return RGBA(css: text).map(Value.colour)
     }
 
-    /// The last background colour that paints, from `background-color` or the shorthand.
+    /// The background colour that paints, from `background-color` or the shorthand: the last
+    /// important one, else the last.
     private static func background(_ declarations: [Declaration]) -> RGBA? {
-        let colours = declarations.compactMap { declaration -> RGBA?? in
+        func colour(_ text: String) -> RGBA? {
+            if case .colour(let colour)? = value(text) { return colour }
+            return nil
+        }
+        let ordered = declarations.filter { !$0.important } + declarations.filter(\.important)
+        let colours = ordered.compactMap { declaration -> RGBA?? in
             switch declaration.property {
-            case "background-color": .some(RGBA(css: declaration.value))
-            case "background": .some(CSS.tokens(declaration.value).lazy.compactMap { RGBA(css: $0) }.first)
+            case "background-color": .some(colour(declaration.value))
+            case "background": .some(CSS.tokens(declaration.value).lazy.compactMap(colour).first)
             default: nil
             }
         }

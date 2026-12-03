@@ -109,7 +109,7 @@ public nonisolated enum BodyLookRule {
         }
 
         mutating func read(_ tag: SanitisedHTML.Tag) {
-            let style = tag["style"].map(CSS.declarations) ?? []
+            let style = tag.style
             if declaresDarkVersion(tag) || style.contains(where: isDarkColourScheme) { ownDark = true }
             guard ownColours.contains(nil), blocks.contains(tag.name) else { return }
             let painted = Painted(tag, style: style)
@@ -140,7 +140,7 @@ public nonisolated enum BodyLookRule {
         var says = false
         SanitisedHTML.read(html, tag: { tag in
             if namesColourSchemes(tag) { says = true }
-            if let style = tag["style"], CSS.declarations(style).contains(where: { colourSchemeNames.contains($0.property) }) { says = true }
+            if tag.style.contains(where: { colourSchemeNames.contains($0.property) }) { says = true }
         }, styleSheet: { sheet in
             CSS.read(sheet: sheet) { _, block in
                 if CSS.declarations(block).contains(where: { colourSchemeNames.contains($0.property) }) { says = true }
@@ -201,23 +201,26 @@ public nonisolated enum BodyLookRule {
     }
 }
 
-/// What one element or one style rule paints behind itself. As in CSS, a later declaration wins,
-/// the `background` shorthand sets both the colour and the image, and a style wins over the
-/// `bgcolor` and `background` attributes. Darkening reads it too (`BodyDarkening`).
+/// What one element or one style rule paints behind itself. As in CSS, an important declaration
+/// wins, then a later one; the `background` shorthand sets both the colour and the image, and one
+/// holding a string is dropped, as the browser drops it; a style wins over the `bgcolor` and
+/// `background` attributes. Darkening reads it too (`BodyDarkening`).
 nonisolated struct Painted {
     var image: Bool?
     var colour: RGBA?
     var setsColour = false
 
     init(_ declarations: [CSS.Declaration]) {
-        for declaration in declarations {
+        for declaration in declarations.filter({ !$0.important }) + declarations.filter(\.important) {
             switch declaration.property {
             case "background":
+                let tokens = CSS.tokens(declaration.value)
+                guard !tokens.contains(where: { $0.hasPrefix("\"") || $0.hasPrefix("'") }) else { continue }
                 image = Self.isImage(declaration.value)
-                colour = CSS.tokens(declaration.value).lazy.compactMap { RGBA(css: $0) }.first
+                colour = tokens.lazy.compactMap(Self.colour).first
                 setsColour = true
             case "background-color":
-                if let parsed = RGBA(css: declaration.value) {
+                if let parsed = Self.colour(declaration.value) {
                     colour = parsed
                     setsColour = true
                 }
@@ -242,9 +245,20 @@ nonisolated struct Painted {
         return nil
     }
 
+    /// Whether a background value draws an image: a `url()` or a gradient, outside any string.
     static func isImage(_ value: String) -> Bool {
-        let value = value.lowercased()
-        return value.contains("url(") || value.contains("gradient(")
+        CSS.tokens(value.lowercased()).contains { token in
+            !token.hasPrefix("\"") && !token.hasPrefix("'") && (token.hasPrefix("url(") || token.contains("gradient("))
+        }
+    }
+
+    /// A colour as a body's CSS gives one. `light-dark()` draws its first colour on a page with no
+    /// dark colour scheme, as both pages a darkened email is read for are (probe, DM5 fix round 1).
+    static func colour(_ text: String) -> RGBA? {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.lowercased().hasPrefix("light-dark("), value.hasSuffix(")") else { return RGBA(css: value) }
+        let arguments = CSS.split(String(value.dropFirst("light-dark(".count).dropLast()), at: [","])
+        return arguments.count == 2 ? RGBA(css: arguments[0]) : nil
     }
 
     /// `bgcolor` as browsers still read it, with or without the hash.
