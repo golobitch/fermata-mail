@@ -40,7 +40,7 @@ struct OutboxStoreTests {
         #expect(try reopened.outbox(account: account.id) == actions)
     }
 
-    @Test func nextRunnableSkipsWhatCannotRunYet() throws {
+    @Test func claimNextSkipsWhatCannotRunYet() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let waiting = action(origin: .agent(clientID: UUID()), needsApproval: true)
         let later = action(notBefore: Self.now.addingTimeInterval(60))
@@ -49,11 +49,11 @@ struct OutboxStoreTests {
         for action in [waiting, later, failed, ready] { try store.enqueue(action) }
         try store.markFailed(failed.id, reason: Self.refused)
 
-        #expect(try store.nextRunnable(account: account.id, now: Self.now)?.id == ready.id)
+        #expect(try store.claimNext(account: account.id, now: Self.now)?.id == ready.id)
+        #expect(try store.claimNext(account: account.id, now: Self.now) == nil, "claimed already")
         try store.approve(waiting.id, at: Self.now, sendDelay: Policy.defaultSendDelay)
-        #expect(try store.nextRunnable(account: account.id, now: Self.now)?.id == waiting.id)
-        try store.markDone(waiting.id)
-        #expect(try store.nextRunnable(account: account.id, now: Self.now.addingTimeInterval(60))?.id == later.id)
+        #expect(try store.claimNext(account: account.id, now: Self.now)?.id == waiting.id)
+        #expect(try store.claimNext(account: account.id, now: Self.now.addingTimeInterval(60))?.id == later.id)
     }
 
     @Test func cancelWorksOnlyWhileQueued() throws {

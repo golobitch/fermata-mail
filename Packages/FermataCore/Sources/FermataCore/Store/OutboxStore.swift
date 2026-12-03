@@ -50,10 +50,6 @@ extension MailStore {
         }
     }
 
-    public func nextRunnable(account: Account.ID, now: Date) throws -> OutboxAction? {
-        try writer.read { db in try Self.runnable(account: account, now: now).fetchOne(db)?.model }
-    }
-
     /// The first action that can run, marked running in the same write, so Undo can't take it
     /// back between the two (send delay, plan call 1).
     public func claimNext(account: Account.ID, now: Date) throws -> OutboxAction? {

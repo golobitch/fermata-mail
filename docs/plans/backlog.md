@@ -60,9 +60,7 @@ Unless marked otherwise, entries come from the phase 0 final review (2026-12-01)
 
 Minor findings deferred at the owner's choice of fix pass. Likely home: 8.4 unless marked.
 
-- **Undo at the due instant.** `cancel` can remove a send between `nextRunnable` and `markRunning`, which then does nothing, and the send goes out although Undo reported success. Claim the action with `UPDATE … WHERE state = 'queued'` and check the row count.
 - **One undo at a time.** `AppModel.pendingSend` holds one send, so a second send within 10 s can't undo the first; a late Undo clears the banner without saying it was too late.
-- **Crash between send and clean-up.** The runner removes a sent draft's files before `markDone`; a crash in between makes the replay fail with "An attachment can't be read any more." although the message went.
 - **Needs sign-in hidden by IMAP.** SMTP refusing the password sets "Needs sign-in" and stops the runner, but the worker's next clean IMAP pass sets the account back to OK; the outbox stays stopped until relaunch.
 - **TLS failures and the outbox.** A TLS failure is permanent, which suits sync but fails every queued action for good with "The server refused the change." on a network that intercepts TLS. Give the outbox its own handling and reason.
 - **Archive outside the inbox does nothing.** Only Inbox copies move to Archive; from a folder, Junk or Sent the overlay shows it archived, then it comes back. Offer Archive only where it applies, or move from the shown mailbox.
