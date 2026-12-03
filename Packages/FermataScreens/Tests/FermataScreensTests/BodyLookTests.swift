@@ -1,0 +1,103 @@
+import Foundation
+import FermataSync
+import Testing
+@testable import FermataScreens
+
+/// Dark mode, DM1 (spec section 13, "Message bodies"): which of the three ways an email shows
+/// in dark, read from its sanitised HTML. Each fixture is invented mail, sanitised as the store
+/// holds it.
+struct BodyLookTests {
+    @Test(arguments: ["gmail-reply", "apple-mail", "outlook-desktop", "outlook-web"])
+    func writtenByPeopleIsDarkened(_ fixture: String) throws {
+        #expect(try BodyFixtures.look(fixture) == .darkened)
+    }
+
+    /// A yellow `span` is a highlight on a run of text, not a page background.
+    @Test func highlightIsDarkened() throws {
+        #expect(try BodyFixtures.look("highlight") == .darkened)
+    }
+
+    @Test func colouredLinkIsDarkened() throws {
+        #expect(try BodyFixtures.look("coloured-link") == .darkened)
+    }
+
+    /// `#FAFAFA` is near-white: relative luminance at least 0.9, chroma under 0.02.
+    @Test func nearWhiteBodyIsDarkened() throws {
+        #expect(try BodyFixtures.look("near-white-body") == .darkened)
+    }
+
+    @Test func newsletterTableBgcolorKeepsItsColours() throws {
+        #expect(try BodyFixtures.look("newsletter-table-bgcolor") == .ownColours(.backgroundColour))
+    }
+
+    @Test func receiptBackgroundImageKeepsItsColours() throws {
+        #expect(try BodyFixtures.look("receipt-background-image") == .ownColours(.backgroundImage))
+    }
+
+    @Test func styleBlockHeroKeepsItsColours() throws {
+        #expect(try BodyFixtures.look("style-block-hero") == .ownColours(.styleRule))
+    }
+
+    /// Each of these also sets a background that is not near-white, so the dark version wins.
+    @Test(arguments: ["meta-color-scheme", "supported-color-schemes", "media-prefers-dark"])
+    func declaresItsOwnDarkVersion(_ fixture: String) throws {
+        #expect(try BodyFixtures.look(fixture) == .ownDark)
+    }
+
+    @Test func ownDarkWinsOverOwnColours() throws {
+        let newsletter = try BodyFixtures.raw("newsletter-table-bgcolor")
+        let darkRule = "<style>@media (prefers-color-scheme: dark) { table { background-color: #0E1626 !important; } }</style>"
+        #expect(BodyLookRule.look(ofSanitisedHTML: HTMLSanitizer.sanitize(darkRule + newsletter)) == .ownDark)
+    }
+
+    @Test func cssColorSchemeIsItsOwnDarkVersion() {
+        let html = ##"<html style="color-scheme: light dark"><body bgcolor="#203040">Hello</body></html>"##
+        #expect(BodyLookRule.look(ofSanitisedHTML: HTMLSanitizer.sanitize(html)) == .ownDark)
+    }
+
+    /// A rule that colours links or spans colours a run of text, as a highlight does.
+    @Test func styleRuleForAnInlineElementIsAHighlight() {
+        let html = "<style>a.button, span.tag { background: #0B3D2E; }</style><p>See <a class=\"button\">the plan</a>.</p>"
+        #expect(BodyLookRule.look(ofSanitisedHTML: HTMLSanitizer.sanitize(html)) == .darkened)
+    }
+
+    /// No background, a transparent one, and a block's style that clears its `bgcolor` all draw nothing.
+    @Test func transparentOrClearedBackgroundIsNone() {
+        let html = """
+            <div style="background:none">a</div><div style="background-color: transparent">b</div>\
+            <td bgcolor="#1B2A4A" style="background-color:#FFFFFF">c</td><table style="background-image:none">d</table>
+            """
+        #expect(BodyLookRule.look(ofSanitisedHTML: HTMLSanitizer.sanitize(html)) == .darkened)
+    }
+
+    /// Old mail writes `bgcolor` without the hash, as browsers still read it.
+    @Test func bgcolorWithoutAHashIsRead() {
+        let html = "<table bgcolor=\"1B2A4A\"><tr><td>Hello</td></tr></table>"
+        #expect(BodyLookRule.look(ofSanitisedHTML: HTMLSanitizer.sanitize(html)) == .ownColours(.backgroundColour))
+    }
+
+    @Test func nearWhiteNeedsLowChroma() {
+        #expect(BodyLookRule.isNearWhite(rgba(250, 250, 250)))
+        #expect(BodyLookRule.isNearWhite(rgba(244, 244, 244)), "luminance just over 0.9")
+        #expect(!BodyLookRule.isNearWhite(rgba(243, 243, 243)), "luminance just under 0.9")
+        #expect(!BodyLookRule.isNearWhite(rgba(255, 255, 0)), "yellow is bright, but far from white")
+        #expect(BodyLookRule.isNearWhite(rgba(0, 0, 0, 0.02)), "almost clear, so the white page shows through")
+    }
+}
+
+/// The invented message bodies in Fixtures/Bodies.
+nonisolated enum BodyFixtures {
+    static func raw(_ name: String) throws -> String {
+        let url = try #require(Bundle.module.url(forResource: name, withExtension: "html", subdirectory: "Fixtures/Bodies"))
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    /// As the store holds it: sanitised when it was downloaded.
+    static func stored(_ name: String) throws -> String {
+        HTMLSanitizer.sanitize(try raw(name))
+    }
+
+    static func look(_ name: String) throws -> BodyLook {
+        BodyLookRule.look(ofSanitisedHTML: try stored(name))
+    }
+}

@@ -1,0 +1,224 @@
+import Foundation
+
+/// Reads sanitised message HTML without an HTML library, as the sanitiser does (dark mode, DM1):
+/// each start tag with its attributes, and the text of each `<style>` block, in document order.
+/// Text, end tags and comments are passed over. The reader works on UTF-8 bytes, since every
+/// byte that matters to it is ASCII and a store holds thousands of bodies.
+nonisolated enum SanitisedHTML {
+    struct Tag {
+        /// Lower-cased.
+        let name: String
+        /// By lower-cased name; the first of a repeated name wins, as in a browser. Values have
+        /// quotes and ampersands decoded (the sanitiser writes `"` in a value as `&quot;`).
+        let attributes: [String: String]
+
+        subscript(_ attribute: String) -> String? { attributes[attribute] }
+
+        /// The names in the `class` attribute.
+        var classes: [Substring] { attributes["class"]?.split(whereSeparator: \.isWhitespace) ?? [] }
+    }
+
+    static func read(_ html: String, tag visitTag: (Tag) -> Void, styleSheet visitStyleSheet: (String) -> Void) {
+        let bytes = Array(html.utf8)
+        var index = 0
+        while let open = bytes[index...].firstIndex(of: ascii("<")) {
+            index = open + 1
+            if bytes[index...].starts(with: Array("!--".utf8)) {
+                index = find(Array("-->".utf8), in: bytes, from: index).map { $0 + 3 } ?? bytes.count
+                continue
+            }
+            guard index < bytes.count, isLetter(bytes[index]) else { continue }
+            let (tag, end) = readTag(bytes, from: index)
+            index = end
+            visitTag(tag)
+            if tag.name == "style" {
+                // The sanitiser wrote every "<" inside a style block as "&lt;", so it ends here.
+                let close = find(Array("</style".utf8), in: bytes, from: index, ignoringCase: true) ?? bytes.count
+                visitStyleSheet(String(decoding: bytes[index..<close], as: UTF8.self))
+                index = close
+            }
+        }
+    }
+
+    /// A start tag whose name begins at `start`, and the index just after it.
+    private static func readTag(_ bytes: [UInt8], from start: Int) -> (Tag, end: Int) {
+        var index = start
+        while index < bytes.count, isLetter(bytes[index]) || isDigit(bytes[index]) || bytes[index] == ascii("-") || bytes[index] == ascii(":") {
+            index += 1
+        }
+        let name = lowercased(bytes[start..<index])
+        var attributes: [String: String] = [:]
+        while index < bytes.count {
+            while index < bytes.count, isSpace(bytes[index]) || bytes[index] == ascii("/") { index += 1 }
+            guard index < bytes.count else { break }
+            if bytes[index] == ascii(">") {
+                index += 1
+                break
+            }
+            let nameStart = index
+            while index < bytes.count, !isSpace(bytes[index]), !"=>/".utf8.contains(bytes[index]) { index += 1 }
+            let attribute = lowercased(bytes[nameStart..<index])
+            while index < bytes.count, isSpace(bytes[index]) { index += 1 }
+            var value = ""
+            if index < bytes.count, bytes[index] == ascii("=") {
+                index += 1
+                while index < bytes.count, isSpace(bytes[index]) { index += 1 }
+                if index < bytes.count, bytes[index] == ascii("\"") || bytes[index] == ascii("'") {
+                    let quote = bytes[index]
+                    let valueEnd = bytes[(index + 1)...].firstIndex(of: quote) ?? bytes.count
+                    value = String(decoding: bytes[(index + 1)..<valueEnd], as: UTF8.self)
+                    index = min(valueEnd + 1, bytes.count)
+                } else {
+                    let valueStart = index
+                    while index < bytes.count, !isSpace(bytes[index]), bytes[index] != ascii(">") { index += 1 }
+                    value = String(decoding: bytes[valueStart..<index], as: UTF8.self)
+                }
+            }
+            if !attribute.isEmpty, attributes[attribute] == nil { attributes[attribute] = decoded(value) }
+        }
+        return (Tag(name: name, attributes: attributes), index)
+    }
+
+    private static func decoded(_ value: String) -> String {
+        guard value.contains("&") else { return value }
+        return value.replacing("&quot;", with: "\"").replacing("&#34;", with: "\"").replacing("&apos;", with: "'")
+            .replacing("&#39;", with: "'").replacing("&amp;", with: "&")
+    }
+
+    private static func find(_ needle: [UInt8], in bytes: [UInt8], from start: Int, ignoringCase: Bool = false) -> Int? {
+        guard needle.count <= bytes.count else { return nil }
+        var index = start
+        while index + needle.count <= bytes.count {
+            if needle.indices.allSatisfy({ ignoringCase ? lower(bytes[index + $0]) == lower(needle[$0]) : bytes[index + $0] == needle[$0] }) {
+                return index
+            }
+            index += 1
+        }
+        return nil
+    }
+
+    private static func ascii(_ character: Unicode.Scalar) -> UInt8 { UInt8(character.value) }
+    private static func isLetter(_ byte: UInt8) -> Bool { (ascii("a")...ascii("z")).contains(lower(byte)) }
+    private static func isDigit(_ byte: UInt8) -> Bool { (ascii("0")...ascii("9")).contains(byte) }
+    private static func isSpace(_ byte: UInt8) -> Bool { [0x20, 0x09, 0x0A, 0x0C, 0x0D].contains(byte) }
+    private static func lower(_ byte: UInt8) -> UInt8 { (ascii("A")...ascii("Z")).contains(byte) ? byte + 32 : byte }
+    private static func lowercased(_ bytes: ArraySlice<UInt8>) -> String { String(decoding: bytes.map(lower), as: UTF8.self) }
+}
+
+/// Reads CSS as mail writes it, enough for the body rule: the declarations of a style attribute
+/// or a rule, and the rules of a style sheet.
+nonisolated enum CSS {
+    struct Declaration {
+        /// Lower-cased.
+        let property: String
+        /// Trimmed, without `!important`.
+        let value: String
+    }
+
+    /// The declarations in order. A semicolon inside brackets or quotes, as in a `data:` URL,
+    /// doesn't end one.
+    static func declarations(_ text: String) -> [Declaration] {
+        split(text, at: [";"]).compactMap { part in
+            guard let colon = part.firstIndex(of: ":") else { return nil }
+            let property = part[..<colon].trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            var value = part[part.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines)
+            if value.lowercased().hasSuffix("!important") {
+                value = String(value.dropLast("!important".count)).trimmingCharacters(in: .whitespaces)
+            }
+            return property.isEmpty ? nil : Declaration(property: property, value: value)
+        }
+    }
+
+    /// A value's parts, split at spaces, commas and slashes outside brackets: "url(a b) #FFF" is
+    /// two parts.
+    static func tokens(_ value: String) -> [String] {
+        split(value, at: [" ", "\t", "\n", "\r", "\r\n", ",", "/"]).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+
+    /// Every style rule of a sheet, with its selectors and its declaration block, the rules inside
+    /// `@media`, `@supports` and the like included; `condition` gets each of those at-rules'
+    /// preludes. `@font-face`, `@page` and other at-rules are passed over. Comments, and the
+    /// HTML comment marks Outlook wraps its style sheets in, are ignored.
+    static func read(sheet: String, rule: (_ selectors: String, _ block: String) -> Void, condition: (String) -> Void) {
+        let bytes = Array(withoutComments(sheet).utf8)
+        var index = 0
+        while index < bytes.count {
+            readRules(bytes, &index, rule, condition)
+        }
+    }
+
+    private static let grouping: Set<String> = ["media", "supports", "document", "-moz-document", "container", "layer", "scope"]
+
+    /// Rules up to the end of the enclosing block (or the sheet), leaving `index` after its "}".
+    private static func readRules(
+        _ bytes: [UInt8], _ index: inout Int, _ rule: (String, String) -> Void, _ condition: (String) -> Void
+    ) {
+        while index < bytes.count {
+            let start = index
+            while index < bytes.count, !"{;}".utf8.contains(bytes[index]) { index += 1 }
+            let prelude = String(decoding: bytes[start..<index], as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard index < bytes.count else { return }
+            let delimiter = bytes[index]
+            index += 1
+            if delimiter == UInt8(ascii: ";") { continue }
+            if delimiter == UInt8(ascii: "}") { return }
+            if prelude.hasPrefix("@") {
+                let name = prelude.dropFirst().prefix { $0.isLetter || $0 == "-" }.lowercased()
+                if grouping.contains(name) {
+                    condition(prelude)
+                    readRules(bytes, &index, rule, condition)
+                } else {
+                    skipBlock(bytes, &index)
+                }
+            } else {
+                let blockStart = index
+                skipBlock(bytes, &index)
+                let blockEnd = max(blockStart, index - 1)
+                rule(prelude, String(decoding: bytes[blockStart..<blockEnd], as: UTF8.self))
+            }
+        }
+    }
+
+    /// Moves `index` past the "}" that closes the block it is in.
+    private static func skipBlock(_ bytes: [UInt8], _ index: inout Int) {
+        var depth = 1
+        while index < bytes.count {
+            if bytes[index] == UInt8(ascii: "{") { depth += 1 }
+            if bytes[index] == UInt8(ascii: "}") { depth -= 1 }
+            index += 1
+            if depth == 0 { return }
+        }
+    }
+
+    private static func withoutComments(_ sheet: String) -> String {
+        var text = sheet.replacing(/\/\*[\s\S]*?(\*\/|$)/, with: "")
+        for mark in ["&lt;!--", "<!--", "-->"] { text = text.replacing(mark, with: "") }
+        return text
+    }
+
+    /// `text` cut at each separator that is outside brackets and quotes.
+    private static func split(_ text: String, at separators: Set<Character>) -> [String] {
+        var parts: [String] = []
+        var current = ""
+        var depth = 0
+        var quote: Character?
+        for character in text {
+            if let open = quote {
+                if character == open { quote = nil }
+            } else if character == "\"" || character == "'" {
+                quote = character
+            } else if character == "(" {
+                depth += 1
+            } else if character == ")" {
+                depth = max(0, depth - 1)
+            } else if depth == 0, separators.contains(character) {
+                parts.append(current)
+                current = ""
+                continue
+            }
+            current.append(character)
+        }
+        parts.append(current)
+        return parts
+    }
+}
