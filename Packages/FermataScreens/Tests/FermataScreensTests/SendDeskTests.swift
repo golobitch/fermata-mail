@@ -337,20 +337,28 @@ struct SendDeskTests {
 
     // MARK: Fixture mode
 
-    /// The `sending` launch screen (MainSending.dc.html) lists the mock's two sends: the banner
-    /// reads 0:28 at the fixture instant, and the send being tried again isn't counted.
-    @Test func sendingLaunchListsTheMocksSends() throws {
+    /// The `sending` launch screen (MainSending.dc.html) lists the mock's send that counts down,
+    /// alone, as the mock's Outbox count of 1 says. The banner reads 0:28 at the fixture instant.
+    @Test func sendingLaunchListsTheMocksSend() throws {
         let model = try fixtureModel()
 
         #expect(model.applyLaunch(screen: "sending") == nil)
 
         #expect(model.navigator.screen == .mail(.allInboxes))
-        #expect(model.sendDesk.sends.map(\.subject) == ["Re: Q1 roadmap review", "Re: Invoice 2026-118"])
-        #expect(model.sendDesk.sends.map(\.stage) == [.counting(until: model.now.addingTimeInterval(28)), .stalled])
+        #expect(model.sendDesk.sends.map(\.subject) == ["Re: Q1 roadmap review"])
+        #expect(model.sendDesk.sends.map(\.stage) == [.counting(until: model.now.addingTimeInterval(28))])
+        #expect(!model.messages.contains { $0.subject == "Re: Invoice 2026-118" }, "nor the other send's draft")
         let banner = try #require(model.sendDesk.banner(at: model.now, outboxOpen: false))
         #expect(banner.clock == "0:28")
         #expect(banner.about == "Re: Q1 roadmap review, to Ana Novak")
-        #expect(banner.moreWaiting == nil, "a send being tried again is never counted")
+        #expect(banner.moreWaiting == nil)
+
+        let draftID = try #require(model.sendDesk.sends.first?.draftID)
+        let index = try #require(model.outbox.firstIndex { $0.id == banner.sendID })
+        model.outbox[index].modifiedAt = model.now.addingTimeInterval(1)
+        _ = model.applyLaunch(screen: "sending")
+        #expect(model.sendDesk.sends.count == 1, "launched again after the send changed, it isn't added twice")
+        #expect(model.messages.filter { $0.id == draftID }.count == 1, "nor its draft")
     }
 
     /// Every other launch screen draws the fixture set as it was: no send, no row, no count.

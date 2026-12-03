@@ -114,6 +114,14 @@ public nonisolated struct SendBannerContent: Equatable, Sendable {
     public let moreWaiting: String?
 }
 
+/// What the foot of the main window shows (MainSending.dc.html), from the bottom up: the banner,
+/// the line after an action and the reopen or wake notice. Each shows when it has something to say.
+public nonisolated struct SendFoot: Equatable, Sendable {
+    public let banner: SendBannerContent?
+    public let line: String?
+    public let notice: String?
+}
+
 /// Where the desk's decisions are made: the store, through `SyncController`, or the fixture
 /// outbox (plan call 15). Each answer is decided in one step, so a decision and the runner's
 /// claim can't both win.
@@ -204,6 +212,12 @@ public protocol SendLedger: AnyObject {
         return SendBannerContent(sendID: first.send.id, clock: Self.clock(first.until.timeIntervalSince(now)),
                                  about: to.isEmpty ? first.send.subject : "\(first.send.subject), to \(to)",
                                  moreWaiting: others > 0 ? "\(others) more waiting" : nil)
+    }
+
+    /// The foot of the main window at `now`. The line shows with the banner, so "was already
+    /// sent" or "Sending…" doesn't wait for another send's clock to run out.
+    public func foot(at now: Date, outboxOpen: Bool) -> SendFoot {
+        SendFoot(banner: banner(at: now, outboxOpen: outboxOpen), line: line(at: now), notice: notice)
     }
 
     /// m:ss, rounded up to the whole second, never below 0:00 (plan call 6).

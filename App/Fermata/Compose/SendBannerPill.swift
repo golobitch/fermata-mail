@@ -17,11 +17,19 @@ struct SendBannerPill: View {
             HStack(spacing: 6) {
                 Text("Sending in \(clock)")
                     .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                    .fixedSize()
+                // Only the subject and recipient give way to a narrow window: they truncate,
+                // and the clock, the count and the buttons stay on screen.
                 Text(about)
                     .foregroundStyle(Theme.secondary)
+                    .layoutPriority(-1)
                 if let moreWaiting {
-                    Text("·").foregroundStyle(Theme.secondary)
-                    Text(moreWaiting).foregroundStyle(Theme.secondary)
+                    HStack(spacing: 6) {
+                        Text("·")
+                        Text(moreWaiting)
+                    }
+                    .foregroundStyle(Theme.secondary)
+                    .fixedSize()
                 }
             }
             .padding(.trailing, 10)
@@ -37,9 +45,10 @@ struct SendBannerPill: View {
 }
 
 /// The banner's capsule (MainSending.dc.html): 44 high, white, with a 1 pt `control` border and
-/// 18 before its text. The line after an action and the reopen and wake notice use it too. The
-/// border is a filled capsule behind, because a stroked capsule left a stray vertical stroke at
-/// each end when snapshotted.
+/// 18 before its text. The line after an action and the reopen and wake notice use it too. It
+/// hugs its content, and a text in it truncates when the width offered is less. The border is a
+/// filled capsule behind, because a stroked capsule left a stray vertical stroke at each end when
+/// snapshotted.
 struct SendCapsule: ViewModifier {
     /// After the last text or button: 18 after text, 8 after a button.
     var trailing: CGFloat = 18
@@ -48,7 +57,6 @@ struct SendCapsule: ViewModifier {
         content
             .font(Theme.body)
             .lineLimit(1)
-            .fixedSize()
             .padding(.leading, 18)
             .padding(.trailing, trailing)
             .frame(height: 42)
@@ -62,6 +70,7 @@ struct SendCapsule: ViewModifier {
 private struct QuietPillButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .fixedSize()
             .padding(.horizontal, 12)
             .frame(height: 28)
             .background(Theme.content, in: RoundedRectangle(cornerRadius: 7))
@@ -74,6 +83,7 @@ private struct QuietPillButton: ButtonStyle {
 private struct FilledPillButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .fixedSize()
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(.white)
             .padding(.horizontal, 14)

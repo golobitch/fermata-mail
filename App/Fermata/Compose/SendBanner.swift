@@ -2,9 +2,9 @@ import FermataCore
 import FermataScreens
 import SwiftUI
 
-/// The foot of the main window (MainSending.dc.html, spec section 14): the reopen or wake notice
-/// above the banner while a send counts down, or above the line after an action. Each is the
-/// banner's capsule with the mock's shadow: 22 from the bottom, 8 apart, centred.
+/// The foot of the main window (MainSending.dc.html, spec section 14), from the bottom up: the
+/// banner while a send counts down, the line after an action, and the reopen or wake notice. Each
+/// is the banner's capsule with the mock's shadow: the lowest 22 from the bottom, 8 apart, centred.
 struct SendBanner: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -19,18 +19,20 @@ struct SendBanner: View {
             foot(at: now)
         } else {
             TimelineView(.explicit([now] + ticks)) { context in foot(at: context.date) }
+                // A new schedule is a new timeline, so a second send or a new line always ticks.
+                .id(ticks)
         }
     }
 
     private func foot(at now: Date) -> some View {
-        let desk = model.sendDesk
+        let foot = model.sendDesk.foot(at: now, outboxOpen: false)
         let actions = SendActions(model: model)
         return VStack(spacing: 8) {
-            if let notice = desk.notice {
+            if let notice = foot.notice {
                 HStack(spacing: 10) {
                     Text(notice).font(.system(size: 13, weight: .semibold))
                     Button {
-                        desk.dismissNotice()
+                        model.sendDesk.dismissNotice()
                     } label: {
                         Image(systemName: "xmark")
                             .font(.system(size: 10, weight: .semibold))
@@ -45,19 +47,22 @@ struct SendBanner: View {
                 .modifier(SendCapsule(trailing: 8))
                 .modifier(Floating())
             }
-            if let banner = desk.banner(at: now, outboxOpen: false) {
-                SendBannerPill(clock: banner.clock, about: banner.about, moreWaiting: banner.moreWaiting,
-                               undo: { open(actions.undoSend()) },
-                               edit: { open(actions.edit(banner.sendID)) },
-                               sendNow: { actions.sendNow(banner.sendID) })
-                    .modifier(Floating())
-            } else if let line = desk.line(at: now) {
+            if let line = foot.line {
                 Text(line)
                     .font(.system(size: 13, weight: .semibold))
                     .modifier(SendCapsule())
                     .modifier(Floating())
             }
+            if let banner = foot.banner {
+                SendBannerPill(clock: banner.clock, about: banner.about, moreWaiting: banner.moreWaiting,
+                               undo: { actions.undo(banner.sendID) },
+                               edit: { open(actions.edit(banner.sendID)) },
+                               sendNow: { actions.sendNow(banner.sendID) })
+                    .modifier(Floating())
+            }
         }
+        // Never wider than the window: a long subject or line truncates, and the buttons stay.
+        .padding(.horizontal, 22)
         .padding(.bottom, 22)
     }
 
@@ -72,34 +77,5 @@ private struct Floating: ViewModifier {
         content
             .compositingGroup()
             .shadow(color: Theme.bannerShadow, radius: 12, y: 8)
-    }
-}
-
-/// Undo, Edit and Send now on the banner, and Open Draft on the failure notice, all through the
-/// send desk (spec section 14). Undo and Edit answer with the draft whose Compose window to open:
-/// only an Edit that won, or one on a failed send, opens one.
-struct SendActions {
-    let model: AppModel
-
-    /// Undo Send, the banner's Undo and ⌘Z (plan call 9): Undo on the banner's send. The draft
-    /// goes back to Drafts, and no window opens.
-    func undoSend() -> Draft.ID? {
-        let desk = model.sendDesk
-        guard let id = desk.undoSendTarget(outboxOpen: false, selectedInOutbox: nil, at: desk.now()) else { return nil }
-        return Self.draftToOpen(desk.undo(id))
-    }
-
-    /// Edit, and Open Draft (owner's answer 4): the send is taken back first, unless it failed.
-    func edit(_ id: OutboxAction.ID) -> Draft.ID? {
-        Self.draftToOpen(model.sendDesk.edit(id))
-    }
-
-    func sendNow(_ id: OutboxAction.ID) {
-        let desk = model.sendDesk
-        desk.sendNow(id, at: desk.now())
-    }
-
-    private static func draftToOpen(_ outcome: SendOutcome) -> Draft.ID? {
-        if case .editing(let draftID) = outcome { draftID } else { nil }
     }
 }

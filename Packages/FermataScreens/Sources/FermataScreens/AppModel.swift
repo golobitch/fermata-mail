@@ -91,8 +91,9 @@ import Observation
     let fixtureAccounts: [Account]
     /// The mock's waiting sends and their drafts, for the launch screens that draw them.
     private let fixtureWaitingSends: FixtureSet.WaitingSends
-    /// The launch screens that draw the mock's waiting sends: MainSending.dc.html's banner.
-    static let screensWithWaitingSends: Set<String> = ["sending"]
+    /// The launch screens that draw the mock's waiting sends, and which sends each draws.
+    /// MainSending.dc.html has the one counting down, alone: its Outbox count is 1.
+    static let launchSends: [String: (OutboxAction) -> Bool] = ["sending": { $0.attempts == 0 }]
     /// Store matches for the search field; `nil` in fixture mode, where search doesn't filter.
     public var searcher: ((String) -> [Message.ID])?
     /// Asks for a message's body; `nil` in fixture mode.
@@ -160,10 +161,11 @@ import Observation
     /// `-screen <name>`: opens that screen. A screen that draws the mock's waiting sends gets
     /// them first, with their drafts; every other screen shows the fixture set as it is.
     public func applyLaunch(screen name: String) -> WindowEffect? {
-        if Self.screensWithWaitingSends.contains(name) {
+        if let draws = Self.launchSends[name] {
+            let sends = fixtureWaitingSends.outbox.filter { send in draws(send) && !outbox.contains { $0.id == send.id } }
             // Drafts first: the desk reads a send's subject and recipient from its draft.
-            messages += fixtureWaitingSends.drafts.filter { draft in !messages.contains { $0.id == draft.id } }
-            outbox += fixtureWaitingSends.outbox.filter { send in !outbox.contains { $0.id == send.id } }
+            messages += fixtureWaitingSends.drafts.filter { draft in sends.contains { $0.kind == .send(draftID: draft.id) } }
+            outbox += sends
         }
         return navigator.applyLaunch(screen: name)
     }

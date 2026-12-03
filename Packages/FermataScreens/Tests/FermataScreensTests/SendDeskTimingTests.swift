@@ -281,6 +281,37 @@ struct SendDeskTimingTests {
         #expect(SendDesk.lineLasts == 4)
     }
 
+    /// The foot of the main window shows each part that has something to say, the line too while
+    /// a send counts down: "was already sent" or "Sending…" must not wait for the banner to go.
+    @Test func footShowsTheLineWithTheBanner() {
+        let ledger = FakeLedger()
+        let undone = Self.counting(28), waiting = Self.counting(40, subject: "Invoice", to: "Eva Petek")
+        ledger.withdrawal = .withdrawn(draftID: undone.draftID)
+        let desk = Self.desk([undone, waiting], ledger: ledger)
+        desk.now = { Self.t0 }
+        #expect(desk.foot(at: Self.t0, outboxOpen: false)
+                    == SendFoot(banner: desk.banner(at: Self.t0, outboxOpen: false), line: nil, notice: nil))
+
+        #expect(desk.undo(undone.id) == .backInDrafts)
+
+        let foot = desk.foot(at: Self.t0.addingTimeInterval(1), outboxOpen: false)
+        #expect(foot.banner?.sendID == waiting.id)
+        #expect(foot.line == "Back in Drafts. Nothing was sent.", "the line shows with the banner")
+        #expect(foot.notice == nil)
+        #expect(desk.foot(at: Self.t0.addingTimeInterval(1), outboxOpen: true).banner == nil, "the Outbox shows the same controls")
+
+        #expect(desk.sendNow(waiting.id, at: Self.t0.addingTimeInterval(2)) == .sending)
+        let later = Self.counting(60, subject: "Later", to: "Luka Zupan")
+        desk.show([Self.again(waiting, .sending), later])
+        #expect(desk.foot(at: Self.t0.addingTimeInterval(3), outboxOpen: false)
+                    == SendFoot(banner: desk.banner(at: Self.t0.addingTimeInterval(3), outboxOpen: false), line: "Sending…", notice: nil))
+
+        desk.didLaunch(at: Self.t0)
+        desk.show([Self.send(.due)])
+        desk.show([])
+        #expect(desk.foot(at: Self.t0.addingTimeInterval(4), outboxOpen: false).notice == "1 message was sent when Fermata reopened.")
+    }
+
     /// The foot of the main window ticks only while something there waits on the clock: on each
     /// second a counting send's clock turns, at its 0:00, and when a line's 4 seconds end.
     @Test func ticksOnlyWhileTheClockMatters() {
