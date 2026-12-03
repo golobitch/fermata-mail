@@ -219,6 +219,7 @@ Calls made by Claude, open to change before phase 0.
 | Google mail | Gmail labels are mailboxes, and All Mail (every message not in Spam or Trash) is a Google account's Archive, so archiving removes the Inbox label. Sign-in uses an iOS-type OAuth client with PKCE and no client secret, in a web session that shares Safari's | Decided by the owner, 2026-12-03 (phase 3 plan). If Google refuses the iOS client's redirect on a Mac, the fallback is a Desktop client with a loopback redirect |
 | Sweep and Find | In the MVP, built as phase 6b after Subscriptions. Both are free | Asked for by the owner, 2026-12-02, after a design exploration of what people dislike in mail apps. "Never again" reuses the unsubscribe machinery |
 | Mail layout | Two layouts, Split and List only (section 6), chosen in Settings › Appearance. Split by default. One choice for every mailbox, applied at once. It is a preference, not Fermata-only state: kept in UserDefaults, never in the store, and it does not sync | Decided by the owner, 2026-12-03. Accent colour, themes, row density and per-mailbox layouts are not part of it |
+| Dark mode | A light and a dark appearance (section 13). Theme in Settings › Appearance: System (the default), Light or Dark, applied at once to every window. Every colour is a palette name with a light and a dark value, and `scripts/check.sh` rejects a colour written anywhere else. In dark, each email is darkened, kept in its own colours or shown in its own dark version, decided by reading its HTML; "Show original" switches one email and "Always for" its sender | Decided by the owner, 2026-12-03, from GitHub issue 2; taken out of "Parked". The theme is a preference, like the mail layout: UserDefaults, never the store, not synced. The per-sender choice is Fermata-only state. A choice of accent colour, a high-contrast variant and switching on a schedule are not part of it |
 | The word "sweep" | Means the Sweep screen (section 11) only. What Subscriptions does to ticked senders is an "unsubscribe run", and the agent tool is `propose_unsubscribe_run` | Two meanings of one word would confuse both the interface and this spec. Call by Claude, 2026-12-02 |
 
 Still open: what belongs in the Sweep pile (section 11 is Claude's proposal, not yet confirmed by the owner); open source or closed; whether to pre-tick subscriptions; server-side Gmail filters for blocks (needs another scope) or local rules only; for v2, whether the iPhone app needs instant new-mail notifications (section 2).
@@ -312,11 +313,16 @@ Fermata has a light and a dark appearance. Added by the owner on 2026-12-03, fro
 | `field` | `#F0F0F3` | `#343437` | Search field, chips, quiet buttons |
 | `hairline` | `#E3E3E7` | `#323235` | Dividers and card edges |
 | `hourLine` | `#E9E9ED` | `#2C2C2F` | Hour lines in the calendar |
+| `weekend` | `#ECECEE73` | `#FFFFFF09` | Weekend columns in the week view |
 | `control` | `#D0D0D6` | `#48484C` | Edge of a button or input |
-| `dashed` | `#B9B9C0` | `#5A5A60` | Dashed edge of a suggestion or a free slot |
+| `dashed` | `#B9B9C0` | `#5A5A60` | Dashed edge of a suggestion in the reading pane |
+| `ring` | `#8E8E96` | `#7A7A82` | Unticked radio ring; dashed edge of a free slot in Compose and of a mail suggestion in Calendar; a trail marker |
 | `selectedRow` | `#D3D3D9` | `#3E3E42` | Selected row in a sidebar |
+| `avatar` | `#E4E4EA` | `#3A3A3E` | Initials circle in the reading pane and the inspector |
+| `pressed` | `#E4E4EA` | `#3A3A3E` | A quiet toggle that is on |
 | `segmentTrack` | `#DCDCE1` | `#141416` | Track of a segmented control |
 | `segmentPill` | `#FFFFFF` | `#48484C` | Selected segment |
+| `segmentShadow` | `#0000001F` | `#00000080` | Shadow under the selected segment |
 | `text` | `#1D1D1F` | `#F2F2F4` | Primary text |
 | `secondary` | `#5E5E63` | `#A6A6AD` | Secondary text and quiet icons |
 | `toolbarIcon` | `#3A3A3F` | `#C9C9CF` | Toolbar icons |
@@ -324,8 +330,15 @@ Fermata has a light and a dark appearance. Added by the owner on 2026-12-03, fro
 | `accentText` | `#0A7C86` | `#30B4C0` | Accent used as text, an icon, an outline or the unread dot. The dark value is the app icon's teal |
 | `accentTint` | `#E4F2F3` | `#12393D` | Tinted accent background |
 | `chipOnSelection` | `#FFFFFF` | `#075A62` | A chip on the selected message |
+| `onAccent` | `#FFFFFF` | `#FFFFFF` | Text and marks on `accent` |
 | `warningBackground` | `#FFF4E0` | `#3A2E14` | Clash notice |
 | `warningText` | `#5C3A00` | `#F5C97A` | Text on the clash notice |
+| `goodBackground` | `#E6F4EA` | `#173A25` | Approved banner, a quiet sender |
+| `goodText` | `#0B3D1E` | `#9DDCB4` | Text on it |
+| `badBackground` | `#FDE7E5` | `#44201C` | A sign-in error, a sender still mailing |
+| `badText` | `#7A1410` | `#FFB4AB` | Text on it |
+| `errorText` | `#B3261E` | `#FF8A80` | One-line errors, and a refused call in the trail |
+| `allowedText` | `#1F7A4D` | `#5DC98F` | An allowed call in the trail |
 | `nowLine` | `#D93025` | `#FF6B5E` | The current-time line |
 | `accountBlue` | `#3B6FE0` | `#6C96F2` | Account and calendar colour (sample: Work) |
 | `accountOrange` | `#F09A1A` | `#F09A1A` | Account and calendar colour (sample: Personal) |
@@ -336,12 +349,19 @@ Fermata has a light and a dark appearance. Added by the owner on 2026-12-03, fro
 | `eventOrangeText` | `#5C3A00` | `#F5C97A` | Text on it |
 | `eventPurple` | `#E9DDF5` | `#36264A` | Event block, purple calendar |
 | `eventPurpleText` | `#46206B` | `#DCC4F5` | Text on it |
+| `sketchMid` | `#B9B9C0` | `#6A6A70` | The small windows drawn on the Appearance cards |
+| `sketchFaint` | `#C9C9D0` | `#4A4A4F` | The same |
+| `sketchSoft` | `#DCDCE1` | `#4A4A4F` | The same |
+| `imageBox` | `#F2F2F4` | `#2C2C2F` | Box standing in for a blocked image in a message body |
+| `imageBoxEdge` | `#E2E2E6` | `#3A3A3E` | Its edge |
+| `imageBoxText` | `#8A8A8E` | `#A6A6AD` | Its alt text |
 
+- A value with eight hex digits carries an alpha: `weekend` and `segmentShadow` are drawn over what lies beneath them. The rows from `weekend` on that the first draft lacked were added by the owner on 2026-12-03 (`docs/plans/dark-mode.md`, Q1): the app already drew them.
 - There are two accents. `accent` is a fill, the same in both appearances, with white text on it. `accentText` is the accent as text, an icon, an outline or the unread dot; its dark value is the teal of the dark app icon.
 - Surfaces get lighter as they rise: `content` is the darkest, then `rail` and `sidebar`, then `elevated` and `field`.
 - The palette records which text colours go on which surfaces. A headless test checks every such pair in both appearances: 4.5:1 for text, 3:1 for icons and other marks.
 
-**Account and calendar colours.** They keep their hue. In dark, a colour that falls below 3:1 against `content` is lightened until it reaches it. An event block is a dark tint of the calendar's colour with light text of the same hue. Both are worked out by rule, not looked up, because calendars arrive with any colour. The blue, orange and purple rows in the palette show the result to aim for.
+**Account and calendar colours.** They keep their hue. In dark, a colour whose OKLCH lightness is under 0.67 is raised to 0.67, with its chroma lowered only as far as staying in sRGB needs, so each reaches at least 3:1 against `content`. An event block is a tint of the calendar's colour with text of the same hue: a dark tint with light text in dark, a light tint with dark text in light. Both are worked out by rule in both appearances, not looked up, because calendars arrive with any colour. The blue, orange and purple rows in the palette show the result to aim for. The lightness floor and the rule for light were decided by the owner on 2026-12-03 (`docs/plans/dark-mode.md`, Q3 and Q4).
 
 **Message bodies.** In light, nothing changes. In dark, each email is shown one of three ways, decided by reading its sanitised HTML when it is shown. No script runs and nothing is fetched to decide.
 
@@ -360,7 +380,7 @@ A darkened email:
 - keeps a highlight (a background on a run of text), with the text on it left dark;
 - never has an image changed. Nothing is inverted.
 
-**Show original.** A darkened email has a "Show original" button in its header. It shows that email in its own colours on a light page, and a bar offers "Always for" the sender. "Back to dark" undoes it for the email, and the same bar undoes it for the sender. The per-sender choice is Fermata-only state, kept by address like the remote-content allow list, with a UUID key and a modified-at time so that v2 can sync it.
+**Show original.** A darkened email has a "Show original" button in its header. It shows that email in its own colours on a light page, and a bar offers "Always for" the sender. "Back to dark" undoes it for the email, and the same bar undoes it for the sender. The choice for one email lasts while Fermata runs and is not stored (owner, 2026-12-03). The per-sender choice is Fermata-only state, kept by address like the remote-content allow list, with a UUID key and a modified-at time so that v2 can sync it.
 
 **Compose.** The editor follows the theme. The message that is sent never does: text the person did not colour is sent with no colour at all, and the theme's background is never written into the message. The same draft written in light and in dark produces the same HTML, and a test holds that. A quoted message is sent as it was received.
 
