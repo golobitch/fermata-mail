@@ -95,9 +95,9 @@ public actor GmailBackend: MailBackend, MailPolling {
         var latest: String
     }
 
-    /// The changes that concern one mailbox: a message comes in when it was added with the
-    /// mailbox's label or gained it; goes out when deleted or when it lost it; and is fetched
-    /// again when it stays in and its read or flagged state changed.
+    /// The changes that concern one mailbox: a message comes in when it was added to the
+    /// mailbox or joined it; goes out when deleted or when it left; and is fetched again when it
+    /// stays in and its read or flagged state changed.
     private func changes(in mailbox: String, since start: String) async throws -> MailChangeSet {
         let history = try await history(since: start)
         var order: [String] = []
@@ -110,13 +110,8 @@ public actor GmailBackend: MailBackend, MailPolling {
             for added in record.messagesAdded ?? [] where Self.holds(mailbox, Set(added.message.labelIds ?? [])) {
                 note(added.message.id, true)
             }
-            for change in record.labelsAdded ?? [] {
-                let after = Set(change.message.labelIds ?? [])
-                note(change.message.id, Self.effect(of: change.labelIds, before: after.subtracting(change.labelIds), after: after, in: mailbox))
-            }
-            for change in record.labelsRemoved ?? [] {
-                let after = Set(change.message.labelIds ?? [])
-                note(change.message.id, Self.effect(of: change.labelIds, before: after.union(change.labelIds), after: after, in: mailbox))
+            for change in Self.labelChanges(in: record) {
+                note(change.id, Self.effect(of: change, in: mailbox))
             }
             for deleted in record.messagesDeleted ?? [] {
                 note(deleted.message.id, false)
@@ -149,16 +144,47 @@ public actor GmailBackend: MailBackend, MailPolling {
         return history
     }
 
-    /// Whether a message with these labels is in the mailbox.
+    /// Whether a message with these labels is in the mailbox. Spam and Trash hold their own;
+    /// every other mailbox lists nothing in them, as the full pass does, though Gmail keeps Sent
+    /// and user labels on a message it trashes.
     private static func holds(_ mailbox: String, _ labels: Set<String>) -> Bool {
-        mailbox == allMail ? !labels.contains("SPAM") && !labels.contains("TRASH") : labels.contains(mailbox)
+        if mailbox == "SPAM" || mailbox == "TRASH" { return labels.contains(mailbox) }
+        return (mailbox == allMail || labels.contains(mailbox)) && !labels.contains("SPAM") && !labels.contains("TRASH")
+    }
+
+    /// One message's label changes in one history record, which can gain one label and lose
+    /// another at once (trashing adds TRASH and removes INBOX). `after` is its labels after both.
+    private struct LabelChange {
+        var id: String
+        var gained: Set<String>
+        var lost: Set<String>
+        var after: Set<String>
+
+        var before: Set<String> { after.subtracting(gained).union(lost) }
+    }
+
+    private static func labelChanges(in record: GmailHistoryRecord) -> [LabelChange] {
+        var changes: [LabelChange] = []
+        func merge(_ message: GmailHistoryRecord.Message, gained: [String], lost: [String]) {
+            let after = Set(message.labelIds ?? [])
+            if let index = changes.firstIndex(where: { $0.id == message.id }) {
+                changes[index].gained.formUnion(gained)
+                changes[index].lost.formUnion(lost)
+                changes[index].after = after
+            } else {
+                changes.append(LabelChange(id: message.id, gained: Set(gained), lost: Set(lost), after: after))
+            }
+        }
+        for change in record.labelsAdded ?? [] { merge(change.message, gained: change.labelIds, lost: []) }
+        for change in record.labelsRemoved ?? [] { merge(change.message, gained: [], lost: change.labelIds) }
+        return changes
     }
 
     /// What a label change means to a mailbox: in, out, or nothing it shows.
-    private static func effect(of changed: [String], before: Set<String>, after: Set<String>, in mailbox: String) -> Bool? {
-        let was = holds(mailbox, before), now = holds(mailbox, after)
+    private static func effect(of change: LabelChange, in mailbox: String) -> Bool? {
+        let was = holds(mailbox, change.before), now = holds(mailbox, change.after)
         if was != now { return now }
-        if now, changed.contains(where: { $0 == "UNREAD" || $0 == "STARRED" }) { return true }
+        if now, !change.gained.union(change.lost).isDisjoint(with: ["UNREAD", "STARRED"]) { return true }
         return nil
     }
 

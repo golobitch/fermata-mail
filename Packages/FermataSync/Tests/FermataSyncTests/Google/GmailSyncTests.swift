@@ -181,6 +181,30 @@ import Testing
         #expect(stub.requests(to: "GET \(Self.api)/history").count == 4, "kept for 30 s")
     }
 
+    /// Gmail keeps Sent and user labels on a message it trashes, but no label but Trash lists it.
+    @Test func trashedMessageLeavesEveryLabelUntilRestored() async throws {
+        let stub = Self.stub()
+        stub.route("GET \(Self.api)/history?startHistoryId=1010", to: .fixture("history-trash"))
+        stub.route("GET \(Self.api)/history?startHistoryId=1012", to: .fixture("history-untrash"))
+        stub.route("GET \(Self.api)/messages/m7", to: .fixture("message-m7"))
+        let backend = backend(stub)
+        let trashed = SyncCursor(rawValue: #"{"history":"1010"}"#)
+        let restored = SyncCursor(rawValue: #"{"history":"1012"}"#)
+
+        for label in ["SENT", "Label_1"] {
+            let mailbox = RemoteMailbox.ID(rawValue: label)
+            let out = try await backend.fetchChanges(in: mailbox, since: trashed)
+            #expect(out.removedRemoteUIDs == ["m7"], "trashed: out of \(label)")
+            #expect(out.upserted.isEmpty)
+            let back = try await backend.fetchChanges(in: mailbox, since: restored)
+            #expect(back.upserted.map(\.remoteUID) == ["m7"], "restored: back in \(label)")
+            #expect(back.removedRemoteUIDs.isEmpty)
+        }
+        let trash = RemoteMailbox.ID(rawValue: "TRASH")
+        #expect(try await backend.fetchChanges(in: trash, since: trashed).upserted.map(\.remoteUID) == ["m7"])
+        #expect(try await backend.fetchChanges(in: trash, since: restored).removedRemoteUIDs == ["m7"])
+    }
+
     /// RF-2
     @Test func oldHistoryIDIsCursorInvalid() async {
         let stub = Self.stub()
@@ -311,10 +335,23 @@ import Testing
         try store.save(snooze)
         stub.route("GET \(Self.api)/history?startHistoryId=1001", to: .fixture("history-not-found", status: 404))
         clock.advance(by: backend.pollInterval)  // the next poll
+        let mailboxes = try store.snapshot().mailboxes.filter { $0.accountID == account.id }
+        let profiles = stub.requests(to: "GET \(Self.api)/profile").count
+        func inboxFirstPages() -> Int {
+            stub.requests(to: "GET \(Self.api)/messages?labelIds=INBOX").filter { Self.value("pageToken", in: $0) == nil }.count
+        }
+        let firstPages = inboxFirstPages()
 
         try await worker.runPass()
 
-        #expect(!stub.requests(to: "GET \(Self.api)/history").isEmpty, "the pass asked for history first")
+        // Each mailbox's history answered 404, and each one ran a full pass from a new history ID.
+        #expect(stub.requests(to: "GET \(Self.api)/history").count == mailboxes.count)
+        #expect(stub.requests(to: "GET \(Self.api)/profile").count == profiles + mailboxes.count)
+        #expect(inboxFirstPages() == firstPages + 1, "the Inbox listed from page 1 again")
+        #expect(try store.accounts().first { $0.id == account.id }?.syncStatus == .ok)
+        for mailbox in mailboxes {
+            #expect(try store.syncPosition(account: account.id, mailbox: mailbox.id).fullPassGeneration == nil, "\(mailbox.name) finished")
+        }
         let after = try store.snapshot().messages
         #expect(after.count == 6)
         for message in after {

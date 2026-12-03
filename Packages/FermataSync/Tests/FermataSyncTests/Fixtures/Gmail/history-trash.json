@@ -1,0 +1,12 @@
+{
+  "history": [
+    {
+      "id": "1011",
+      "messages": [{"id": "m7", "threadId": "t7"}],
+      "labelsAdded": [
+        {"message": {"id": "m7", "threadId": "t7", "labelIds": ["SENT", "Label_1", "TRASH"]}, "labelIds": ["TRASH"]}
+      ]
+    }
+  ],
+  "historyId": "1012"
+}
