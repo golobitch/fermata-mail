@@ -12,6 +12,14 @@ struct ShellLayoutTests {
     private let screenWidth: CGFloat = 1100 - 221
     private let minimumHeight: CGFloat = 700
 
+    /// A field that keeps room for several lines is as tall as AppKit sets them: the notes in
+    /// the event inspector three lines of 13 pt, the quick reply two of 14 pt. SwiftUI's
+    /// `lineLimit(_:reservesSpace:)` sometimes gave the notes 51 pt (DM2 review).
+    @Test func multilineFieldsAreAsTallAsTheirLines() {
+        #expect(Theme.lines(3, ofSize: 13) == 48)
+        #expect(Theme.lines(2, ofSize: 14) == 34)
+    }
+
     @Test func sidebarScrollsWhenAccountsOutgrowTheWindow() throws {
         let model = try fixtureModel()
         for n in 1...5 {

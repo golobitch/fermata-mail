@@ -147,7 +147,8 @@ struct ReadingPane: View {
             TextField(pane.replyPlaceholder, text: $reply, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 14))
-                .lineLimit(2, reservesSpace: true)
+                .lineLimit(2)
+                .frame(height: Theme.lines(2, ofSize: 14), alignment: .topLeading)
             HStack(spacing: 8) {
                 Button {} label: {
                     Text("Insert my free times")

@@ -78,6 +78,14 @@ enum Theme {
     static let paneTitle = Font.system(size: 15, weight: .bold)
     static let messageTitle = Font.system(size: 22, weight: .bold)
     static let settingsTitle = Font.system(size: 20, weight: .bold)
+
+    /// The height of `count` lines of the system font at `size`, as AppKit sets them. A field
+    /// that keeps room for several lines takes this height rather than
+    /// `lineLimit(_:reservesSpace:)`, which now and then reserved a point more a line, so the
+    /// field's height changed from one launch to the next (DM2 review, `calendar-week`).
+    static func lines(_ count: Int, ofSize size: CGFloat) -> CGFloat {
+        CGFloat(count) * NSLayoutManager().defaultLineHeight(for: .systemFont(ofSize: size))
+    }
 }
 
 extension Color {

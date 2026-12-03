@@ -37,24 +37,55 @@ enum DebugSnapshot {
                 window.setFrameOrigin(NSPoint(x: area.midX - window.frame.width / 2, y: area.midY - window.frame.height / 2))
             }
         }
-        // Nothing has focus when the windows are taken: whether a launch from a shell makes the
-        // app active varies, and a focused field draws its prompt and caret differently.
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
-            for window in NSApp.windows { window.makeFirstResponder(nil) }
+            for window in NSApp.windows { prepare(window) }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
             let windows = NSApp.windows.filter { $0.isVisible && $0.contentView != nil }
-            for (index, window) in windows.enumerated() {
-                guard let image = image(of: window), let png = image.representation(using: .png, properties: [:]) else { continue }
-                do {
-                    let url = try write(png, name: name, index: index)
-                    print("snapshot: \(url.path) \(Int(image.size.width))x\(Int(image.size.height)) \(window.title)")
-                } catch {
-                    print("snapshot failed: \(error)")
+            takeSettled(windows) { pngs, settled, attempts in
+                if !settled { print("snapshot: the windows still changed after \(attempts) takes; writing the last") }
+                for (index, (window, png)) in zip(windows, pngs).enumerated() {
+                    guard let png else { continue }
+                    do {
+                        let url = try write(png, name: name, index: index)
+                        print("snapshot: \(url.path) \(window.title), \(attempts) takes")
+                    } catch {
+                        print("snapshot failed: \(error)")
+                    }
                 }
+                if UserDefaults.standard.bool(forKey: "snapshotQuit") { exit(0) }
             }
-            if UserDefaults.standard.bool(forKey: "snapshotQuit") { exit(0) }
         }
+    }
+
+    /// Ready to be taken: nothing has focus, since whether a launch from a shell makes the app
+    /// active varies and a focused field draws its prompt, its caret and its height differently;
+    /// and the layout is up to date.
+    @MainActor static func prepare(_ window: NSWindow) {
+        window.makeFirstResponder(nil)
+        window.contentView?.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+    }
+
+    /// Takes the windows once they hold still: each take is prepared, and two takes `interval`
+    /// apart must match byte for byte. Gives up after `attempts` takes and hands back the last,
+    /// with `settled` false, so a window caught mid-change (a late layout, a caret) is not
+    /// written. A state that holds still yet differs between launches is the view's to fix, as the
+    /// notes field in `calendar-week` was (`Theme.lines`, DM2 review).
+    @MainActor static func takeSettled(_ windows: [NSWindow], attempts: Int = 10, interval: TimeInterval = 0.3,
+                                       completion: @escaping @MainActor (_ pngs: [Data?], _ settled: Bool, _ attempts: Int) -> Void) {
+        func take(_ count: Int, previous: [Data?]?) {
+            windows.forEach(prepare)
+            let pngs = windows.map { image(of: $0)?.representation(using: .png, properties: [:]) }
+            if let previous, previous == pngs, !pngs.contains(nil) {
+                completion(pngs, true, count)
+            } else if count >= attempts {
+                completion(pngs, false, count)
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + interval) { take(count + 1, previous: pngs) }
+            }
+        }
+        take(1, previous: nil)
     }
 
     /// The window's content as it shows. A message body is in it too: WebKit draws a page in
