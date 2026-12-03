@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# The one check for this repository: layer boundaries, colours outside the
-# palette, every package's build and tests, the iOS builds of the shared
-# packages, and the app's build and tests. Exit 0 means everything is green. Run it before every commit that
-# touches code.
+# The one check for this repository: layer boundaries, colours outside the palette, every package's
+# build and tests, the iOS builds of the shared packages, and the app's build and tests. Exit 0
+# means everything is green. Run it before every commit that touches code.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
