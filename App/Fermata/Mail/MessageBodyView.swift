@@ -6,16 +6,26 @@ import WebKit
 
 /// A message's sanitised HTML (task 1.8), as tall as its content so it scrolls with the
 /// reading pane. Links open in the default browser.
+///
+/// Dark mode (DM5, spec section 13): it reads the colour scheme and draws the body as its look
+/// says, darkened, in its own colours on a light page, or in its own dark version. When the scheme
+/// changes it prepares the body again and reloads it in the same web view, so the pane around it
+/// keeps its scroll position.
 struct MessageBodyView: View {
     let html: String
     var remote: RemoteContent = .blocked
     var inline: [InlinePart] = []
     let openLink: (URL) -> Void
+    @Environment(\.colorScheme) private var colorScheme
     @State private var height: CGFloat = 120
 
     var body: some View {
-        BodyWebView(html: BodyPolicy.inliningImages(in: html, parts: inline), remote: remote, openLink: openLink, height: $height)
-            .frame(height: height)
+        let drawing = BodyDrawing(ofSanitisedHTML: html, in: Appearance(colorScheme))
+        OwnColoursPage(isOn: drawing == .ownColours) {
+            BodyWebView(html: BodyPolicy.inliningImages(in: html, parts: inline), drawing: drawing, remote: remote,
+                        openLink: openLink, height: $height)
+                .frame(height: height)
+        }
     }
 }
 
@@ -34,17 +44,23 @@ enum BodyWebKit {
         return BodyScrollingWebView(frame: .zero, configuration: configuration)
     }
 
-    /// Adds the rule list for `remote`, then loads the body with the security policy first.
-    /// Tests pass their own scheme for "remote" images.
-    static func load(_ html: String, remote: RemoteContent = .blocked, imageSchemes: [String] = ["https"],
-                     in webView: WKWebView, delegate: BodyNavigationDelegate) async throws {
+    /// Adds the rule list for `remote`, then loads the body, prepared as `drawing` says, with the
+    /// security policy first. Tests pass their own scheme for "remote" images.
+    static func load(_ html: String, drawn drawing: BodyDrawing = .light, remote: RemoteContent = .blocked,
+                     imageSchemes: [String] = ["https"], in webView: WKWebView, delegate: BodyNavigationDelegate) async throws {
         let rules = try await compiledRuleList(remote, imageSchemes: imageSchemes)
         let content = webView.configuration.userContentController
         content.removeAllContentRuleLists()
         content.add(rules)
         webView.navigationDelegate = delegate
         delegate.expectInitialLoad()
-        webView.loadHTMLString(BodyPolicy.document(for: html, remote: remote, imageSchemes: imageSchemes), baseURL: nil)
+        webView.loadHTMLString(BodyPolicy.document(for: html, drawn: drawing, remote: remote, imageSchemes: imageSchemes), baseURL: nil)
+    }
+
+    /// The appearance the web view draws `drawing` in: light for an email in its own colours,
+    /// whatever the window's; otherwise the window's (nil).
+    static func appearance(for drawing: BodyDrawing) -> NSAppearance? {
+        drawing == .ownColours ? NSAppearance(named: .aqua) : nil
     }
 
     private static func compiledRuleList(_ remote: RemoteContent, imageSchemes: [String]) async throws -> WKContentRuleList {
@@ -131,9 +147,11 @@ final class BodyNavigationDelegate: NSObject, WKNavigationDelegate {
     }
 }
 
-/// The AppKit web view behind `MessageBodyView`.
+/// The AppKit web view behind `MessageBodyView`. It loads again when the body, its remote content
+/// or the way it is drawn changes, and keeps its place in the view tree while it does.
 private struct BodyWebView: NSViewRepresentable {
     let html: String
+    let drawing: BodyDrawing
     let remote: RemoteContent
     let openLink: (URL) -> Void
     @Binding var height: CGFloat
@@ -149,17 +167,24 @@ private struct BodyWebView: NSViewRepresentable {
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
-        guard context.coordinator.loadedHTML != html || context.coordinator.loadedRemote != remote else { return }
-        context.coordinator.loadedHTML = html
-        context.coordinator.loadedRemote = remote
+        let appearance = BodyWebKit.appearance(for: drawing)
+        if webView.appearance?.name != appearance?.name { webView.appearance = appearance }
+        let wanted = Coordinator.Loaded(html: html, drawing: drawing, remote: remote)
+        guard context.coordinator.loaded != wanted else { return }
+        context.coordinator.loaded = wanted
         let delegate = context.coordinator.delegate
-        Task { try? await BodyWebKit.load(html, remote: remote, in: webView, delegate: delegate) }
+        Task { try? await BodyWebKit.load(html, drawn: drawing, remote: remote, in: webView, delegate: delegate) }
     }
 
     final class Coordinator {
+        struct Loaded: Equatable {
+            let html: String
+            let drawing: BodyDrawing
+            let remote: RemoteContent
+        }
+
         let delegate: BodyNavigationDelegate
-        var loadedHTML: String?
-        var loadedRemote: RemoteContent?
+        var loaded: Loaded?
 
         init(delegate: BodyNavigationDelegate) {
             self.delegate = delegate

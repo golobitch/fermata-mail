@@ -59,6 +59,12 @@ struct MainWindow: View {
             let mode = CalendarViewMode.allCases.first(where: { $0.title.lowercased() == title }) {
             model.calendarNavigation.switchMode(mode, model.calendar)
         }
+        // `-message <id>` (Debug only): that message in the reading pane, for the bodies in
+        // `scripts/snapshots.sh` (DM5). One outside the list shows with no row selected.
+        if let id = UserDefaults.standard.string(forKey: "message").flatMap(UUID.init(uuidString:)),
+            model.messages.contains(where: { $0.id == id }) {
+            model.navigator.selectedMessageID = id
+        }
         #endif
     }
 }

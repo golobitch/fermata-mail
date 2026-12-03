@@ -27,7 +27,6 @@ struct ReadingPane: View {
                         header
                         if let card = pane.invite { InviteCard(card: card) }
                         messageBody
-                            .frame(maxWidth: 620, alignment: .leading)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -40,6 +39,8 @@ struct ReadingPane: View {
         }
     }
 
+    /// The body is at most 620 pt wide, as in the mock; an email in its own colours sits on a
+    /// light page of up to 640 (DarkOriginal.dc.html), which `MessageBodyView` sizes itself.
     @ViewBuilder private var messageBody: some View {
         switch pane.body {
         case .html(let html):
@@ -48,10 +49,13 @@ struct ReadingPane: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let message, remote == .blocked, RemoteContentDecision.hasRemoteContent(html) {
                     RemoteContentBar(message: message)
+                        .frame(maxWidth: 620, alignment: .leading)
                 }
                 MessageBodyView(html: html, remote: remote, inline: model.inlineParts[pane.messageID] ?? []) { url in NSWorkspace.shared.open(url) }
                 AttachmentChips(messageID: pane.messageID)
+                    .frame(maxWidth: 620, alignment: .leading)
             }
+            .frame(maxWidth: 640, alignment: .leading)
             .task(id: pane.messageID) {
                 // Task 2.7a: a body that shows images from its own parts gets them once.
                 guard model.inlineParts[pane.messageID] == nil, html.range(of: "cid:", options: .caseInsensitive) != nil,
@@ -69,8 +73,10 @@ struct ReadingPane: View {
                 }
                 AttachmentChips(messageID: pane.messageID)
             }
+            .frame(maxWidth: 620, alignment: .leading)
         case .loading:
             Text("Loading…").font(.system(size: 14)).foregroundStyle(Theme.secondary)
+                .frame(maxWidth: 620, alignment: .leading)
         }
     }
 

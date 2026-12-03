@@ -23,10 +23,13 @@ case "${2:-light}" in
 esac
 
 # Each screen: its name, then its launch options. Every launch has -screen, so none opens your
-# store. The Mail layout is pinned, since the saved choice is yours.
+# store. The Mail layout is pinned, since the saved choice is yours. mail-darkened and
+# mail-own-colours open the fixture set's plain email and its newsletter with -message.
 SCREENS=(
   "mail-split|-screen mail -mailLayout split"
   "mail-list|-screen mail -mailLayout list"
+  "mail-darkened|-screen mail -mailLayout split -message 00000004-0000-0000-0000-000000000011"
+  "mail-own-colours|-screen mail -mailLayout split -message 00000004-0000-0000-0000-000000000012"
   "calendar-week|-screen calendar -mailLayout split"
   "calendar-day|-screen calendar -calendarMode day -mailLayout split"
   "calendar-month|-screen calendar -calendarMode month -mailLayout split"
