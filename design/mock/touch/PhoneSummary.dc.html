@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPhone — a thread and its summary</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;color:#1D1D1F;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+a:hover{color:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding-top: 54px; display: flex; flex-direction: column; background: #FFFFFF; font-size: 17px; line-height: 1.35; overflow: hidden">
+    <div style="flex: none; height: 44px; padding: 0 6px; display: flex; align-items: center">
+      <a href="PhoneInbox.dc.html" style="height: 44px; padding: 0 10px 0 4px; display: flex; align-items: center; gap: 2px; color: {{accent}}">
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg>
+        Inbox
+      </a>
+      <span style="flex: 1"></span>
+      <button type="button" aria-label="Archive" style="width: 44px; height: 44px; border: 0; background: transparent; color: {{accent}}; cursor: pointer"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v3H4zM6 10v8a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-8M10 14h4"></path></svg></button>
+      <button type="button" aria-label="Snooze" style="width: 44px; height: 44px; border: 0; background: transparent; color: {{accent}}; cursor: pointer"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"></path></svg></button>
+    </div>
+    <div style="flex: 1; min-height: 0; overflow: hidden; padding: 4px 16px 0; display: flex; flex-direction: column; gap: 12px">
+      <h1 style="margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em">Pricing page copy</h1>
+      <div style="display: flex; align-items: center; gap: 10px">
+        <span style="flex: 1; min-width: 0; font-size: 13px; color: #5E5E63">6 messages · Luka, Hana and you · Work</span>
+        <button type="button" aria-pressed="{{ summaryPressed }}" onClick="{{ toggleSummary }}" style="flex: none; height: 44px; padding: 0 14px; display: flex; align-items: center; gap: 6px; border: 1px solid #D0D0D6; border-radius: 22px; background: {{ summaryButtonBg }}; color: {{ summaryButtonFg }}; font-size: 15px; font-weight: 600; cursor: pointer"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M5 12h10M5 17h6"></path></svg>{{ summaryLabel }}</button>
+      </div>
+      <sc-if value="{{ showSummary }}" hint-placeholder-val="{{ true }}">
+        <section aria-label="Summary" style="padding: 12px 14px; border: 1px solid #E3E3E7; border-radius: 16px; background: #F7F7F9; display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; align-items: center; gap: 8px">
+            <span style="flex: 1; font-size: 13px; font-weight: 600; color: #5E5E63">Summary of 6 messages</span>
+            <button type="button" aria-label="Hide the summary" onClick="{{ hideSummary }}" style="width: 44px; height: 44px; margin: -12px -12px -12px 0; border: 0; background: transparent; color: #5E5E63; cursor: pointer"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+          </div>
+          <sc-for list="{{ points }}" as="p" hint-placeholder-count="3">
+            <div style="display: flex; flex-direction: column; gap: 1px">
+              <span style="font-size: 13px; font-weight: 600">{{ p.label }}</span>
+              <span style="font-size: 15px">{{ p.text }}</span>
+            </div>
+          </sc-for>
+          <span style="font-size: 13px; color: #5E5E63">Written by the model on this iPhone. Nothing left it. A summary can be wrong; the messages below are the record.</span>
+        </section>
+      </sc-if>
+      <sc-if value="{{ isWorking }}" hint-placeholder-val="{{ false }}">
+        <div role="status" style="padding: 12px 14px; border: 1px solid #E3E3E7; border-radius: 16px; background: #F7F7F9; font-size: 15px; color: #5E5E63">Summarising 6 messages on this iPhone…</div>
+      </sc-if>
+      <sc-if value="{{ cannot }}" hint-placeholder-val="{{ false }}">
+        <div role="status" style="padding: 12px 14px; border: 1px solid #E3E3E7; border-radius: 16px; background: #F7F7F9; font-size: 15px; color: #5E5E63">{{ cannotLine }}</div>
+      </sc-if>
+      <button type="button" style="flex: none; min-height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border: 1px solid #E3E3E7; border-radius: 12px; background: #FFFFFF; font-size: 15px; text-align: left; cursor: pointer">
+        <span style="flex: 1">5 earlier messages</span>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5E5E63" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>
+      </button>
+      <div style="display: flex; align-items: center; gap: 10px">
+        <span aria-hidden="true" style="flex: none; width: 36px; height: 36px; border-radius: 50%; background: #E4E4EA; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600">LZ</span>
+        <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+          <span style="font-weight: 600">Luka Zupan</span>
+          <span style="font-size: 13px; color: #5E5E63">to you and Hana</span>
+        </span>
+        <span style="font-size: 13px; color: #5E5E63">09:15</span>
+      </div>
+      <p style="margin: 0">Went through the second draft. Two sections still read like a spec sheet: Limits and Add-ons.</p>
+      <p style="margin: 0">Can you rewrite those two by Wednesday? Then we publish on Thursday.</p>
+    </div>
+    <div style="flex: none; padding: 8px 16px 34px; display: flex; align-items: center; gap: 8px; border-top: 1px solid #E3E3E7">
+      <a href="PhoneCompose.dc.html" style="flex: 1; height: 44px; padding: 0 16px; display: flex; align-items: center; border-radius: 22px; background: #F0F0F3; color: #5E5E63">Reply to Luka and Hana</a>
+    </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"view":{"editor":"enum","default":"summary","options":["summary","ready","working","language","unavailable"]},"accent":{"editor":"color","default":"#0A7C86","options":["#0A7C86","#2F5BD0","#B4441C","#6B4FBB"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { view: null };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#0A7C86';
+    const view = this.state.view ?? this.props.view ?? 'summary';
+    const summary = {
+      showSummary: view === 'summary',
+      isWorking: view === 'working',
+      cannot: view === 'language' || view === 'unavailable',
+      cannotLine: view === 'language'
+        ? 'This thread is in Slovenian, which the model on this iPhone cannot summarise yet.'
+        : 'This iPhone has no model for summaries.',
+      summaryPressed: view === 'summary' ? 'true' : 'false',
+      summaryLabel: view === 'summary' ? 'Hide summary' : 'Summarise',
+      summaryButtonBg: view === 'summary' ? '#F0F0F3' : '#FFFFFF',
+      summaryButtonFg: view === 'summary' ? '#1D1D1F' : accent,
+      toggleSummary: () => this.setState({ view: view === 'summary' ? 'ready' : 'summary' }),
+      hideSummary: () => this.setState({ view: 'ready' }),
+      points: [
+        { label: 'Where it stands', text: 'Legal is fine with the second draft. Two sections, Limits and Add-ons, still need rewriting.' },
+        { label: 'Decided', text: 'A shorter headline, the plan table in two columns, and prices that match the contract.' },
+        { label: 'Asked of you', text: 'Rewrite Limits and Add-ons by Wednesday 2 December, so the page can be published on Thursday.' }
+      ]
+    };
+    return {
+      ...summary,
+      accent
+    };
+  }
+}
+</script>
+</body>
+</html>

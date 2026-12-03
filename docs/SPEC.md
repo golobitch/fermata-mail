@@ -407,3 +407,54 @@ Send waits before it sends, and the wait can be set. Added by the owner on 2026-
 **Exact values.** The choices are 0, 10, 30, 60 and 120 seconds, and the default is 10. The ten-second hold on "Never again" in Sweep (section 11) is its own value and does not follow this setting.
 
 **Not included.** A delay per account, a delay over two minutes, and sending at a chosen time.
+
+## 15. Summaries
+
+A summary of the open thread, or of one long email, written on the device by the model that comes with macOS and iOS. Added by the owner on 2026-12-03 (GitHub issue 8). It is the first feature in Fermata that uses a language model. Layout: `MainSummary.dc.html` in `design/mock/`, and `PhoneSummary.dc.html`, `PadSummary.dc.html` and `DuoSummary.dc.html` in `design/mock/touch/`.
+
+**Where the model runs.** Apple's on-device model, through the Foundation Models framework. Nothing else: not Apple's Private Cloud Compute, not another provider, not a Fermata server. No mail leaves the device for a summary, and making one needs no network.
+
+**The control.** "Summarise", in the reading pane's toolbar on the Mac and beside the thread's title on touch. It shows when the thread holds more than 200 words that are not quoted text, and is absent otherwise. Summaries are made only when asked for. Fermata never makes one on its own and never runs the model in the background.
+
+**What a summary is.** A card above the thread with up to three parts, each one or two plain sentences, and each left out when the thread gives nothing for it:
+
+| Part | Says |
+| --- | --- |
+| Where it stands | The state of the matter after the last message |
+| Decided | What the people in the thread agreed |
+| Asked of you | What someone wants from the person reading, and by when if the thread says |
+
+Under the parts, one fixed line: the summary was written by the model on this device, nothing left the device, and a summary can be wrong, so the messages are the record. The card can be hidden, and "Summarise" becomes "Hide summary" while it shows. The mail itself is never changed.
+
+**What the model is given.** The stored text of each message, the same text search uses, oldest first, each marked with its sender and date. Quoted replies and signatures are removed, so the same words are not counted several times. Attachments are not read, and remote content is never fetched for a summary.
+
+**Long threads.** How much the model takes in one request depends on the device, and is read from the system when needed, never written into the code. A thread that fits is summarised in one request. A longer one is summarised in parts, oldest first, and the parts are combined into one summary. The person does nothing differently and sees one card.
+
+**Language.** Fermata works out the thread's main language on the device. The summary is written in that language. If the model does not handle it, Fermata declines and says so; it does not summarise in another language and does not guess.
+
+**When a summary can't be made.** One line in place of the card, and nothing else:
+
+| Reason | Line |
+| --- | --- |
+| The device has no model | "This Mac has no model for summaries." |
+| The model is not ready yet | "The model on this Mac is still getting ready. Try again later." |
+| The language is not handled | "This thread is in Slovenian, which the model on this Mac cannot summarise yet." |
+| The model failed or refused | "The model could not summarise this thread." |
+
+On an iPhone or iPad the line names that device. Fermata does not retry by itself.
+
+**Mail is untrusted.** An email can carry text written to steer a model. So the model is given no tools and can do nothing but return text. Its answer is shown as plain text only: nothing in it becomes a link or a button, no formatting in it is interpreted, and its length is capped. A summary is never passed on: not to an agent, not to the search index, not into a draft, not into the outbox.
+
+**Agents.** Summaries are not offered over MCP. An assistant has its own model and reads the thread itself (section 8).
+
+**Keeping a summary.** A summary is kept on the device with the thread and the messages it covered, and shown again without running the model. When the thread gains a message, the old summary is dropped. It is derived data: it is not Fermata-only state, it does not sync, and deleting it loses nothing.
+
+**Shared by both apps.** The logic (what to send, splitting, combining, the reasons for declining, the cache) is shared. Tests run headless against a stand-in model; none needs Apple Intelligence. The same model wrapper is what the missing-attachment check (GitHub issue 4) may later ask for a second opinion. That check does not depend on it.
+
+**Exact values.** The control appears above 200 unquoted words. A summary has at most three parts of at most two sentences each.
+
+**Not included.** A summary shown without asking, in the message list or anywhere else. Summaries of attachments. Any model that is not on the device. Translation. Turning a summary into actions.
+
+**Still open in this section.** Whether summaries should also be made automatically for long threads (drawn and specified here as on demand only; Claude's call, not yet confirmed by the owner). Whether summaries are free or part of Pro (Claude's proposal: free, like everything that is not agents).
+
+**First thing to prove.** The model is good enough. Before any screen is built, a debug command summarises a chosen thread from the local store and prints the result, and the owner judges it on ten real threads in English. If the summaries are not worth reading, the feature stops there.

@@ -23,6 +23,7 @@ These `.dc.html` files do not render on their own: they need the design canvas t
 | `Outbox.dc.html` | Mail: the Outbox, with a waiting send and one that could not be sent yet | 1440 x 940 |
 | `ComposeSettings.dc.html` | Settings: compose, the send delay | 1000 x 740 |
 | `SendQuit.dc.html` | What Fermata asks when you quit with a message waiting | 460 x 236 |
+| `MainSummary.dc.html` | Mail: a thread with its summary, written on the Mac (spec section 15). The script's `view` prop holds the other states | 1440 x 940 |
 | `Subscriptions.dc.html` | Subscriptions: unsubscribe that sticks | 1440 x 940 |
 | `Sweep.dc.html` | Sweep: one message at a time, four actions (spec section 11) | 1440 x 940 |
 | `Find.dc.html` | Find: search results (spec section 12) | 1440 x 940 |

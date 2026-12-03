@@ -25,6 +25,7 @@ On the open Duo nothing sits on the fold: the divider between the two panes is t
 | `PhoneInbox.dc.html` | iPhone: unified inbox, with the Sweep banner and the search field | 390 x 844 |
 | `PhoneMessage.dc.html` | iPhone: message with an invitation and its clash | 390 x 844 |
 | `PhoneCompose.dc.html` | iPhone: reply with the free-times block | 390 x 844 |
+| `PhoneSummary.dc.html` | iPhone: a thread with its summary (spec section 15) | 390 x 844 |
 | `PhoneCalendar.dc.html` | iPhone: calendar, day | 390 x 844 |
 | `PhoneSweep.dc.html` | iPhone: Sweep (spec section 11) | 390 x 844 |
 | `PhoneFind.dc.html` | iPhone: Find (spec section 12) | 390 x 844 |
@@ -32,6 +33,7 @@ On the open Duo nothing sits on the fold: the divider between the two panes is t
 | `PhoneTabs.dc.html` | iPhone: the shared tab bar | 390 x 83 |
 | `PadMail.dc.html` | iPad: sidebar, list, message | 1180 x 820 |
 | `PadCompose.dc.html` | iPad: reply beside the calendar | 1180 x 820 |
+| `PadSummary.dc.html` | iPad: list, and a thread with its summary | 1180 x 820 |
 | `PadCalendar.dc.html` | iPad: work week, with the invitation to answer | 1180 x 820 |
 | `PadSweep.dc.html` | iPad: Sweep | 1180 x 820 |
 | `PadFind.dc.html` | iPad: Find, results and preview | 1180 x 820 |
@@ -40,6 +42,7 @@ On the open Duo nothing sits on the fold: the divider between the two panes is t
 | `DuoClosed.dc.html` | iPhone Duo closed: inbox on the outer screen | 466 x 678 |
 | `DuoMail.dc.html` | iPhone Duo open: list and message | 951 x 669 |
 | `DuoCompose.dc.html` | iPhone Duo open: reply beside the calendar | 951 x 669 |
+| `DuoSummary.dc.html` | iPhone Duo open: list, and a thread with its summary | 951 x 669 |
 | `DuoCalendar.dc.html` | iPhone Duo open: day and the invitation to answer | 951 x 669 |
 | `DuoSweep.dc.html` | iPhone Duo open: Sweep | 951 x 669 |
 | `DuoFind.dc.html` | iPhone Duo open: Find | 951 x 669 |
