@@ -40,8 +40,39 @@ a:hover{color:inherit}
 <main style="flex: 999 1 480px; min-width: 0; box-sizing: border-box; padding: 22px 28px 22px; display: flex; flex-direction: column; gap: 18px">
   <div style="display: flex; flex-direction: column; gap: 2px">
     <h1 style="margin: 0; font-size: 20px; font-weight: 700">Appearance</h1>
-    <span style="color: #5E5E63">How the Mail window is laid out.</span>
+    <span style="color: #5E5E63">How Fermata looks, and how the Mail window is laid out.</span>
   </div>
+
+  <section aria-label="Theme" style="display: flex; flex-direction: column; gap: 8px">
+    <h2 style="margin: 0; font-size: 11px; font-weight: 600; color: #5E5E63">Theme</h2>
+    <div role="group" aria-label="Theme" style="display: flex; flex-wrap: wrap; gap: 14px">
+      <sc-for list="{{themes}}" as="t" hint-placeholder-count="3">
+        <button type="button" aria-pressed="{{t.pressed}}" onClick="{{t.pick}}" style="flex: 1 1 180px; min-width: 0; padding: 12px; border: 2px solid {{t.edge}}; border-radius: 12px; background: #FFFFFF; display: flex; flex-direction: column; gap: 10px; text-align: left; cursor: pointer">
+          <span aria-hidden="true" style="height: 84px; border: 1px solid {{t.frame}}; border-radius: 8px; overflow: hidden; display: flex">
+            <sc-for list="{{t.halves}}" as="h" hint-placeholder-count="1">
+              <span style="flex: 1 1 0; min-width: 0; display: flex; background: {{h.win}}">
+                <span style="flex: 0 0 26%; background: {{h.side}}; border-right: 1px solid {{h.edge}}"></span>
+                <span style="flex: 1; min-width: 0; box-sizing: border-box; padding: 12px 10px; display: flex; flex-direction: column; gap: 6px">
+                  <span style="height: 5px; width: 60%; border-radius: 3px; background: {{h.strong}}"></span>
+                  <span style="height: 4px; border-radius: 2px; background: {{h.line}}"></span>
+                  <span style="height: 4px; width: 80%; border-radius: 2px; background: {{h.line}}"></span>
+                  <span style="margin-top: auto; align-self: flex-start; height: 10px; width: 36%; border-radius: 3px; background: {{h.accent}}"></span>
+                </span>
+              </span>
+            </sc-for>
+          </span>
+          <span style="display: flex; align-items: flex-start; gap: 10px">
+            <span aria-hidden="true" style="flex: none; margin-top: 1px; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; border: {{t.ring}}; background: #FFFFFF"></span>
+            <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+              <span style="font-weight: 600">{{t.label}}</span>
+              <span style="font-size: 12px; color: #5E5E63">{{t.sub}}</span>
+            </span>
+          </span>
+        </button>
+      </sc-for>
+    </div>
+    <span style="font-size: 12px; color: #5E5E63">In dark, emails that set no colours of their own are darkened, and designed emails keep theirs. Any email can be switched to its original colours from the message.</span>
+  </section>
 
   <section aria-label="Mail layout" style="display: flex; flex-direction: column; gap: 8px">
     <h2 style="margin: 0; font-size: 11px; font-weight: 600; color: #5E5E63">Mail layout</h2>
@@ -131,7 +162,7 @@ a:hover{color:inherit}
 class Component extends DCLogic {
   constructor(props) {
     super(props);
-    this.state = { layout: 'split' };
+    this.state = { layout: 'split', theme: 'system' };
   }
   renderVals() {
     const accent = this.props.accent ?? '#0A7C86';
@@ -143,9 +174,27 @@ class Component extends DCLogic {
       soft: on ? '#FFFFFF' : '#DCDCE1',
       subject
     });
+    /*fixed*/
+    const LIGHT = { win: '#FFFFFF', side: '#ECECEE', edge: '#D9D9DE', line: '#DCDCE1', strong: '#5E5E63', accent: accent };
+    const DARK = { win: '#1C1C1E', side: '#262628', edge: '#38383B', line: '#4A4A4F', strong: '#A6A6AD', accent: accent };
+    /*end fixed*/
+    const theme = this.state.theme;
+    const themes = [
+      { id: 'system', label: 'System', sub: 'Follows your Mac, and changes with it.', halves: [LIGHT, DARK] },
+      { id: 'light', label: 'Light', sub: 'Always light.', halves: [LIGHT] },
+      { id: 'dark', label: 'Dark', sub: 'Always dark.', halves: [DARK] }
+    ].map((t) => ({
+      ...t,
+      pressed: t.id === theme ? 'true' : 'false',
+      edge: t.id === theme ? accent : '#E3E3E7',
+      frame: '#D9D9DE',
+      ring: t.id === theme ? '5px solid ' + accent : '1.5px solid #8E8E96',
+      pick: () => this.setState({ theme: t.id })
+    }));
     const subjects = ['22%', '26%', '18%', '24%', '30%', '20%', '27%', '16%', '23%', '25%'];
     return {
       accent,
+      themes,
       sections: ['Calendar', 'Signatures', 'Rules', 'Notifications', 'Privacy', 'Shortcuts'],
       backHref: split ? 'Main.dc.html' : 'MainCompact.dc.html',
       splitPressed: split ? 'true' : 'false',
