@@ -14,7 +14,8 @@ struct ComposeFields: View {
         VStack(spacing: 0) {
             row("From") {
                 RoundedRectangle(cornerRadius: 3)
-                    .fill(Color(hex: compose.fromOptions.first { $0.id == compose.fromAccountID }?.colorHex ?? AccountColours.unknown))
+                    .fill(Color(account: compose.fromOptions.first { $0.id == compose.fromAccountID }?.colorHex ?? AccountColours.unknown,
+                                in: .light))
                     .frame(width: 9, height: 9)
                 Picker("From", selection: $compose.fromAccountID) {
                     ForEach(compose.fromOptions) { option in

@@ -29,7 +29,7 @@ struct SubscriptionRow: View {
             }
             .frame(minWidth: 200, maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 5) {
-                RoundedRectangle(cornerRadius: 2).fill(Color(hex: row.accountColorHex)).frame(width: 8, height: 8)
+                RoundedRectangle(cornerRadius: 2).fill(Color(account: row.accountColorHex, in: .light)).frame(width: 8, height: 8)
                 Text(row.accountLabel).font(.system(size: 12)).lineLimit(1)
             }
             .frame(width: SubscriptionColumns.account, alignment: .leading)

@@ -50,7 +50,7 @@ final class MessageCellView: NSTableCellView {
         mailLayout = layout
         sender.stringValue = item.sender
         account.stringValue = item.accountLabel
-        accountSwatch.layer?.backgroundColor = NSColor(hex: item.accountColorHex).cgColor
+        accountSwatch.layer?.backgroundColor = NSColor(account: item.accountColorHex, in: .light).cgColor
         time.stringValue = item.timeLabel
         subject.stringValue = item.subject
         snippet.stringValue = item.snippet

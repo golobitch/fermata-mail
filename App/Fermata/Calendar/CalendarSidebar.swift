@@ -67,7 +67,7 @@ struct CalendarSidebar: View {
             Text(model.calendars[index].name).font(Theme.body)
         }
         .toggleStyle(.checkbox)
-        .tint(Color(hex: model.calendars[index].colorHex))
+        .tint(Color(account: model.calendars[index].colorHex, in: .light))
         .padding(.horizontal, 8)
         .frame(height: 26)
     }

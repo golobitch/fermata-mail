@@ -115,7 +115,7 @@ struct MailSidebar: View {
     private func accountRow(_ account: Account, unread: Int, isSelected: Bool) -> some View {
         LinkButton(link: .mailbox(.account(account.id))) {
             HStack(spacing: 9) {
-                RoundedRectangle(cornerRadius: 3).fill(Color(hex: account.colorHex)).frame(width: 10, height: 10)
+                RoundedRectangle(cornerRadius: 3).fill(Color(account: account.colorHex, in: .light)).frame(width: 10, height: 10)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(account.displayName).font(Theme.body).foregroundStyle(Theme.text)
                     Text(account.provider == .standards ? "\(account.serviceName) · IMAP" : account.serviceName)

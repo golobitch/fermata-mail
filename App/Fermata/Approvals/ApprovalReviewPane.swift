@@ -133,6 +133,6 @@ extension Theme {
     /// The colour of the account whose From label is "Work — Google Workspace".
     static func accountColour(named label: String, in model: AppModel) -> Color {
         let name = label.components(separatedBy: " — ").first ?? label
-        return Color(hex: model.accounts.first { $0.displayName == name }?.colorHex ?? AccountColours.unknown)
+        return Color(account: model.accounts.first { $0.displayName == name }?.colorHex ?? AccountColours.unknown, in: .light)
     }
 }

@@ -43,7 +43,7 @@ struct TimeGrid: View {
                             .background(column.isToday ? Theme.accent : .clear, in: Capsule())
                     }
                     ForEach(Array(column.allDay.enumerated()), id: \.offset) { _, item in
-                        let tint = Theme.eventTint(item.colorHex)
+                        let tint = Theme.eventTint(item.colorHex, in: .light)
                         Text(item.title)
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(tint.text)
@@ -141,7 +141,7 @@ private struct EventBlock: View {
 
     private var colours: (background: Color, text: Color) {
         switch event.style {
-        case .calendar(let hex): Theme.eventTint(hex)
+        case .calendar(let hex): Theme.eventTint(hex, in: .light)
         case .invite, .suggestion: (Theme.elevated, Theme.text)
         }
     }

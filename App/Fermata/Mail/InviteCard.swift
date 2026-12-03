@@ -107,7 +107,7 @@ private struct TimelineBlockView: View {
     var body: some View {
         switch block.kind {
         case .event(let title, let colorHex):
-            let tint = Theme.eventTint(colorHex)
+            let tint = Theme.eventTint(colorHex, in: .light)
             label(title, weight: .semibold, colour: tint.text)
                 .background(tint.background, in: RoundedRectangle(cornerRadius: 6))
         case .invite:

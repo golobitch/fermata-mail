@@ -59,7 +59,7 @@ struct TodayRail: View {
                             .font(.system(size: 12).monospacedDigit())
                             .foregroundStyle(Theme.secondary)
                             .frame(width: 38, alignment: .leading)
-                        RoundedRectangle(cornerRadius: 2).fill(Color(hex: item.colorHex)).frame(width: 3)
+                        RoundedRectangle(cornerRadius: 2).fill(Color(account: item.colorHex, in: .light)).frame(width: 3)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(item.title).font(Theme.body)
                             Text(item.meta).font(Theme.label).foregroundStyle(Theme.secondary)

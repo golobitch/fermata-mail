@@ -152,7 +152,7 @@ struct AccountsSettings: View {
     private func row<Toggles: View>(colorHex: String, label: String, meta: String, detail: String? = nil, status: String,
                                     @ViewBuilder toggles: () -> Toggles) -> some View {
         HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 4).fill(Color(hex: colorHex)).frame(width: 12, height: 12)
+            RoundedRectangle(cornerRadius: 4).fill(Color(account: colorHex, in: .light)).frame(width: 12, height: 12)
             VStack(alignment: .leading, spacing: 0) {
                 Text(label).font(.system(size: 13, weight: .semibold))
                 Text(meta).font(.system(size: 12)).foregroundStyle(Theme.secondary)

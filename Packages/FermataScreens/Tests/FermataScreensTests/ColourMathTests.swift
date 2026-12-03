@@ -1,8 +1,8 @@
 import Testing
 @testable import FermataScreens
 
-/// Dark mode, DM1: reading the colours mail writes, and the measures the body rule needs
-/// (relative luminance, OKLab chroma). DM3 adds the way back from OKLCH.
+/// Dark mode, DM1 and DM3: reading the colours mail writes, the measures the body rule needs
+/// (relative luminance, OKLab chroma), contrast, and the way back from OKLCH to sRGB.
 struct ColourMathTests {
     @Test(arguments: [
         ("#FFF", rgba(255, 255, 255)),
@@ -69,6 +69,42 @@ struct ColourMathTests {
         #expect(abs(blue.chroma - 0.3132) < 1e-3)
     }
 
+    /// OKLCH values from CSS Color 4's examples.
+    @Test(arguments: [
+        (rgba(255, 0, 0), 0.62796, 0.25768, 29.234),
+        (rgba(0, 0, 255), 0.45201, 0.31321, 264.052),
+        (rgba(0, 128, 0), 0.51975, 0.17686, 142.495),
+    ])
+    func oklch(_ colour: RGBA, _ lightness: Double, _ chroma: Double, _ hue: Double) {
+        let lab = ColourMath.oklab(of: colour)
+        #expect(abs(lab.lightness - lightness) < 1e-4)
+        #expect(abs(lab.chroma - chroma) < 1e-4)
+        #expect(abs(lab.hue - hue) < 0.01)
+    }
+
+    /// sRGB to OKLab and back gives the colour it started from, by way of OKLCH too.
+    @Test(arguments: [rgba(255, 255, 255), rgba(0, 0, 0), rgba(28, 28, 30), rgba(59, 111, 224), rgba(240, 154, 26),
+                      rgba(91, 42, 134), rgba(10, 124, 134), rgba(255, 0, 0), rgba(0, 255, 255)])
+    func roundTrips(_ colour: RGBA) throws {
+        let lab = ColourMath.oklab(of: colour)
+        try Self.expectClose(ColourMath.srgb(fitting: lab), colour, within: 1e-5)
+        try Self.expectClose(ColourMath.srgb(fitting: OKLab(lightness: lab.lightness, chroma: lab.chroma, hue: lab.hue)), colour,
+                             within: 1e-5)
+    }
+
+    /// A colour outside sRGB keeps its lightness and hue, and loses only as much chroma as it must.
+    @Test func fittingLowersChromaOnlyAsFarAsItMust() {
+        for hue in stride(from: 0.0, to: 360, by: 10) {
+            let wanted = OKLab(lightness: 0.67, chroma: 0.4, hue: hue)
+            #expect(ColourMath.srgb(of: wanted) == nil, "hue \(hue): chroma 0.4 lies outside sRGB")
+            let fitted = ColourMath.oklab(of: ColourMath.srgb(fitting: wanted))
+            #expect(abs(fitted.lightness - 0.67) < 1e-4, "hue \(hue): lightness \(fitted.lightness)")
+            #expect(hueDifference(fitted.hue, hue) < 0.1, "hue \(hue): turned to \(fitted.hue)")
+            let more = OKLab(lightness: 0.67, chroma: fitted.chroma + 0.001, hue: hue)
+            #expect(ColourMath.srgb(of: more) == nil, "hue \(hue): chroma \(fitted.chroma) could have been higher")
+        }
+    }
+
     /// WCAG 2's contrast ratio, the same whichever colour comes first.
     @Test func contrast() {
         #expect(abs(ColourMath.contrast(rgba(0, 0, 0), rgba(255, 255, 255)) - 21) < 1e-9)
@@ -85,11 +121,12 @@ struct ColourMathTests {
         try Self.expectClose(rgba(27, 42, 74).flattened(onto: white), rgba(27, 42, 74))
     }
 
-    static func expectClose(_ actual: RGBA?, _ expected: RGBA, sourceLocation: SourceLocation = #_sourceLocation) throws {
+    static func expectClose(_ actual: RGBA?, _ expected: RGBA, within tolerance: Double = 1e-6,
+                            sourceLocation: SourceLocation = #_sourceLocation) throws {
         let actual = try #require(actual, sourceLocation: sourceLocation)
         let components = [(actual.red, expected.red), (actual.green, expected.green), (actual.blue, expected.blue),
                           (actual.alpha, expected.alpha)]
-        #expect(components.allSatisfy { abs($0 - $1) < 1e-6 }, "\(actual) is not \(expected)", sourceLocation: sourceLocation)
+        #expect(components.allSatisfy { abs($0 - $1) < tolerance }, "\(actual) is not \(expected)", sourceLocation: sourceLocation)
     }
 }
 
