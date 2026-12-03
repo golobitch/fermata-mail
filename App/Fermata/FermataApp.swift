@@ -15,6 +15,10 @@ struct FermataApp: App {
     @State private var updates = Updates()
 
     init() {
+        #if DEBUG
+        // Before anything opens the store, which would migrate it.
+        DebugBodyReport.runIfRequested { try Self.databaseURL(creatingFolder: false) }
+        #endif
         let options = LaunchOptions()
         let model: AppModel
         do {
@@ -72,11 +76,13 @@ struct FermataApp: App {
         }
     }
 
-    /// Application Support/Fermata/fermata.sqlite, inside the app's container.
-    private static func databaseURL() throws -> URL {
-        let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+    /// Application Support/Fermata/fermata.sqlite, inside the app's container. The body report
+    /// only reads it, so it creates no folder.
+    private static func databaseURL(creatingFolder: Bool = true) throws -> URL {
+        let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil,
+                                                  create: creatingFolder)
         let folder = support.appending(path: "Fermata", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if creatingFolder { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         return folder.appending(path: "fermata.sqlite")
     }
 
