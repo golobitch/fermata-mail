@@ -14,7 +14,7 @@
 
 This is the master plan: phases, tasks, the interfaces between them, and the check that ends each phase. The spec covers several subsystems, so step-level plans are written one phase at a time, at the start of that phase, into `docs/plans/phase-N-<name>.md`. Later phases depend on findings from earlier ones (the IMAP library, EventKit, the MCP SDK), so writing their steps now would be guessing.
 
-Do not start a phase until the one before passes its "Done when".
+Do not start a phase until the one before passes its "Done when". The one exception so far: phase 3 started before phase 2's sign-off, at the owner's request (2026-12-03).
 
 ## Global Constraints
 
@@ -197,11 +197,11 @@ public enum ToolCatalog {
 - [x] **1.7 Search.** FTS5 index over subject, sender, body text. Proof: query tests.
 - [x] **1.8 Wire the Mail screen to the store.** Replace fixtures with store observation. HTML rendering in a web view with scripts off and remote content blocked. Proof: a test page with a script and a remote image renders neither.
 - [x] **1.9 Add iCloud account flow.** Accounts settings: email plus app-specific password, stored in Keychain, first sync with progress. A "resync this mailbox" command.
-- [ ] **1.10 Ask both Workspace admins** whether the OAuth client will be allowed. Not code; blocks phase 3.
+- [x] **1.10 Ask both Workspace admins** whether the OAuth client will be allowed. Not code; blocks phase 3. The owner confirmed on 2026-12-03 that both allow it.
 
 **Done when:** the whole iCloud mailbox is synced, survives a restart, and search finds an old message with the network off.
 
-**Status:** passed and signed off by the owner on 2026-12-01 (see the step plan's "Done-when result"). Task 1.10 carries over; it blocks phase 3.
+**Status:** passed and signed off by the owner on 2026-12-01 (see the step plan's "Done-when result"). Task 1.10, carried over, was answered on 2026-12-03.
 
 ## Phase 2: Mail actions and Compose
 
@@ -220,13 +220,15 @@ public enum ToolCatalog {
 
 **Done when:** one full day of iCloud mail is handled in Fermata only, and actions taken with the network off apply after reconnecting.
 
-**Status:** built, tested and merged to `main` on 2026-12-02; the owner's live checks are still to run (see the step plan's "Done-when check").
+**Status:** built, tested and merged to `main` on 2026-12-02. On 2026-12-03 the owner moved its live checks and sign-off to after phase 3: most of their mail is in Google Workspace, so a day of mail in Fermata needs the Google accounts (see the step plan's "Done-when check").
 
 ## Phase 3: Google backend
 
 **Goal:** Both work accounts in the unified inbox.
 
-**Blocked until:** task 1.10 has a yes from each admin (or a decision to proceed with one).
+**Step plan:** [`docs/plans/phase-3-google.md`](docs/plans/phase-3-google.md)
+
+**Started** before phase 2's sign-off, at the owner's request (2026-12-03). Task 1.10 is answered: both Workspaces allow the OAuth client.
 
 - [ ] **3.1 Google Cloud project.** External, Testing, both addresses as test users; record client ID handling in `docs/plans/phase-3-*.md`.
 - [ ] **3.2 OAuth.** `ASWebAuthenticationSession` with PKCE, token refresh, tokens in Keychain. Proof: token-refresh tests with a stub server; **RF-3** for Google (a 400 `invalid_grant` on refresh sets `needsSignIn`).
