@@ -114,6 +114,23 @@ struct BodyAppearanceTests {
         #expect(pane.contentView.bounds.origin.y == 600)
     }
 
+    /// DM5 fix round 4, ruling D: a web view the pane keeps for another message's body loads that
+    /// body, even one that differs only where Swift's `==` takes two strings as one, as ";" and
+    /// U+037E in a style. WebKit reads them apart: the second paragraph sets no background.
+    @Test func aKeptWebViewLoadsABodyThatDiffersInItsBytes() async throws {
+        let first = #"<p id="x" style="color:#000;background-color:#ffff00">Minutes attached.</p>"#
+        let second = "<p id=\"x\" style=\"color:#000\u{37E}background-color:#ffff00\">Minutes attached.</p>"
+        #expect(first == second, "one string to Swift")
+        let holder = HeldBody.Holder(messageID: 1, html: first)
+        let shown = try Shown(HeldBody(holder: holder), in: .aqua)
+        let background = "getComputedStyle(document.getElementById('x')).backgroundColor"
+        #expect(try await shown.value(background, becomes: "rgb(255, 255, 0)"))
+        holder.messageID = 2
+        holder.html = second
+        #expect(try await shown.value(background, becomes: Self.transparent), "the second body is loaded")
+        #expect(try shown.currentWebView() === shown.webView)
+    }
+
     static let pageBackground = "getComputedStyle(document.documentElement).backgroundColor"
     static let transparent = "rgba(0, 0, 0, 0)"
 
@@ -210,6 +227,29 @@ struct BodyAppearanceTests {
 
         static func descendants(of view: NSView) -> [NSView] {
             view.subviews.flatMap { [$0] + descendants(of: $0) }
+        }
+    }
+}
+
+/// A message and its body, which a test changes while they are shown, as the reading pane
+/// changes them when another message is picked: the same body view, given the new HTML.
+private struct HeldBody: View {
+    @Observable final class Holder {
+        var messageID: Int
+        var html: String
+
+        init(messageID: Int, html: String) {
+            self.messageID = messageID
+            self.html = html
+        }
+    }
+
+    let holder: Holder
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text("Message \(holder.messageID)")
+            MessageBodyView(html: holder.html) { url in NSWorkspace.shared.open(url) }
         }
     }
 }

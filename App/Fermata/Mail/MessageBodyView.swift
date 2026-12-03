@@ -12,20 +12,41 @@ import WebKit
 /// changes it prepares the body again and reloads it in the same web view, so the pane around it
 /// keeps its scroll position.
 struct MessageBodyView: View {
-    let html: String
-    var remote: RemoteContent = .blocked
-    var inline: [InlinePart] = []
+    /// The body by its bytes, so a body the pane gives it in place of another is drawn, however
+    /// alike Swift finds the two (`ExactHTML`).
+    private let document: ExactHTML
+    let remote: RemoteContent
+    let inline: [InlinePart]
     let openLink: (URL) -> Void
     @Environment(\.colorScheme) private var colorScheme
     @State private var height: CGFloat = 120
 
+    init(html: String, remote: RemoteContent = .blocked, inline: [InlinePart] = [], openLink: @escaping (URL) -> Void) {
+        document = ExactHTML(html: html)
+        self.remote = remote
+        self.inline = inline
+        self.openLink = openLink
+    }
+
     var body: some View {
+        let html = document.html
         let drawing = BodyDrawing(ofSanitisedHTML: html, in: Appearance(colorScheme))
         OwnColoursPage(isOn: drawing == .ownColours) {
-            BodyWebView(html: BodyPolicy.inliningImages(in: html, parts: inline), drawing: drawing, remote: remote,
+            BodyWebView(document: ExactHTML(html: BodyPolicy.inliningImages(in: html, parts: inline)), drawing: drawing, remote: remote,
                         openLink: openLink, height: $height)
                 .frame(height: height)
         }
+    }
+}
+
+/// A body's HTML, the same as another only byte for byte (DM5 fix round 4, ruling D). Swift's `==`
+/// takes two bodies the browser reads apart, ";" and U+037E in a style among them, as one; so
+/// would SwiftUI, comparing a view's strings, and the web view would keep the body before.
+private struct ExactHTML: Equatable {
+    let html: String
+
+    static func == (first: ExactHTML, second: ExactHTML) -> Bool {
+        first.html.utf8.elementsEqual(second.html.utf8)
     }
 }
 
@@ -150,7 +171,7 @@ final class BodyNavigationDelegate: NSObject, WKNavigationDelegate {
 /// The AppKit web view behind `MessageBodyView`. It loads again when the body, its remote content
 /// or the way it is drawn changes, and keeps its place in the view tree while it does.
 private struct BodyWebView: NSViewRepresentable {
-    let html: String
+    let document: ExactHTML
     let drawing: BodyDrawing
     let remote: RemoteContent
     let openLink: (URL) -> Void
@@ -169,16 +190,17 @@ private struct BodyWebView: NSViewRepresentable {
     func updateNSView(_ webView: WKWebView, context: Context) {
         let appearance = BodyWebKit.appearance(for: drawing)
         if webView.appearance?.name != appearance?.name { webView.appearance = appearance }
-        let wanted = Coordinator.Loaded(html: html, drawing: drawing, remote: remote)
+        let wanted = Coordinator.Loaded(document: document, drawing: drawing, remote: remote)
         guard context.coordinator.loaded != wanted else { return }
         context.coordinator.loaded = wanted
         let delegate = context.coordinator.delegate
-        Task { try? await BodyWebKit.load(html, drawn: drawing, remote: remote, in: webView, delegate: delegate) }
+        Task { try? await BodyWebKit.load(document.html, drawn: drawing, remote: remote, in: webView, delegate: delegate) }
     }
 
     final class Coordinator {
+        /// What the web view last loaded, the document by its bytes (`ExactHTML`).
         struct Loaded: Equatable {
-            let html: String
+            let document: ExactHTML
             let drawing: BodyDrawing
             let remote: RemoteContent
         }
