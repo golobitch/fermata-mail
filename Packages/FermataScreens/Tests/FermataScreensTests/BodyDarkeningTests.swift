@@ -673,6 +673,19 @@ struct BodyDarkeningTests {
         #expect(darkened.contains(#"<b style="color:inherit !important">b</b>"#), "\(darkened)")
     }
 
+    /// Round 3: the last body darkened is remembered by its bytes. U+226E and "<" with a combining
+    /// U+0338 are one string to Swift's `==`, but not to the browser.
+    @Test func theLastBodyIsRememberedByItsBytes() throws {
+        let composed = "<p style=\"color:#000\">a \u{226E} b</p>"
+        let decomposed = "<p style=\"color:#000\">a <\u{338} b</p>"
+        #expect(composed == decomposed)
+        let expected = Array("<p style=\"color:\(text.cssHex)\">a <\u{338} b</p>".utf8)
+        for _ in 0..<20 {
+            _ = BodyDarkening.darkened(composed)
+            #expect(try #require(BodyDarkening.darkened(decomposed)).utf8.elementsEqual(expected))
+        }
+    }
+
     /// Every colour written in `html`'s style attributes and colour attributes, in order.
     static func colours(in html: String) -> [RGBA] {
         html.matches(of: /(?:color:|color=")(#[0-9A-Fa-f]{6})/).compactMap { RGBA(css: String($0.1)) }

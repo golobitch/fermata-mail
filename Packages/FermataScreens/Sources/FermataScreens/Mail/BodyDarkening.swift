@@ -36,7 +36,9 @@ public nonisolated enum BodyDarkening {
     /// browser keeps, or a change that would have to be made where it can't be. Nil too if what it
     /// wrote doesn't read back as the email's own markup but for colours.
     public static func darkened(_ html: String) -> String? {
-        let cached: String?? = last.withLock { $0.flatMap { $0.html == html ? .some($0.darkened) : nil } }
+        // By its bytes: Swift's `==` takes canonically equivalent bodies, which the browser reads
+        // apart ("≮" and "<" with a combining U+0338), as one (DM5 fix round 3).
+        let cached: String?? = last.withLock { $0.flatMap { $0.html.utf8.elementsEqual(html.utf8) ? .some($0.darkened) : nil } }
         if let cached { return cached }
         let darkened = verified(html, rewritten: rewrite(html))
         last.withLock { $0 = (html, darkened) }
