@@ -11,6 +11,8 @@ struct MailActionsTests {
         let model: AppModel
         let account: Account
         let messageID: Message.ID
+        /// Every message, in the order the store was given them.
+        let messageIDs: [Message.ID]
         var store: MailStore { test.controller.store }
 
         func queued() throws -> [OutboxAction.Kind] {
@@ -18,8 +20,8 @@ struct MailActionsTests {
         }
     }
 
-    /// Store mode with one account, its INBOX and Archive, and one message in INBOX.
-    static func setUp(read: Bool = false) throws -> Setup {
+    /// Store mode with one account, its INBOX and Archive, and `count` messages in INBOX.
+    static func setUp(read: Bool = false, count: Int = 1) throws -> Setup {
         let test = try TestController()
         let store = test.controller.store
         let account = iCloudAccount()
@@ -27,17 +29,21 @@ struct MailActionsTests {
         let inbox = Mailbox(id: UUID(), accountID: account.id, name: "INBOX", role: .inbox, providerID: "INBOX", unreadCount: 0)
         let archive = Mailbox(id: UUID(), accountID: account.id, name: "Archive", role: .archive, providerID: "Archive", unreadCount: 0)
         try store.saveMailboxes([inbox, archive], for: account.id)
-        let incoming = IncomingMessage(
-            remoteUID: "i-1", messageIDHeader: "<one@icloud.test>", inReplyTo: nil, references: [], providerThreadID: nil,
-            from: EmailAddress(name: "Ana Novak", address: "ana@icloud.test"), to: [], cc: [], subject: "Q1 roadmap review",
-            snippet: "", date: Date(), isRead: read, isFlagged: false, listUnsubscribe: nil, listUnsubscribePost: nil,
-            listID: nil, authentication: nil)
-        try store.apply(MailboxChanges(accountID: account.id, mailboxID: inbox.id, upserted: [incoming], removedRemoteUIDs: [],
+        let incoming = (1...count).map { number in
+            IncomingMessage(
+                remoteUID: "i-\(number)", messageIDHeader: "<\(number)@icloud.test>", inReplyTo: nil, references: [],
+                providerThreadID: nil, from: EmailAddress(name: "Ana Novak", address: "ana@icloud.test"), to: [], cc: [],
+                subject: number == 1 ? "Q1 roadmap review" : "Message \(number)", snippet: "",
+                date: Date().addingTimeInterval(TimeInterval(-60 * number)), isRead: read, isFlagged: false,
+                listUnsubscribe: nil, listUnsubscribePost: nil, listID: nil, authentication: nil)
+        }
+        try store.apply(MailboxChanges(accountID: account.id, mailboxID: inbox.id, upserted: incoming, removedRemoteUIDs: [],
                                        cursor: "c1", resyncGeneration: nil, finishesResync: false))
         let model = try fixtureModel()
         model.syncController = test.controller
         model.apply(try store.snapshot())
-        return Setup(test: test, model: model, account: account, messageID: try #require(model.messages.first).id)
+        let ids = incoming.compactMap { message in model.messages.first { $0.subject == message.subject }?.id }
+        return Setup(test: test, model: model, account: account, messageID: try #require(ids.first), messageIDs: ids)
     }
 
     @Test func archiveEnqueuesOneActionAndUpdatesTheList() throws {

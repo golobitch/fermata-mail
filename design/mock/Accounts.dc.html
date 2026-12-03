@@ -24,7 +24,9 @@ a:hover{color:inherit}
     <span style="width: 12px; height: 12px; border-radius: 50%; background: #28C840"></span>
   </div>
   <div style="margin: 0 8px 8px; font-size: 11px; font-weight: 600; color: #5E5E63">Settings</div>
-  <sc-for list="{{sections}}" as="s" hint-placeholder-count="8">
+  <button type="button" style="display: flex; align-items: center; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; text-align: left; cursor: pointer">General</button>
+  <a href="Appearance.dc.html" style="display: flex; align-items: center; height: 28px; padding: 0 8px; border-radius: 6px">Appearance</a>
+  <sc-for list="{{sections}}" as="s" hint-placeholder-count="7">
     <button type="button" style="display: flex; align-items: center; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: {{s.bg}}; font-weight: {{s.weight}}; text-align: left; cursor: pointer">{{s.label}}</button>
   </sc-for>
   <a href="Agents.dc.html" style="display: flex; align-items: center; height: 28px; padding: 0 8px; border-radius: 6px">Agents</a>
@@ -93,7 +95,7 @@ a:hover{color:inherit}
 class Component extends DCLogic {
   renderVals() {
     const accent = this.props.accent ?? '#0A7C86';
-    const sections = ['General', 'Accounts', 'Calendar', 'Signatures', 'Rules', 'Notifications', 'Privacy', 'Shortcuts'].map((label) => ({
+    const sections = ['Accounts', 'Calendar', 'Signatures', 'Rules', 'Notifications', 'Privacy', 'Shortcuts'].map((label) => ({
       label, bg: label === 'Accounts' ? '#D3D3D9' : 'transparent', weight: label === 'Accounts' ? 600 : 400
     }));
     const sync = (mail, cal, contacts) => [{ label: 'Mail', on: mail }, { label: 'Calendar', on: cal }, { label: 'Contacts', on: contacts }];

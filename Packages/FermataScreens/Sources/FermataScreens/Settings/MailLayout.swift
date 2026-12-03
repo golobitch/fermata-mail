@@ -1,0 +1,86 @@
+import Foundation
+import Observation
+
+/// The Mail screen's two layouts (spec section 6, decided by the owner on 2026-12-03).
+public nonisolated enum MailLayout: String, CaseIterable, Hashable, Sendable {
+    /// The list beside the reading pane (Main.dc.html).
+    case split
+    /// One line per message across the window; an opened message takes the list's place
+    /// (MainCompact.dc.html).
+    case list
+
+    /// The card's name in Settings › Appearance (Appearance.dc.html).
+    public var title: String {
+        switch self {
+        case .split: "Split"
+        case .list: "List only"
+        }
+    }
+
+    /// The line under the card's name.
+    public var summary: String {
+        switch self {
+        case .split: "The list beside the open email. Each email shows its sender, subject and first line."
+        case .list: "One line per email, so more fit on screen. Opening an email takes the place of the list."
+        }
+    }
+
+    /// The note under both cards while this layout is chosen.
+    public var settingsNote: String {
+        let note = "Applies to every mailbox. The Today rail stays on the right in both layouts."
+        switch self {
+        case .split: return note
+        case .list: return note + " Back to mail now opens the list."
+        }
+    }
+}
+
+/// Where preferences are kept. The app passes `UserDefaultsPreferenceStore`; tests pass
+/// `MemoryPreferenceStore`, so no test reads or writes the app's real defaults.
+public protocol PreferenceStore: AnyObject {
+    func string(forKey key: String) -> String?
+    func set(_ value: String, forKey key: String)
+}
+
+public final class UserDefaultsPreferenceStore: PreferenceStore {
+    private let defaults: UserDefaults
+
+    public init(_ defaults: UserDefaults) {
+        self.defaults = defaults
+    }
+
+    public func string(forKey key: String) -> String? { defaults.string(forKey: key) }
+    public func set(_ value: String, forKey key: String) { defaults.set(value, forKey: key) }
+}
+
+public final class MemoryPreferenceStore: PreferenceStore {
+    public private(set) var values: [String: String]
+
+    public init(_ values: [String: String] = [:]) {
+        self.values = values
+    }
+
+    public func string(forKey key: String) -> String? { values[key] }
+    public func set(_ value: String, forKey key: String) { values[key] = value }
+}
+
+/// How the app looks, as opposed to what it holds: kept in UserDefaults on this Mac, never in
+/// the store, and not synced (spec section 9, "Mail layout").
+@Observable public final class AppPreferences {
+    static let mailLayoutKey = "appearance.mailLayout"
+
+    @ObservationIgnored private let store: PreferenceStore
+
+    /// Split unless List only was chosen. Saved as soon as it changes.
+    public var mailLayout: MailLayout {
+        didSet { store.set(mailLayout.rawValue, forKey: Self.mailLayoutKey) }
+    }
+
+    /// `forcedMailLayout` (the `-mailLayout` launch option) is shown for this run and not saved.
+    public init(store: PreferenceStore, forcedMailLayout: MailLayout? = nil) {
+        self.store = store
+        mailLayout = forcedMailLayout
+            ?? store.string(forKey: Self.mailLayoutKey).flatMap(MailLayout.init(rawValue:))
+            ?? .split
+    }
+}

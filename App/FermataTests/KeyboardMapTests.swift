@@ -50,6 +50,34 @@ struct KeyboardMapTests {
         #expect(deleted == 2)
     }
 
+    /// List only (spec section 6): Return opens the selected message and Esc goes back. Neither
+    /// is a menu key, which would take Return and Esc from every text field.
+    @Test func listOnlyKeysAreInTheMapButNotTheMenus() {
+        #expect(KeyboardMap.entry("Open Message")?.display == "↩")
+        #expect(KeyboardMap.entry("Back to List")?.display == "⎋")
+        #expect(KeyboardMap.menuShortcut("Open Message") == nil)
+        #expect(KeyboardMap.menuShortcut("Back to List") == nil)
+        #expect(KeyboardMap.shortcut("Back to List") == KeyboardShortcut(.escape, modifiers: []))
+        #expect(KeyboardMap.entry("Open Message")?.note == "List only")
+        #expect(KeyboardMap.entry("Back to List")?.note == "List only")
+    }
+
+    @MainActor @Test func returnInTheListOpens() throws {
+        let table = MessageTableView()
+        var opened = 0
+        var deleted = 0
+        table.onOpen = { opened += 1 }
+        table.onDelete = { deleted += 1 }
+        for code: UInt16 in [36, 76] {
+            let event = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+                                                       context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+                                                       isARepeat: false, keyCode: code))
+            table.keyDown(with: event)
+        }
+        #expect(opened == 2)
+        #expect(deleted == 0)
+    }
+
     @Test func shortcutsPaneListsTheWholeMap() {
         #expect(ShortcutsSettings.rows.map(\.action) == KeyboardMap.entries.map(\.action))
     }

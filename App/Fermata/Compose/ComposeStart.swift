@@ -10,8 +10,9 @@ extension MailActions {
     // MARK: Compose (task 2.5b)
 
     /// A reply to the selected message, saved as a draft; its ID, for the Compose window.
+    /// Nothing with several selected (List only): Reply answers one message.
     func startReply(all: Bool) -> Draft.ID? {
-        guard let controller = model.syncController, let id = selection.first, let message = message(id),
+        guard let controller = model.syncController, let id = single, let message = message(id),
             let account = model.accounts.first(where: { $0.id == message.accountID })
         else { return nil }
         return open(ReplyBuilder.reply(
@@ -19,8 +20,9 @@ extension MailActions {
             ownAddresses: Set(model.accounts.map(\.address)), calendar: model.calendar))
     }
 
+    /// The selected message, forwarded; like Reply, it needs a single message selected.
     func startForward() -> Draft.ID? {
-        guard let id = selection.first, let message = message(id),
+        guard let id = single, let message = message(id),
             let account = model.accounts.first(where: { $0.id == message.accountID })
         else { return nil }
         let draftID = open(ReplyBuilder.forward(message, body: model.body(of: id), from: account.address, calendar: model.calendar))

@@ -11,8 +11,11 @@ enum KeyboardMap {
         let action: String
         let key: KeyEquivalent
         let modifiers: EventModifiers
-        /// Whether a menu item carries it; the message list handles Delete itself.
+        /// Whether a menu item carries it; the message list handles Delete itself, and Return
+        /// and Esc, which a menu would take from every text field.
         var inMenu = true
+        /// Where the key works, when not everywhere ("List only").
+        var note: String? = nil
         var id: String { action }
 
         var shortcut: KeyboardShortcut { KeyboardShortcut(key, modifiers: modifiers) }
@@ -29,6 +32,7 @@ enum KeyboardMap {
             case .downArrow: text += "↓"
             case .upArrow: text += "↑"
             case .return: text += "↩"
+            case .escape: text += "⎋"
             default: text += String(key.character).uppercased()
             }
             return text
@@ -51,6 +55,9 @@ enum KeyboardMap {
         Entry(action: "Load Remote Content", key: "i", modifiers: [.shift, .command]),
         Entry(action: "Next Message", key: .downArrow, modifiers: []),
         Entry(action: "Previous Message", key: .upArrow, modifiers: []),
+        // List only (spec section 6): the list opens its selected message; the back button closes it.
+        Entry(action: "Open Message", key: .return, modifiers: [], inMenu: false, note: "List only"),
+        Entry(action: "Back to List", key: .escape, modifiers: [], inMenu: false, note: "List only"),
         Entry(action: "Bold", key: "b", modifiers: .command),
         Entry(action: "Italic", key: "i", modifiers: .command),
         Entry(action: "Underline", key: "u", modifiers: .command),

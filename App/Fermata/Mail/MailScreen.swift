@@ -1,7 +1,9 @@
 import FermataScreens
 import SwiftUI
 
-/// The Mail screen: message list | reading pane | Today rail (Main.dc.html).
+/// The Mail screen in the layout chosen in Settings › Appearance (spec section 6). Split:
+/// message list | reading pane | Today rail (Main.dc.html). List only: the list across the
+/// window | Today rail (MainCompact.dc.html), an opened message in the list's place.
 struct MailScreen: View {
     @Environment(AppModel.self) private var model
     @State private var filter: MessageFilter = .all
@@ -13,13 +15,45 @@ struct MailScreen: View {
             return .allInboxes
         }()
         HStack(spacing: 0) {
-            MessageListColumn(selection: selection, filter: $filter, cache: cache)
-                .listColumn()
-            Rectangle().fill(Theme.hairline).frame(width: 1)
-            ReadingPaneContainer()
-                .detailColumn()
+            switch model.mailLayout {
+            case .split:
+                MessageListColumn(selection: selection, filter: $filter, cache: cache)
+                    .listColumn()
+                Rectangle().fill(Theme.hairline).frame(width: 1)
+                ReadingPaneContainer()
+                    .detailColumn()
+            case .list:
+                ListOnlyColumn(selection: selection, filter: $filter, cache: cache)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
             Rectangle().fill(Theme.hairline).frame(width: 1)
             TodayRail(rail: TodayRailModel(model: model))
+        }
+    }
+}
+
+/// List only: the list, or the opened message in its place at the full width. The list stays
+/// underneath, hidden, so going back finds its selection and scroll position as they were.
+private struct ListOnlyColumn: View {
+    @Environment(AppModel.self) private var model
+    let selection: MailboxSelection
+    @Binding var filter: MessageFilter
+    let cache: MessageListCache
+
+    var body: some View {
+        let navigator = model.navigator
+        let isOpen = navigator.isMessageOpen && navigator.selectedMessageID != nil
+        ZStack {
+            MessageListColumn(selection: selection, filter: $filter, cache: cache, layout: .list)
+                .opacity(isOpen ? 0 : 1)
+                .allowsHitTesting(!isOpen)
+                .accessibilityHidden(isOpen)
+            if isOpen {
+                ReadingPaneContainer(back: .init(title: MessageListColumn.title(for: selection, model: model)) {
+                    navigator.closeMessage()
+                })
+                .background(Theme.content)
+            }
         }
     }
 }
@@ -41,10 +75,12 @@ struct PlaceholderScreen: View {
 /// Reads the selection, so only the reading pane (not the list) redraws when it changes.
 private struct ReadingPaneContainer: View {
     @Environment(AppModel.self) private var model
+    /// List only: the way back to the list.
+    var back: ReadingPane.Back? = nil
 
     var body: some View {
         if let id = model.navigator.selectedMessageID, let pane = ReadingPaneModel(messageID: id, model: model) {
-            ReadingPane(pane: pane).id(id)
+            ReadingPane(pane: pane, back: back).id(id)
                 .task(id: id) {
                     MailActions(model: model).markShown(id)
                     if pane.body == .loading { model.requestBody(id) }

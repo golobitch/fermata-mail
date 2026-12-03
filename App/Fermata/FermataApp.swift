@@ -19,9 +19,12 @@ struct FermataApp: App {
         let model: AppModel
         do {
             let fixtures = try FixtureSet.load()
+            // The Mail layout is a preference in UserDefaults, not in the store (spec section 9);
+            // `-mailLayout` shows a layout for this run without saving it.
+            let preferences = AppPreferences(store: UserDefaultsPreferenceStore(.standard), forcedMailLayout: options.mailLayout)
             // Store mode shows real mail, so dates count from the real time.
             model = AppModel(fixtures: fixtures, syntheticMessageCount: options.syntheticMessageCount,
-                             now: options.usesFixtures ? nil : Date())
+                             now: options.usesFixtures ? nil : Date(), preferences: preferences)
         } catch {
             fatalError("The fixture set ships inside the app and failed to load: \(error)")
         }

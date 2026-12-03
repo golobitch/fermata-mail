@@ -134,12 +134,14 @@ public enum MessageListModel {
         return rows
     }
 
-    /// Group rows 28; message rows 72, or 98 with a chip row (mock padding 8 + 9, three
-    /// 13 pt lines at 1.35, chip row 5 + 20).
-    public static func height(of row: MessageListRow) -> CGFloat {
-        switch row {
-        case .group: 28
-        case .message(let item): item.hasChips ? 98 : 72
+    /// Group rows 28 in both layouts. Split: message rows 72, or 98 with a chip row (mock
+    /// padding 8 + 9, three 13 pt lines at 1.35, chip row 5 + 20). List only: every message
+    /// row is one 32 pt line, its chips on the same line (MainCompact.dc.html).
+    public static func height(of row: MessageListRow, layout: MailLayout = .split) -> CGFloat {
+        switch (row, layout) {
+        case (.group, _): 28
+        case (.message, .list): 32
+        case (.message(let item), .split): item.hasChips ? 98 : 72
         }
     }
 

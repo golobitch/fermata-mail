@@ -4,8 +4,9 @@ import Foundation
 @testable import FermataScreens
 
 /// A fresh app model on the fixture set, as every test needs one.
-func fixtureModel(syntheticMessageCount: Int = 0) throws -> AppModel {
-    try AppModel(fixtures: FixtureSet.load(), syntheticMessageCount: syntheticMessageCount)
+/// Without `preferences` it keeps them in memory, so no test reads or writes the real defaults.
+func fixtureModel(syntheticMessageCount: Int = 0, preferences: AppPreferences? = nil) throws -> AppModel {
+    try AppModel(fixtures: FixtureSet.load(), syntheticMessageCount: syntheticMessageCount, preferences: preferences)
 }
 
 /// Fixture IDs follow TTTTTTTT-0000-0000-0000-NNNNNNNNNNNN (plan, task 0.2).

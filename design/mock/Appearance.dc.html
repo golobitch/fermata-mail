@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings — appearance</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;color:#1D1D1F;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+a:hover{color:inherit}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 740px; background: #FFFFFF; font-size: 13px; line-height: 1.35">
+
+<nav aria-label="Settings sections" style="flex: 0 0 200px; box-sizing: border-box; background: #ECECEE; border-right: 1px solid #D9D9DE; display: flex; flex-direction: column; padding: 0 10px 12px">
+  <div aria-hidden="true" style="height: 52px; display: flex; align-items: center; gap: 8px; padding-left: 6px">
+    <span style="width: 12px; height: 12px; border-radius: 50%; background: #FF5F57"></span>
+    <span style="width: 12px; height: 12px; border-radius: 50%; background: #FEBC2E"></span>
+    <span style="width: 12px; height: 12px; border-radius: 50%; background: #28C840"></span>
+  </div>
+  <div style="margin: 0 8px 8px; font-size: 11px; font-weight: 600; color: #5E5E63">Settings</div>
+  <button type="button" style="display: flex; align-items: center; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; text-align: left; cursor: pointer">General</button>
+  <a href="Appearance.dc.html" aria-current="page" style="display: flex; align-items: center; height: 28px; padding: 0 8px; border-radius: 6px; background: #D3D3D9; font-weight: 600">Appearance</a>
+  <a href="Accounts.dc.html" style="display: flex; align-items: center; height: 28px; padding: 0 8px; border-radius: 6px">Accounts</a>
+  <sc-for list="{{sections}}" as="s" hint-placeholder-count="6">
+    <button type="button" style="display: flex; align-items: center; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; text-align: left; cursor: pointer">{{s}}</button>
+  </sc-for>
+  <a href="Agents.dc.html" style="display: flex; align-items: center; height: 28px; padding: 0 8px; border-radius: 6px">Agents</a>
+  <a href="{{backHref}}" style="margin-top: auto; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 6px">
+    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" style="fill: none; stroke: #5E5E63; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M14 6l-6 6 6 6"></path></svg>
+    Back to mail
+  </a>
+</nav>
+
+<main style="flex: 999 1 480px; min-width: 0; box-sizing: border-box; padding: 22px 28px 22px; display: flex; flex-direction: column; gap: 18px">
+  <div style="display: flex; flex-direction: column; gap: 2px">
+    <h1 style="margin: 0; font-size: 20px; font-weight: 700">Appearance</h1>
+    <span style="color: #5E5E63">How the Mail window is laid out.</span>
+  </div>
+
+  <section aria-label="Mail layout" style="display: flex; flex-direction: column; gap: 8px">
+    <h2 style="margin: 0; font-size: 11px; font-weight: 600; color: #5E5E63">Mail layout</h2>
+    <div role="group" aria-label="Mail layout" style="display: flex; flex-wrap: wrap; gap: 14px">
+
+      <button type="button" aria-pressed="{{splitPressed}}" onClick="{{pickSplit}}" style="flex: 1 1 280px; min-width: 0; padding: 12px; border: 2px solid {{splitEdge}}; border-radius: 12px; background: #FFFFFF; display: flex; flex-direction: column; gap: 12px; text-align: left; cursor: pointer">
+        <span aria-hidden="true" style="height: 168px; border: 1px solid #D9D9DE; border-radius: 8px; overflow: hidden; display: flex; background: #FFFFFF">
+          <span style="flex: 0 0 15%; box-sizing: border-box; padding: 12px 7px; background: #ECECEE; border-right: 1px solid #D9D9DE; display: flex; flex-direction: column; gap: 6px">
+            <span style="height: 4px; width: 80%; border-radius: 2px; background: #B9B9C0"></span>
+            <span style="height: 4px; width: 60%; border-radius: 2px; background: #C9C9D0"></span>
+            <span style="height: 4px; width: 70%; border-radius: 2px; background: #C9C9D0"></span>
+          </span>
+          <span style="flex: 0 0 31%; box-sizing: border-box; padding: 8px 6px; border-right: 1px solid #E3E3E7; display: flex; flex-direction: column; gap: 4px">
+            <sc-for list="{{splitRows}}" as="r" hint-placeholder-count="4">
+              <span style="padding: 6px 6px 7px; border-radius: 5px; background: {{r.bg}}; display: flex; flex-direction: column; gap: 4px">
+                <span style="height: 4px; width: 45%; border-radius: 2px; background: {{r.strong}}"></span>
+                <span style="height: 4px; width: 80%; border-radius: 2px; background: {{r.mid}}"></span>
+                <span style="height: 4px; width: 95%; border-radius: 2px; background: {{r.soft}}"></span>
+              </span>
+            </sc-for>
+          </span>
+          <span style="flex: 1; min-width: 0; box-sizing: border-box; padding: 14px 12px; display: flex; flex-direction: column; gap: 7px">
+            <span style="height: 6px; width: 50%; border-radius: 3px; background: #5E5E63"></span>
+            <span style="height: 4px; width: 30%; border-radius: 2px; background: #C9C9D0"></span>
+            <span style="height: 34px; margin: 4px 0; border: 1px solid #D9D9DE; border-radius: 5px; background: #E4F2F3"></span>
+            <span style="height: 4px; border-radius: 2px; background: #DCDCE1"></span>
+            <span style="height: 4px; border-radius: 2px; background: #DCDCE1"></span>
+            <span style="height: 4px; width: 70%; border-radius: 2px; background: #DCDCE1"></span>
+          </span>
+          <span style="flex: 0 0 17%; box-sizing: border-box; padding: 12px 7px; background: #F7F7F9; border-left: 1px solid #E3E3E7; display: flex; flex-direction: column; gap: 6px">
+            <span style="height: 4px; width: 55%; border-radius: 2px; background: #B9B9C0"></span>
+            <span style="height: 16px; border: 1px solid #E3E3E7; border-radius: 4px; background: #FFFFFF"></span>
+            <span style="height: 4px; width: 80%; border-radius: 2px; background: #DCDCE1"></span>
+            <span style="height: 4px; width: 65%; border-radius: 2px; background: #DCDCE1"></span>
+          </span>
+        </span>
+        <span style="display: flex; align-items: flex-start; gap: 10px">
+          <span aria-hidden="true" style="flex: none; margin-top: 1px; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; border: {{splitRing}}; background: #FFFFFF"></span>
+          <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+            <span style="font-weight: 600">Split</span>
+            <span style="font-size: 12px; color: #5E5E63">The list beside the open email. Each email shows its sender, subject and first line.</span>
+          </span>
+        </span>
+      </button>
+
+      <button type="button" aria-pressed="{{listPressed}}" onClick="{{pickList}}" style="flex: 1 1 280px; min-width: 0; padding: 12px; border: 2px solid {{listEdge}}; border-radius: 12px; background: #FFFFFF; display: flex; flex-direction: column; gap: 12px; text-align: left; cursor: pointer">
+        <span aria-hidden="true" style="height: 168px; border: 1px solid #D9D9DE; border-radius: 8px; overflow: hidden; display: flex; background: #FFFFFF">
+          <span style="flex: 0 0 15%; box-sizing: border-box; padding: 12px 7px; background: #ECECEE; border-right: 1px solid #D9D9DE; display: flex; flex-direction: column; gap: 6px">
+            <span style="height: 4px; width: 80%; border-radius: 2px; background: #B9B9C0"></span>
+            <span style="height: 4px; width: 60%; border-radius: 2px; background: #C9C9D0"></span>
+            <span style="height: 4px; width: 70%; border-radius: 2px; background: #C9C9D0"></span>
+          </span>
+          <span style="flex: 1; min-width: 0; box-sizing: border-box; padding: 9px 7px; display: flex; flex-direction: column; gap: 2px">
+            <sc-for list="{{listRows}}" as="r" hint-placeholder-count="10">
+              <span style="height: 13px; padding: 0 6px; border-radius: 4px; background: {{r.bg}}; display: flex; align-items: center; gap: 6px">
+                <span style="flex: 0 0 15%; height: 4px; border-radius: 2px; background: {{r.strong}}"></span>
+                <span style="flex: 0 0 {{r.subject}}; height: 4px; border-radius: 2px; background: {{r.mid}}"></span>
+                <span style="flex: 1; height: 4px; border-radius: 2px; background: {{r.soft}}"></span>
+                <span style="flex: 0 0 8%; height: 4px; border-radius: 2px; background: {{r.soft}}"></span>
+              </span>
+            </sc-for>
+          </span>
+          <span style="flex: 0 0 17%; box-sizing: border-box; padding: 12px 7px; background: #F7F7F9; border-left: 1px solid #E3E3E7; display: flex; flex-direction: column; gap: 6px">
+            <span style="height: 4px; width: 55%; border-radius: 2px; background: #B9B9C0"></span>
+            <span style="height: 16px; border: 1px solid #E3E3E7; border-radius: 4px; background: #FFFFFF"></span>
+            <span style="height: 4px; width: 80%; border-radius: 2px; background: #DCDCE1"></span>
+            <span style="height: 4px; width: 65%; border-radius: 2px; background: #DCDCE1"></span>
+          </span>
+        </span>
+        <span style="display: flex; align-items: flex-start; gap: 10px">
+          <span aria-hidden="true" style="flex: none; margin-top: 1px; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; border: {{listRing}}; background: #FFFFFF"></span>
+          <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+            <span style="font-weight: 600">List only</span>
+            <span style="font-size: 12px; color: #5E5E63">One line per email, so more fit on screen. Opening an email takes the place of the list.</span>
+          </span>
+        </span>
+      </button>
+
+    </div>
+    <span style="font-size: 12px; color: #5E5E63">{{note}}</span>
+  </section>
+</main>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#0A7C86","options":["#0A7C86","#2F5BD0","#B4441C","#6B4FBB"]},"$preview":{"width":1000,"height":740}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { layout: 'split' };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#0A7C86';
+    const split = this.state.layout === 'split';
+    const row = (on, subject) => ({
+      bg: on ? accent : 'transparent',
+      strong: on ? '#FFFFFF' : '#5E5E63',
+      mid: on ? '#FFFFFF' : '#B9B9C0',
+      soft: on ? '#FFFFFF' : '#DCDCE1',
+      subject
+    });
+    const subjects = ['22%', '26%', '18%', '24%', '30%', '20%', '27%', '16%', '23%', '25%'];
+    return {
+      accent,
+      sections: ['Calendar', 'Signatures', 'Rules', 'Notifications', 'Privacy', 'Shortcuts'],
+      backHref: split ? 'Main.dc.html' : 'MainCompact.dc.html',
+      splitPressed: split ? 'true' : 'false',
+      listPressed: split ? 'false' : 'true',
+      splitEdge: split ? accent : '#E3E3E7',
+      listEdge: split ? '#E3E3E7' : accent,
+      splitRing: split ? '5px solid ' + accent : '1.5px solid #8E8E96',
+      listRing: split ? '1.5px solid #8E8E96' : '5px solid ' + accent,
+      pickSplit: () => this.setState({ layout: 'split' }),
+      pickList: () => this.setState({ layout: 'list' }),
+      splitRows: [true, false, false, false].map((on) => row(on, '')),
+      listRows: subjects.map((s, i) => row(i === 0, s)),
+      note: split
+        ? 'Applies to every mailbox. The Today rail stays on the right in both layouts.'
+        : 'Applies to every mailbox. The Today rail stays on the right in both layouts. Back to mail now opens the list.'
+    };
+  }
+}
+</script>
+</body>
+</html>

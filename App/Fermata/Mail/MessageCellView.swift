@@ -2,7 +2,8 @@ import AppKit
 import FermataScreens
 
 /// One message row, built from AppKit labels and laid out by hand so 100,000 rows scroll
-/// smoothly (Main.dc.html, messages section: padding 8 10 9 6, three 13 pt lines, chip row).
+/// smoothly. Split: Main.dc.html, messages section (padding 8 10 9 6, three 13 pt lines, chip
+/// row). List only: MainCompact.dc.html, one 32 pt line in `OneLineColumns`.
 final class MessageCellView: NSTableCellView {
     static let identifier = NSUserInterfaceItemIdentifier("MessageCell")
 
@@ -16,9 +17,17 @@ final class MessageCellView: NSTableCellView {
     private let dateChip = ChipView(symbol: "calendar", bold: true)
     private let fileChip = ChipView(symbol: "paperclip", bold: false)
     private var item: MessageRowItem?
+    /// Named so it doesn't clash with NSView's `layout()`.
+    private var mailLayout: MailLayout = .split
 
-    /// The sender label's font, for tests.
+    /// The sender and subject labels' fonts, for tests.
     var senderFont: NSFont? { sender.font }
+    var subjectFont: NSFont? { subject.font }
+    /// Each label's frame by name, for tests.
+    var labelFrames: [String: NSRect] {
+        ["sender": sender.frame, "subject": subject.frame, "snippet": snippet.frame, "account": account.frame,
+         "time": time.frame, "dateChip": dateChip.frame, "fileChip": fileChip.frame]
+    }
 
     override var isFlipped: Bool { true }
 
@@ -36,8 +45,9 @@ final class MessageCellView: NSTableCellView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    func configure(_ item: MessageRowItem) {
+    func configure(_ item: MessageRowItem, layout: MailLayout = .split) {
         self.item = item
+        mailLayout = layout
         sender.stringValue = item.sender
         account.stringValue = item.accountLabel
         accountSwatch.layer?.backgroundColor = NSColor(hex: item.accountColorHex).cgColor
@@ -63,8 +73,20 @@ final class MessageCellView: NSTableCellView {
         account.textColor = secondary
         time.textColor = secondary
         snippet.textColor = secondary
-        // 700 when unread or selected, else 500 (Main.dc.html).
-        sender.font = .systemFont(ofSize: 13, weight: selected || item?.isUnread == true ? .bold : .medium)
+        let unread = item?.isUnread == true
+        switch mailLayout {
+        case .split:
+            // 700 when unread or selected, else 500 (Main.dc.html).
+            sender.font = .systemFont(ofSize: 13, weight: selected || unread ? .bold : .medium)
+            subject.font = .systemFont(ofSize: 13)
+        case .list:
+            // Sender 700 when unread, else 500; subject 600 when unread, else 400 (MainCompact.dc.html).
+            sender.font = .systemFont(ofSize: 13, weight: unread ? .bold : .medium)
+            subject.font = .systemFont(ofSize: 13, weight: unread ? .semibold : .regular)
+        }
+        // List only lines its dates up at the right edge, in tabular figures.
+        time.alignment = mailLayout == .list ? .right : .natural
+        time.font = mailLayout == .list ? .monospacedDigitSystemFont(ofSize: 11, weight: .regular) : .systemFont(ofSize: 11)
         dot.layer?.backgroundColor = (item?.isUnread == true ? (selected ? NSColor.white : NSColor(hex: "#0A7C86")) : .clear).cgColor
         dateChip.isSelectedRow = selected
         fileChip.isSelectedRow = selected
@@ -72,6 +94,40 @@ final class MessageCellView: NSTableCellView {
 
     override func layout() {
         super.layout()
+        switch mailLayout {
+        case .split: layoutSplit()
+        case .list: layoutOneLine()
+        }
+        dateChip.isHidden = dateChip.text == nil
+        fileChip.isHidden = fileChip.text == nil
+    }
+
+    /// One 32 pt line: dot, From, Subject (subject, start of the body, chips), Account, Date.
+    private func layoutOneLine() {
+        let columns = OneLineColumns(width: bounds.width)
+        let middle = bounds.height / 2
+        let textHeight: CGFloat = 17
+        let smallHeight: CGFloat = 15
+        dot.frame = NSRect(x: columns.dot.x, y: middle - 4, width: 8, height: 8)
+        sender.frame = NSRect(x: columns.from.x, y: middle - textHeight / 2, width: columns.from.width, height: textHeight)
+
+        let chips = [dateChip, fileChip].filter { $0.text != nil }
+        let parts = OneLineColumns.subjectParts(in: columns.subject, subjectWidth: Self.textWidth(subject),
+                                                chipWidths: chips.map(\.fittingWidth))
+        subject.frame = NSRect(x: parts.subject.x, y: middle - textHeight / 2, width: parts.subject.width, height: textHeight)
+        snippet.frame = NSRect(x: parts.snippet.x, y: middle - textHeight / 2, width: parts.snippet.width, height: textHeight)
+        snippet.isHidden = parts.snippet.width < 1
+        for (chip, span) in zip(chips, parts.chips) {
+            chip.frame = NSRect(x: span.x, y: middle - 10, width: span.width, height: 20)
+        }
+
+        accountSwatch.frame = NSRect(x: columns.account.x, y: middle - 3.5, width: 7, height: 7)
+        account.frame = NSRect(x: columns.account.x + 12, y: middle - smallHeight / 2, width: columns.account.width - 12, height: smallHeight)
+        time.frame = NSRect(x: columns.date.x, y: middle - smallHeight / 2, width: columns.date.width, height: smallHeight)
+    }
+
+    private func layoutSplit() {
+        snippet.isHidden = false
         let lineHeight: CGFloat = 17.5
         let left: CGFloat = 6 + 8 + 8
         let right = bounds.width - 10
@@ -95,8 +151,6 @@ final class MessageCellView: NSTableCellView {
             chip.frame = NSRect(x: chipX, y: chipY, width: max(0, width), height: 20)
             chipX += width + 6
         }
-        dateChip.isHidden = dateChip.text == nil
-        fileChip.isHidden = fileChip.text == nil
     }
 
     /// The width a single-line label needs for its whole text (truncating labels report less).

@@ -1,7 +1,8 @@
 import FermataScreens
 import SwiftUI
 
-/// The Settings scene: a sidebar with Accounts and Agents (Accounts.dc.html, Agents.dc.html).
+/// The Settings scene: a sidebar with Appearance, Accounts, Agents and Shortcuts
+/// (Appearance.dc.html, Accounts.dc.html, Agents.dc.html).
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     /// The window's title band, which the Settings scene adds above any content size.
@@ -15,6 +16,7 @@ struct SettingsView: View {
                 Text("Settings")
                     .font(Theme.labelBold).foregroundStyle(Theme.secondary)
                     .padding(.horizontal, 8).padding(.bottom, 8)
+                row("Appearance", .appearance, isSelected: pane == .appearance)
                 row("Accounts", .accounts, isSelected: pane == .accounts)
                 row("Agents", .agents, isSelected: pane == .agents)
                 row("Shortcuts", .shortcuts, isSelected: pane == .shortcuts)
@@ -34,6 +36,7 @@ struct SettingsView: View {
             Rectangle().fill(Theme.sidebarBorder).frame(width: 1)
             Group {
                 switch pane {
+                case .appearance: AppearanceSettings()
                 case .accounts: AccountsSettings()
                 case .agents: AgentsSettings()
                 case .shortcuts: ShortcutsSettings()
