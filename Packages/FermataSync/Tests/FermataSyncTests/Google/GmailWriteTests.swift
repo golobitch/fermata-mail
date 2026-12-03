@@ -279,4 +279,65 @@ import Testing
         }
         #expect(OutboxFailure.reason(for: GmailError.tooLarge) == "This message is larger than Google accepts (25 MB).")
     }
+
+    // MARK: Replies stay in their thread
+
+    static let replyBytes = Data(
+        "From: Me <me@example.test>\r\nTo: Ana <ana@example.test>\r\nSubject: Re: Hi\r\nMessage-ID: \(header)\r\nIn-Reply-To: <orig@example.test>\r\n\r\nBody\r\n".utf8)
+    static let threadSearch = "GET \(api)/messages?q=rfc822msgid:orig@example.test"
+
+    static func reply(recipients: [EmailAddress]) -> OutgoingMessage {
+        OutgoingMessage(messageIDHeader: header, from: EmailAddress(name: "Me", address: "me@example.test"),
+                        recipients: recipients, bytes: replyBytes)
+    }
+
+    @Test func replyIsSentIntoItsThread() async throws {
+        let stub = Self.stub([
+            Self.sentSearch: .fixture("messages-sent-none"), Self.threadSearch: .fixture("messages-thread-found"),
+            Self.sendRoute: .fixture("send-ok"),
+        ])
+        let ana = EmailAddress(name: "Ana", address: "ana@example.test")
+        let bob = EmailAddress(name: "Bob", address: "bob@example.test")
+        let message = Self.reply(recipients: [ana, bob])
+        _ = try await backend(stub).send(message)
+
+        let upload = try #require(stub.requests(to: Self.sendRoute).first)
+        #expect(Self.queryValue(upload, "uploadType") == "multipart")
+        let type = try #require(upload.value(forHTTPHeaderField: "Content-Type"))
+        #expect(type.hasPrefix("multipart/related; boundary="))
+        let text = String(decoding: try #require(upload.httpBody), as: UTF8.self)
+        #expect(text.contains("Content-Type: application/json"))
+        #expect(text.contains(#"{"threadId":"t-orig"}"#))
+        #expect(text.contains("Content-Type: message/rfc822\r\n\r\n" + String(decoding: GmailBackend.withBcc(message), as: UTF8.self)))
+        #expect(text.contains("\r\nBcc: Bob <bob@example.test>"))
+        let search = try #require(stub.requests(to: Self.threadSearch).first)
+        #expect(Self.queryValue(search, "maxResults") == "1")
+    }
+
+    @Test func replyWhoseOriginalIsGoneIsSentAlone() async throws {
+        let stub = Self.stub([
+            Self.sentSearch: .fixture("messages-sent-none"), Self.threadSearch: .fixture("messages-sent-none"),
+            Self.sendRoute: .fixture("send-ok"),
+        ])
+        _ = try await backend(stub).send(Self.reply(recipients: [EmailAddress(name: "Ana", address: "ana@example.test")]))
+
+        let upload = try #require(stub.requests(to: Self.sendRoute).first)
+        #expect(Self.queryValue(upload, "uploadType") == "media")
+        #expect(upload.value(forHTTPHeaderField: "Content-Type") == "message/rfc822")
+        #expect(upload.httpBody == Self.replyBytes)
+    }
+
+    @Test func replyDraftKeepsItsThread() async throws {
+        let stub = Self.stub([
+            "GET \(Self.api)/drafts": .fixture("drafts-none"), Self.threadSearch: .fixture("messages-thread-found"),
+            "POST \(Self.upload)/drafts": .fixture("draft-d1"),
+        ])
+        try await backend(stub).apply(.saveDraft(Self.replyBytes, messageIDHeader: Self.header))
+
+        let created = try #require(stub.requests(to: "POST \(Self.upload)/drafts").first)
+        #expect(Self.queryValue(created, "uploadType") == "multipart")
+        let text = String(decoding: try #require(created.httpBody), as: UTF8.self)
+        #expect(text.contains(#"{"message":{"threadId":"t-orig"}}"#))
+        #expect(text.contains("Content-Type: message/rfc822\r\n\r\n" + String(decoding: Self.replyBytes, as: UTF8.self)))
+    }
 }

@@ -23,6 +23,7 @@ struct GmailLabel: Decodable, Sendable {
 struct GmailMessageList: Decodable, Sendable {
     struct Entry: Decodable, Sendable {
         var id: String
+        var threadId: String?
     }
 
     var messages: [Entry]?

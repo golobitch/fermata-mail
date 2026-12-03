@@ -145,7 +145,7 @@ public actor GmailBackend: MailBackend, MailPolling, PartFetching {
         let client = self.client
         return try await withGmailErrorsAsPermanent {
             if let sent = try await client.sentCopy(messageID: message.messageIDHeader) { return RemoteMessage.ID(rawValue: sent) }
-            return RemoteMessage.ID(rawValue: try await client.send(Self.withBcc(message)))
+            return RemoteMessage.ID(rawValue: try await client.send(Self.withBcc(message), threadID: try await threadID(replyingIn: message.bytes)))
         }
     }
 
@@ -161,6 +161,15 @@ public actor GmailBackend: MailBackend, MailPolling, PartFetching {
         guard !hidden.isEmpty else { return bytes }
         let line = Data(("\r\n" + MIMEBuilder.bccLines(hidden).joined(separator: "\r\n")).utf8)
         return bytes[..<end.lowerBound] + line + bytes[end.lowerBound...]
+    }
+
+    /// A reply joins its thread only when the request names it (Gmail ignores matching headers):
+    /// the thread of the message in `In-Reply-To`, when Gmail still has it.
+    private func threadID(replyingIn bytes: Data) async throws -> String? {
+        guard let end = bytes.range(of: Data("\r\n\r\n".utf8)),
+            let original = HeaderParser.parse(bytes[..<end.lowerBound]).inReplyTo
+        else { return nil }
+        return try await client.threadID(ofMessageID: original)
     }
 
     private static func unique(_ ids: [RemoteMessage.ID]) -> [String] {
@@ -218,11 +227,12 @@ public actor GmailBackend: MailBackend, MailPolling, PartFetching {
     private func saveDraft(_ bytes: Data, messageID: String) async throws {
         let client = self.client
         var found = try await client.drafts(messageID: messageID)
+        let thread = try await threadID(replyingIn: bytes)
         // A draft this backend made, which Gmail's search doesn't show yet.
         if found.isEmpty, let known = draftIDs[messageID] { found = [known] }
         if let target = found.first {
             do {
-                try await client.updateDraft(target, bytes)
+                try await client.updateDraft(target, bytes, threadID: thread)
                 draftIDs[messageID] = target
                 for twin in found.dropFirst() {
                     do { try await client.deleteDraft(twin) } catch GmailError.notFound { continue }
@@ -232,7 +242,7 @@ public actor GmailBackend: MailBackend, MailPolling, PartFetching {
                 draftIDs[messageID] = nil
             }
         }
-        draftIDs[messageID] = try await client.createDraft(bytes)
+        draftIDs[messageID] = try await client.createDraft(bytes, threadID: thread)
     }
 
     /// Removes every draft with this Message-ID. None found is done.

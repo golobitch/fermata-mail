@@ -135,9 +135,17 @@ struct GmailClient: Sendable {
         return list.messages?.first?.id
     }
 
+    /// The thread of the message with this Message-ID, if Gmail has it (Spam and Trash aside).
+    func threadID(ofMessageID messageID: String) async throws -> String? {
+        let query = [URLQueryItem(name: "q", value: Self.search(messageID: messageID)), URLQueryItem(name: "maxResults", value: "1")]
+        let list: GmailMessageList = try await get("messages", query: query, cost: Cost.messagesList)
+        return list.messages?.first?.threadId
+    }
+
     /// `messages.send` through the upload endpoint. Over 25 MB is `GmailError.tooLarge`.
-    func send(_ bytes: Data) async throws -> String {
-        let message: GmailMessage = try decode(try await upload("messages/send", method: "POST", bytes, cost: Cost.messagesSend))
+    func send(_ bytes: Data, threadID: String?) async throws -> String {
+        let message: GmailMessage = try decode(
+            try await upload("messages/send", method: "POST", bytes, metadata: threadID.map { ["threadId": $0] }, cost: Cost.messagesSend))
         return message.id
     }
 
@@ -148,13 +156,15 @@ struct GmailClient: Sendable {
         return (list.drafts ?? []).map(\.id)
     }
 
-    func createDraft(_ bytes: Data) async throws -> String {
-        let draft: GmailDraft = try decode(try await upload("drafts", method: "POST", bytes, cost: Cost.drafts))
+    func createDraft(_ bytes: Data, threadID: String?) async throws -> String {
+        let draft: GmailDraft = try decode(
+            try await upload("drafts", method: "POST", bytes, metadata: threadID.map { ["message": ["threadId": $0]] }, cost: Cost.drafts))
         return draft.id
     }
 
-    func updateDraft(_ id: String, _ bytes: Data) async throws {
-        _ = try await upload("drafts/\(id)", method: "PUT", bytes, cost: Cost.drafts)
+    func updateDraft(_ id: String, _ bytes: Data, threadID: String?) async throws {
+        _ = try await upload("drafts/\(id)", method: "PUT", bytes,
+                             metadata: threadID.map { ["message": ["threadId": $0]] }, cost: Cost.drafts)
     }
 
     func deleteDraft(_ id: String) async throws {
@@ -171,10 +181,22 @@ struct GmailClient: Sendable {
         return try await call(Self.base.appending(path: path), method: "POST", body: body, contentType: body == nil ? nil : "application/json", cost: cost)
     }
 
-    private func upload(_ path: String, method: String, _ bytes: Data, cost: Int) async throws -> Data {
+    /// The message as `message/rfc822`. With `metadata` (a `threadId`), a `multipart/related`
+    /// upload: the JSON part, then the message.
+    private func upload(_ path: String, method: String, _ bytes: Data, metadata: [String: Any]? = nil, cost: Int) async throws -> Data {
         var components = URLComponents(url: Self.uploadBase.appending(path: path), resolvingAgainstBaseURL: false)!
-        components.queryItems = [URLQueryItem(name: "uploadType", value: "media")]
-        return try await call(components.url!, method: method, body: bytes, contentType: "message/rfc822", cost: cost)
+        guard let metadata else {
+            components.queryItems = [URLQueryItem(name: "uploadType", value: "media")]
+            return try await call(components.url!, method: method, body: bytes, contentType: "message/rfc822", cost: cost)
+        }
+        components.queryItems = [URLQueryItem(name: "uploadType", value: "multipart")]
+        let boundary = "Fermata-\(UUID().uuidString)"
+        var body = Data("--\(boundary)\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".utf8)
+        body += try JSONSerialization.data(withJSONObject: metadata, options: .sortedKeys)
+        body += Data("\r\n--\(boundary)\r\nContent-Type: message/rfc822\r\n\r\n".utf8)
+        body += bytes
+        body += Data("\r\n--\(boundary)--\r\n".utf8)
+        return try await call(components.url!, method: method, body: body, contentType: "multipart/related; boundary=\(boundary)", cost: cost)
     }
 
     // MARK: Plumbing
