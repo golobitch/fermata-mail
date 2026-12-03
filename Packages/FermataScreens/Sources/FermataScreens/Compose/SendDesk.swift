@@ -147,8 +147,8 @@ public protocol SendLedger: AnyObject {
             lineIsSending = false
         }
     }
-    /// What the reopen or wake notice has counted; `notice` is its text (SendDeskTiming).
-    var awayNotice: AwayNotice?
+    /// What the reopen and wake notice has counted; `notice` is its text (SendDeskTiming).
+    var awayNotice = AwayNotice()
 
     @ObservationIgnored public var ledger: (any SendLedger)?
     /// The time `line` is stamped with, since Undo and Edit take no `now`. Tests set it.
@@ -156,7 +156,7 @@ public protocol SendLedger: AnyObject {
     /// When `line` was last set.
     @ObservationIgnored var lineSaid: Date?
     /// The line is Send now's "Sending…".
-    @ObservationIgnored private var lineIsSending = false
+    @ObservationIgnored private(set) var lineIsSending = false
     /// Quitting, launch and wake (SendDeskTiming).
     @ObservationIgnored var timing = SendTiming()
     /// Sends hurried with Send now, and who they go to, until they are done or fail.
@@ -288,10 +288,9 @@ public protocol SendLedger: AnyObject {
         return .sending
     }
 
-    /// "Sending…" stays while a hurried send hasn't settled: done, failed or taken back (plan
-    /// call 8).
-    var lineHeld: Bool {
-        lineIsSending && !hurried.isEmpty
+    /// A send hurried with Send now hasn't settled yet: done, failed or taken back (plan call 8).
+    var isHurrying: Bool {
+        !hurried.isEmpty
     }
 
     /// Every send that hasn't begun to go becomes due: Send Now and Quit, and the iPhone's rule

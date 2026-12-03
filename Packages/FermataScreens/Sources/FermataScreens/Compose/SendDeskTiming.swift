@@ -35,19 +35,19 @@ public nonisolated enum QuitStep: Equatable, Sendable {
     case waitThenQuit(deadline: Date)
 }
 
-/// Where Fermata was while a send fell due; the notice says which. In order: the launch, then
-/// each wake.
-nonisolated enum Absence: Comparable {
+/// Where Fermata was while a send fell due; the notice says which.
+nonisolated enum Absence {
     /// "when Fermata reopened"
     case closed
-    /// "when your Mac woke", for the wake at this time. Each wake starts a new count.
-    case asleep(wokeAt: Date)
+    /// "when your Mac woke"
+    case asleep
 }
 
-/// The reopen or wake notice: what it reports, and how many sends it has counted.
+/// The reopen and wake notice: the sends counted for each since it was last dismissed (R14).
+/// Neither count drops while it is up.
 nonisolated struct AwayNotice: Equatable {
-    let absence: Absence
-    var count: Int
+    var reopened = 0
+    var woke = 0
 }
 
 /// What the desk keeps for quitting, launch and wake.
@@ -137,36 +137,37 @@ extension SendDesk {
         timing.asleepSince = date
     }
 
-    /// The listed sends whose time ended while the Mac was asleep are overdue.
+    /// The listed sends whose time ended while the Mac was asleep are overdue. So is every
+    /// overdue send not yet settled: it is sent after the wake (R14).
     public func didWake(at date: Date) {
         guard let slept = timing.asleepSince else { return }
         timing.asleepSince = nil
+        timing.overdue = timing.overdue.mapValues { _ in .asleep }
         for send in sends {
             guard case .counting(let until) = send.stage, slept < until, until <= date else { continue }
-            track(send.id, .asleep(wokeAt: date))
+            track(send.id, .asleep)
         }
     }
 
-    /// "1 message was sent when Fermata reopened." or "2 messages were sent when your Mac
-    /// woke." It stays until it is dismissed.
+    /// "1 message was sent when Fermata reopened.", "2 messages were sent when your Mac woke.",
+    /// or both, the reopen sentence first. It stays until it is dismissed.
     public var notice: String? {
-        guard let awayNotice else { return nil }
-        let when = switch awayNotice.absence {
-        case .closed: "when Fermata reopened"
-        case .asleep: "when your Mac woke"
-        }
-        return awayNotice.count == 1 ? "1 message was sent \(when)." : "\(awayNotice.count) messages were sent \(when)."
+        let sentences = [(awayNotice.reopened, "when Fermata reopened"), (awayNotice.woke, "when your Mac woke")]
+            .filter { count, _ in count > 0 }
+            .map { count, when in count == 1 ? "1 message was sent \(when)." : "\(count) messages were sent \(when)." }
+        return sentences.isEmpty ? nil : sentences.joined(separator: " ")
     }
 
-    /// The next overdue send to end done starts a new count.
+    /// Both counts start again from 0.
     public func dismissNotice() {
-        awayNotice = nil
+        awayNotice = AwayNotice()
     }
 
-    /// The line after an action: "Sending…" until the send settles, any other line until
-    /// `lineLasts` has passed since it was said.
+    /// The line after an action. Send now's "Sending…" shows until the last hurried send settles:
+    /// done, failed or taken back. Any other line shows until `lineLasts` has passed since it
+    /// was said.
     public func line(at now: Date) -> String? {
-        if lineHeld { return line }
+        if lineIsSending { return isHurrying ? line : nil }
         guard let line, let said = lineSaid, now.timeIntervalSince(said) < Self.lineLasts else { return nil }
         return line
     }
@@ -183,7 +184,6 @@ extension SendDesk {
                 }
             }
         }
-        var landed: [Absence] = []
         for (id, absence) in timing.overdue {
             if let send = list.first(where: { $0.id == id }) {
                 if case .failed = send.stage { timing.overdue[id] = nil }
@@ -191,19 +191,14 @@ extension SendDesk {
             }
             timing.overdue[id] = nil
             timing.counted.insert(id)
-            landed.append(absence)
-        }
-        // In order, so that sends of two absences landing together leave the latest one's notice.
-        for absence in landed.sorted() {
-            if awayNotice?.absence == absence {
-                awayNotice?.count += 1
-            } else {
-                awayNotice = AwayNotice(absence: absence, count: 1)
+            switch absence {
+            case .closed: awayNotice.reopened += 1
+            case .asleep: awayNotice.woke += 1
             }
         }
     }
 
-    /// Overdue for this absence, unless counted already or overdue for an earlier one.
+    /// Overdue for this absence, unless counted or tracked already.
     private func track(_ id: OutboxAction.ID, _ absence: Absence) {
         guard !timing.counted.contains(id), timing.overdue[id] == nil else { return }
         timing.overdue[id] = absence

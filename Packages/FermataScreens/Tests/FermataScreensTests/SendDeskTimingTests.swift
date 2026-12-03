@@ -218,8 +218,8 @@ struct SendDeskTimingTests {
         #expect(desk.notice == nil, "counted once: not again at the next launch")
     }
 
-    /// Owner's answer 5: a notice stays until it is clicked away. Then the next send counts from
-    /// one, and so does the first send after a wake.
+    /// Owner's answer 5: a notice stays until it is clicked away, and then the next send counts
+    /// from one. A wake adds its own sentence; the reopen count stays (R14).
     @Test func noticeStaysUntilDismissed() {
         let first = Self.send(.due), second = Self.send(.stalled, tried: true)
         let desk = SendDesk(ledger: FakeLedger())
@@ -242,22 +242,21 @@ struct SendDeskTimingTests {
         desk.willSleep(at: Self.t0.addingTimeInterval(3900))
         desk.didWake(at: Self.t0.addingTimeInterval(4100))
         desk.show([])
-        #expect(desk.notice == "1 message was sent when your Mac woke.", "a wake starts a new count")
+        #expect(desk.notice == "1 message was sent when Fermata reopened. 1 message was sent when your Mac woke.",
+                "the reopen count stays")
     }
 
-    /// A send overdue at launch that is still going at a wake, landing with one the wake made
-    /// overdue: the wake's notice, however the sends are kept.
-    @Test func launchAndWakeLandingTogetherReportTheWake() {
-        for _ in 0..<20 {
-            let interrupted = Self.send(.stalled, tried: true), asleep = Self.counting(60)
-            let desk = SendDesk(ledger: FakeLedger())
-            desk.didLaunch(at: Self.t0)
-            desk.show([interrupted, asleep])
-            desk.willSleep(at: Self.t0.addingTimeInterval(30))
-            desk.didWake(at: Self.t0.addingTimeInterval(90))
-            desk.show([])
-            #expect(desk.notice == "1 message was sent when your Mac woke.")
-        }
+    /// R14: Fermata reopens offline with a send due, and the lid closes while another counts
+    /// down. Both go after the wake, so both are counted there.
+    @Test func overdueSendStillWaitingAtAWakeCountsAsWoke() {
+        let offline = Self.send(.due), asleep = Self.counting(60)
+        let desk = SendDesk(ledger: FakeLedger())
+        desk.didLaunch(at: Self.t0)
+        desk.show([offline, asleep])
+        desk.willSleep(at: Self.t0.addingTimeInterval(30))
+        desk.didWake(at: Self.t0.addingTimeInterval(90))
+        desk.show([])
+        #expect(desk.notice == "2 messages were sent when your Mac woke.")
     }
 
     /// Owner's answer 5: a line that settles an action goes after 4 seconds.
@@ -306,7 +305,7 @@ struct SendDeskTimingTests {
         failed.now = { pressed }
         #expect(failed.sendNow(failing.id, at: pressed) == .sending)
         failed.show([Self.again(failing, .failed(reason: "Refused."))])
-        #expect(failed.line(at: pressed.addingTimeInterval(10)) == nil, "failed: the failure notice reports it")
+        #expect(failed.line(at: pressed.addingTimeInterval(1)) == nil, "failed: the failure notice reports it")
 
         let ledger = FakeLedger()
         let edited = Self.counting(28)
@@ -315,6 +314,6 @@ struct SendDeskTimingTests {
         #expect(withdrawn.sendNow(edited.id, at: pressed) == .sending)
         ledger.withdrawal = .withdrawn(draftID: edited.draftID)
         #expect(withdrawn.edit(edited.id) == .editing(edited.draftID))
-        #expect(withdrawn.line(at: pressed.addingTimeInterval(10)) == nil, "Edit took it back")
+        #expect(withdrawn.line(at: pressed.addingTimeInterval(1)) == nil, "Edit took it back")
     }
 }
