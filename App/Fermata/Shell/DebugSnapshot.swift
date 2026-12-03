@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import WebKit
 
 /// `-snapshot <name>` (Debug builds only): a few seconds after launch, writes every visible
 /// window to `/private/tmp/fermata-snapshots/<name>-<n>.png`, so layout can be compared with
@@ -74,26 +75,46 @@ enum DebugSnapshot {
     /// notes field in `calendar-week` was (`Theme.lines`, DM2 review).
     @MainActor static func takeSettled(_ windows: [NSWindow], attempts: Int = 10, interval: TimeInterval = 0.3,
                                        completion: @escaping @MainActor (_ pngs: [Data?], _ settled: Bool, _ attempts: Int) -> Void) {
-        func take(_ count: Int, previous: [Data?]?) {
-            windows.forEach(prepare)
-            let pngs = windows.map { image(of: $0)?.representation(using: .png, properties: [:]) }
-            if let previous, previous == pngs, !pngs.contains(nil) {
-                completion(pngs, true, count)
-            } else if count >= attempts {
-                completion(pngs, false, count)
-            } else {
-                DispatchQueue.main.asyncAfter(deadline: .now() + interval) { take(count + 1, previous: pngs) }
+        Task {
+            var previous: [Data?]?
+            for count in 1...attempts {
+                windows.forEach(prepare)
+                var pngs: [Data?] = []
+                for window in windows { pngs.append(await image(of: window)?.representation(using: .png, properties: [:])) }
+                if let previous, previous == pngs, !pngs.contains(nil) { return completion(pngs, true, count) }
+                if count == attempts { return completion(pngs, false, count) }
+                previous = pngs
+                try? await Task.sleep(for: .seconds(interval))
             }
         }
-        take(1, previous: nil)
     }
 
-    /// The window's content as it shows. A message body is in it too: WebKit draws a page in
-    /// another process, yet `cacheDisplay` takes it in (checked in dark mode, DM2 step 1).
-    @MainActor static func image(of window: NSWindow) -> NSBitmapImageRep? {
-        guard let view = window.contentView, let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+    /// The window's content as it shows. WebKit draws a page in another process, which
+    /// `cacheDisplay` takes in while WebKit holds the painting; a few seconds after a window stops
+    /// showing, or if it never shows, as when a launch opens behind another app's window, WebKit
+    /// lets it go, and a message body would be blank (DM7). So for the take, each web view is
+    /// covered by a picture of its page, which WebKit draws whether the window shows or not.
+    @MainActor static func image(of window: NSWindow) async -> NSBitmapImageRep? {
+        guard let view = window.contentView else { return nil }
+        var covers: [NSView] = []
+        defer { covers.forEach { $0.removeFromSuperview() } }
+        for webView in webViews(in: view) where !webView.isHiddenOrHasHiddenAncestor && !webView.bounds.isEmpty {
+            let configuration = WKSnapshotConfiguration()
+            configuration.rect = webView.bounds
+            guard let picture = try? await webView.takeSnapshot(configuration: configuration) else { continue }
+            let cover = NSImageView(frame: webView.bounds)
+            cover.image = picture
+            cover.imageScaling = .scaleAxesIndependently
+            webView.addSubview(cover)
+            covers.append(cover)
+        }
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
         view.cacheDisplay(in: view.bounds, to: bitmap)
         return bitmap
+    }
+
+    private static func webViews(in view: NSView) -> [WKWebView] {
+        view.subviews.flatMap { ($0 as? WKWebView).map { [$0] } ?? webViews(in: $0) }
     }
 }
 #endif
