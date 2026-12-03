@@ -52,7 +52,7 @@ struct MainWindow: View {
         window.setContentSize(NSSize(width: 1440, height: 940))
         window.center()
         WindowEffectPerformer(openWindow: openWindow, openSettings: openSettings, dismissWindow: dismissWindow)
-            .perform(model.navigator.applyLaunch(screen: name))
+            .perform(model.applyLaunch(screen: name))
     }
 }
 

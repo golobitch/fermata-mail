@@ -6,32 +6,55 @@ import SwiftUI
 struct SendBannerPill: View {
     let clock: String
     let about: String
+    /// "1 more waiting", when another send waits.
+    var moreWaiting: String?
     var undo: (() -> Void)?
     var edit: (() -> Void)?
     var sendNow: (() -> Void)?
 
     var body: some View {
         HStack(spacing: 6) {
-            Text("Sending in \(clock)")
-                .font(.system(size: 13, weight: .semibold).monospacedDigit())
-            Text(about)
-                .foregroundStyle(Theme.secondary)
-                .padding(.trailing, 10)
-            Button("Undo") { undo?() }.buttonStyle(QuietPillButton())
+            HStack(spacing: 6) {
+                Text("Sending in \(clock)")
+                    .font(.system(size: 13, weight: .semibold).monospacedDigit())
+                Text(about)
+                    .foregroundStyle(Theme.secondary)
+                if let moreWaiting {
+                    Text("·").foregroundStyle(Theme.secondary)
+                    Text(moreWaiting).foregroundStyle(Theme.secondary)
+                }
+            }
+            .padding(.trailing, 10)
+            // Undo Send (⌘Z) is the live banner's Undo; the sample takes no keys.
+            Button("Undo") { undo?() }
+                .buttonStyle(QuietPillButton())
+                .keyboardShortcut(undo == nil ? nil : KeyboardMap.menuShortcut("Undo Send"))
             Button("Edit") { edit?() }.buttonStyle(QuietPillButton())
             Button("Send now") { sendNow?() }.buttonStyle(FilledPillButton())
         }
-        .font(Theme.body)
-        .lineLimit(1)
-        .fixedSize()
-        .padding(.leading, 18)
-        .padding(.trailing, 8)
-        .frame(height: 42)
-        .background(Theme.content, in: Capsule())
-        // The 1 pt border is a filled capsule behind, so the pill is 44 high in all. A stroked
-        // capsule left a stray vertical stroke at each end when snapshotted.
-        .padding(1)
-        .background(Theme.control, in: Capsule())
+        .modifier(SendCapsule(trailing: 8))
+    }
+}
+
+/// The banner's capsule (MainSending.dc.html): 44 high, white, with a 1 pt `control` border and
+/// 18 before its text. The line after an action and the reopen and wake notice use it too. The
+/// border is a filled capsule behind, because a stroked capsule left a stray vertical stroke at
+/// each end when snapshotted.
+struct SendCapsule: ViewModifier {
+    /// After the last text or button: 18 after text, 8 after a button.
+    var trailing: CGFloat = 18
+
+    func body(content: Content) -> some View {
+        content
+            .font(Theme.body)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.leading, 18)
+            .padding(.trailing, trailing)
+            .frame(height: 42)
+            .background(Theme.content, in: Capsule())
+            .padding(1)
+            .background(Theme.control, in: Capsule())
     }
 }
 

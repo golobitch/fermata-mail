@@ -112,6 +112,8 @@ public nonisolated enum WindowEffect: Equatable, Sendable { case openCompose, op
     public func applyLaunch(screen name: String) -> WindowEffect? {
         switch name {
         case "mail": screen = .mail(.allInboxes)
+        // MainSending.dc.html: Mail just after Send. AppModel.applyLaunch adds the mock's sends.
+        case "sending": screen = .mail(.allInboxes)
         case "calendar": screen = .calendar
         case "subscriptions": screen = .subscriptions
         case "approvals": screen = .approvals

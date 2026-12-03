@@ -65,6 +65,8 @@ struct NavigatorTests {
         let screens: [(String, Screen)] = [
             ("mail", .mail(.allInboxes)), ("calendar", .calendar),
             ("subscriptions", .subscriptions), ("approvals", .approvals),
+            // MainSending.dc.html: All Inboxes, with the send banner (AppModel adds the sends).
+            ("sending", .mail(.allInboxes)),
         ]
         for (name, screen) in screens {
             let navigator = Navigator()

@@ -25,6 +25,9 @@ public struct FixtureSet: Sendable {
     public let attendees: [Attendee]
     public let suggestions: [Suggestion]
     public let outbox: [OutboxAction]
+    /// The mock's two waiting sends, apart from `outbox`: only the launch screens that draw them
+    /// add them, so every other screen stays as Main.dc.html has it.
+    public let waitingSends: WaitingSends
     public let syncStates: [SyncState]
     public let subscriptions: [ListSubscription]
     public let senderRules: [SenderRule]
@@ -39,6 +42,7 @@ public struct FixtureSet: Sendable {
         let subscriptions = try decode(SubscriptionsFile.self, from: "subscriptions")
         let agents = try decode(AgentsFile.self, from: "agents")
         let screens = try decode(ScreensFile.self, from: "screens")
+        let waitingSends = try decode(WaitingSends.self, from: "sends")
         guard let timeZone = TimeZone(identifier: screens.timeZoneID) else {
             throw LoadError.unknownTimeZone(screens.timeZoneID)
         }
@@ -48,7 +52,7 @@ public struct FixtureSet: Sendable {
             threads: mail.threads, messages: mail.messages, bodies: mail.bodies,
             attachments: mail.attachments, snoozes: [],
             calendars: calendar.calendars, events: calendar.events, attendees: calendar.attendees,
-            suggestions: mail.suggestions, outbox: agents.outbox, syncStates: [],
+            suggestions: mail.suggestions, outbox: agents.outbox, waitingSends: waitingSends, syncStates: [],
             subscriptions: subscriptions.subscriptions, senderRules: subscriptions.senderRules,
             agentClients: agents.agentClients, agentActivity: agents.agentActivity,
             screens: screens.screens)
@@ -61,6 +65,16 @@ public struct FixtureSet: Sendable {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode(type, from: Data(contentsOf: url))
+    }
+}
+
+extension FixtureSet {
+    /// Send delay (Outbox.dc.html): a reply to Ana Novak counting down from 0:28 at the fixture
+    /// instant, and a reply to Eva Petek that has been tried once. In fixture mode a draft is a
+    /// message; these are in no mailbox, since a waiting send is no longer in Drafts.
+    public struct WaitingSends: Decodable, Sendable {
+        public let outbox: [OutboxAction]
+        public let drafts: [Message]
     }
 }
 

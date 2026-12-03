@@ -89,6 +89,10 @@ import Observation
     /// The fixture set's accounts. In store mode the screens of later phases (Calendar,
     /// Subscriptions, Needs approval) still show fixture data and find its accounts here.
     let fixtureAccounts: [Account]
+    /// The mock's waiting sends and their drafts, for the launch screens that draw them.
+    private let fixtureWaitingSends: FixtureSet.WaitingSends
+    /// The launch screens that draw the mock's waiting sends: MainSending.dc.html's banner.
+    static let screensWithWaitingSends: Set<String> = ["sending"]
     /// Store matches for the search field; `nil` in fixture mode, where search doesn't filter.
     public var searcher: ((String) -> [Message.ID])?
     /// Asks for a message's body; `nil` in fixture mode.
@@ -113,6 +117,7 @@ import Observation
         screens = fixtures.screens
         accounts = fixtures.accounts
         fixtureAccounts = fixtures.accounts
+        fixtureWaitingSends = fixtures.waitingSends
         mailboxes = fixtures.mailboxes
         threads = fixtures.threads
         messages = fixtures.messages
@@ -143,7 +148,24 @@ import Observation
         navigator.selectedMessageID = fixtures.messages.first?.id
         navigator.selectedEventID = fixtures.events.first { $0.myResponse == .needsAction }?.id
         sendDesk.ledger = FixtureSendLedger(model: self)
+        // The clock the desk stamps its lines with, as the banner reads it: the fixture instant in
+        // fixture mode, so snapshots never change, and the real time in store mode.
+        sendDesk.now = { [weak self] in
+            guard let self, syncController == nil else { return Date() }
+            return self.now
+        }
         showFixtureSends()
+    }
+
+    /// `-screen <name>`: opens that screen. A screen that draws the mock's waiting sends gets
+    /// them first, with their drafts; every other screen shows the fixture set as it is.
+    public func applyLaunch(screen name: String) -> WindowEffect? {
+        if Self.screensWithWaitingSends.contains(name) {
+            // Drafts first: the desk reads a send's subject and recipient from its draft.
+            messages += fixtureWaitingSends.drafts.filter { draft in !messages.contains { $0.id == draft.id } }
+            outbox += fixtureWaitingSends.outbox.filter { send in !outbox.contains { $0.id == send.id } }
+        }
+        return navigator.applyLaunch(screen: name)
     }
 
     /// Fixture mode: the desk lists the fixture outbox's sends at the fixture instant.

@@ -166,6 +166,20 @@ struct SendDeskTests {
         #expect(ledger.savedToDrafts.isEmpty)
     }
 
+    /// Owner's answer 4: Open Draft on a failed send opens its draft. A failed send can't go, so
+    /// nothing is taken back, and its row stays for Dismiss.
+    @Test func editOnAFailedSendOpensItsDraft() {
+        let ledger = FakeLedger()
+        let failed = Self.send(.failed(reason: "The server refused the change."), tried: true)
+        let desk = Self.desk([failed], ledger: ledger)
+
+        #expect(desk.edit(failed.id) == .editing(failed.draftID))
+        #expect(ledger.withdrawn.isEmpty && ledger.retriesWithdrawn.isEmpty, "nothing to take back")
+        #expect(desk.sends == [failed], "it stays for Dismiss")
+        #expect(desk.line == nil)
+        #expect(desk.undo(failed.id) == .nothingWaiting, "still no Undo")
+    }
+
     /// Owner's answer 4: a tried send that the runner is trying again at this moment is being
     /// sent; a first try the runner has was already sent.
     @Test func editWhileTheRunnerTriesAgain() {
@@ -319,6 +333,54 @@ struct SendDeskTests {
         #expect(plain.subject == "(No subject)")
         #expect(plain.firstRecipient == "eva@example.test")
         #expect(WaitingSend(action, subject: "Hi", recipients: [Self.ana], at: Self.t0)?.firstRecipient == "Ana Novak")
+    }
+
+    // MARK: Fixture mode
+
+    /// The `sending` launch screen (MainSending.dc.html) lists the mock's two sends: the banner
+    /// reads 0:28 at the fixture instant, and the send being tried again isn't counted.
+    @Test func sendingLaunchListsTheMocksSends() throws {
+        let model = try fixtureModel()
+
+        #expect(model.applyLaunch(screen: "sending") == nil)
+
+        #expect(model.navigator.screen == .mail(.allInboxes))
+        #expect(model.sendDesk.sends.map(\.subject) == ["Re: Q1 roadmap review", "Re: Invoice 2026-118"])
+        #expect(model.sendDesk.sends.map(\.stage) == [.counting(until: model.now.addingTimeInterval(28)), .stalled])
+        let banner = try #require(model.sendDesk.banner(at: model.now, outboxOpen: false))
+        #expect(banner.clock == "0:28")
+        #expect(banner.about == "Re: Q1 roadmap review, to Ana Novak")
+        #expect(banner.moreWaiting == nil, "a send being tried again is never counted")
+    }
+
+    /// Every other launch screen draws the fixture set as it was: no send, no row, no count.
+    @Test func otherLaunchScreensAddNoSends() throws {
+        let plain = try fixtureModel()
+        let sending = try fixtureModel()
+        _ = sending.applyLaunch(screen: "sending")
+        for selection: MailboxSelection in [.allInboxes, .today, .flagged, .drafts, .sent, .account(FixtureIDs.work),
+                                            .account(FixtureIDs.sideProject)] {
+            #expect(MessageListModel.rows(selection, filter: .all, model: sending).map(\.id)
+                        == MessageListModel.rows(selection, filter: .all, model: plain).map(\.id), "\(selection)")
+        }
+        #expect(SidebarCounts(model: sending) == SidebarCounts(model: plain))
+
+        for name in ["mail", "calendar", "subscriptions", "approvals", "compose", "compose-settings", "accounts"] {
+            let model = try fixtureModel()
+            _ = model.applyLaunch(screen: name)
+            #expect(model.sendDesk.sends.isEmpty, "\(name)")
+            #expect(model.outbox == plain.outbox && model.messages == plain.messages, "\(name)")
+        }
+    }
+
+    /// The desk stamps its lines with the clock the banner reads: the fixture instant in fixture
+    /// mode, so snapshots never change, and the real time in store mode.
+    @Test func deskClockFollowsTheMode() throws {
+        let model = try fixtureModel()
+        #expect(model.sendDesk.now() == model.now)
+
+        let store = try StoreDesk()
+        #expect(abs(store.desk.now().timeIntervalSinceNow) < 5)
     }
 
     // MARK: With the store

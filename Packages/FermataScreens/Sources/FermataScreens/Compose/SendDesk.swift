@@ -251,10 +251,12 @@ public protocol SendLedger: AnyObject {
 
     /// The send is taken back and its draft is to be opened. A send that has been tried is
     /// taken back unless the runner is sending it at that moment (owner's answer 4). As with
-    /// Undo, a ledger that can't decide leaves the send listed.
+    /// Undo, a ledger that can't decide leaves the send listed. A failed send can't go, so its
+    /// draft opens with nothing taken back, and its row stays for Dismiss: the failure notice's
+    /// Open Draft.
     public func edit(_ id: OutboxAction.ID) -> SendOutcome {
         guard let send = send(id), let ledger else { return .nothingWaiting }
-        if case .failed = send.stage { return .nothingWaiting }
+        if case .failed = send.stage { return .editing(send.draftID) }
         let hurriedTo = hurried.removeValue(forKey: id)
         switch send.tried ? ledger.withdrawRetry(id) : ledger.withdraw(id) {
         case .withdrawn(let draftID):

@@ -156,6 +156,8 @@ struct ComposeDraftTests {
 
     // MARK: Reopening drafts (final review I5)
 
+    /// Owner's answer 4: Open Draft goes through the send desk's Edit. A failed send can't go, so
+    /// its draft opens and the failed row stays for Dismiss.
     @Test func failedSendOffersItsDraft() throws {
         let setup = try Self.setUp()
         setup.compose.to = [Self.ana]
@@ -163,8 +165,29 @@ struct ComposeDraftTests {
         let send = try #require(try setup.queued().first)
         try setup.store.markFailed(send.id, reason: "The server refused the change.")
         setup.model.apply(try setup.store.snapshot())
+        try setup.showSends(at: Date())
 
-        #expect(OutboxNotice.draftToReopen(setup.model) == setup.draftID)
+        let id = try #require(OutboxNotice.sendToReopen(setup.model))
+        #expect(id == send.id)
+        #expect(SendActions(model: setup.model).edit(id) == setup.draftID)
+        #expect(try setup.queued().map(\.id) == [send.id], "the failed row stays for Dismiss")
+    }
+
+    /// Owner's answer 4: on a send still being tried, Open Draft is the desk's Edit, which takes
+    /// the retry back before the draft opens, so Send there can't make a second copy.
+    @Test func stalledSendOpenDraftTakesTheRetryBack() throws {
+        let setup = try Self.setUp()
+        setup.compose.to = [Self.ana]
+        setup.compose.send()
+        let send = try #require(try setup.queued().first)
+        for _ in 0..<3 { try setup.store.retryLater(send.id, at: Date().addingTimeInterval(60)) }
+        setup.model.apply(try setup.store.snapshot())
+        try setup.showSends(at: Date())
+
+        let id = try #require(OutboxNotice.sendToReopen(setup.model))
+        #expect(id == send.id)
+        #expect(SendActions(model: setup.model).edit(id) == setup.draftID)
+        #expect(try setup.queued().isEmpty, "the retry was taken back")
     }
 
     /// A message in Drafts opens its local draft when there is one (same Message-ID).

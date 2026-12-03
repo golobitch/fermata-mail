@@ -26,6 +26,8 @@ enum Theme {
     static let badBackground = Color(hex: "#FDE7E5")
     static let badText = Color(hex: "#7A1410")
     static let nowLine = Color(hex: "#D93025")
+    /// The shadow under the send banner, its lines and its notice (MainSending.dc.html: 0 8 24, black at 14%).
+    static let bannerShadow = Color.black.opacity(0.14)
 
     /// Event block colours, keyed by the calendar's account colour.
     static func eventTint(_ baseHex: String) -> (background: Color, text: Color) {

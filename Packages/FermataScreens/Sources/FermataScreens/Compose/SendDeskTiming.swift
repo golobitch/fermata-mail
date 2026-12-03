@@ -172,6 +172,28 @@ extension SendDesk {
         return line
     }
 
+    /// When the foot of the main window next changes by the clock alone, after `now`: each
+    /// second a counting send's clock turns, its 0:00, and the end of a line's `lineLasts`. A
+    /// view ticks on these, so it ticks only while something there waits on the clock. Empty
+    /// for the notice, which stays until dismissed, and for "Sending…", which waits on the
+    /// send. A new list or a new line changes the answer.
+    public func ticks(after now: Date, outboxOpen: Bool) -> [Date] {
+        var ticks: Set<Date> = []
+        if !outboxOpen {
+            for send in sends {
+                guard case .counting(let until) = send.stage(at: now) else { continue }
+                // Counted back from its 0:00, so each tick lands on a whole second of its clock.
+                for second in 0..<Int(until.timeIntervalSince(now).rounded(.up)) {
+                    ticks.insert(until.addingTimeInterval(-Double(second)))
+                }
+            }
+        }
+        if line != nil, !lineIsSending, let said = lineSaid, said.addingTimeInterval(Self.lineLasts) > now {
+            ticks.insert(said.addingTimeInterval(Self.lineLasts))
+        }
+        return ticks.sorted()
+    }
+
     /// Each list: an overdue send that has left it, not taken back here, was sent; a failed one
     /// goes to the failure notice instead. The first list after a launch says which are overdue.
     func settleOverdue(_ list: [WaitingSend]) {

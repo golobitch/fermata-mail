@@ -281,6 +281,38 @@ struct SendDeskTimingTests {
         #expect(SendDesk.lineLasts == 4)
     }
 
+    /// The foot of the main window ticks only while something there waits on the clock: on each
+    /// second a counting send's clock turns, at its 0:00, and when a line's 4 seconds end.
+    @Test func ticksOnlyWhileTheClockMatters() {
+        let ledger = FakeLedger()
+        let first = Self.counting(2.5)
+        let desk = Self.desk([first, Self.send(.stalled, tried: true), Self.send(.due), Self.send(.sending)], ledger: ledger)
+
+        let ticks = desk.ticks(after: Self.t0, outboxOpen: false)
+        #expect(ticks == [0.5, 1.5, 2.5].map { Self.t0.addingTimeInterval($0) })
+        #expect(ticks.map { desk.banner(at: $0, outboxOpen: false)?.clock } == ["0:02", "0:01", nil], "the clock turns on each")
+        #expect(desk.ticks(after: Self.t0.addingTimeInterval(2.5), outboxOpen: false).isEmpty, "the banner has gone")
+        #expect(desk.ticks(after: Self.t0, outboxOpen: true).isEmpty, "no banner while the Outbox is open")
+
+        let second = Self.counting(4)
+        desk.show([first, second])
+        #expect(desk.ticks(after: Self.t0, outboxOpen: false) == [0.5, 1, 1.5, 2, 2.5, 3, 4].map { Self.t0.addingTimeInterval($0) },
+                "the next send's clock runs on after the first has gone")
+
+        desk.now = { Self.t0 }
+        ledger.withdrawal = .withdrawn(draftID: first.draftID)
+        #expect(desk.undo(first.id) == .backInDrafts)
+        desk.show([])
+        #expect(desk.ticks(after: Self.t0.addingTimeInterval(1), outboxOpen: false) == [Self.t0.addingTimeInterval(4)],
+                "the line's end")
+        #expect(desk.ticks(after: Self.t0.addingTimeInterval(4), outboxOpen: false).isEmpty)
+
+        let hurried = Self.counting(28)
+        desk.show([hurried])
+        #expect(desk.sendNow(hurried.id, at: Self.t0) == .sending)
+        #expect(desk.ticks(after: Self.t0, outboxOpen: false).isEmpty, "“Sending…” waits on the send, not the clock")
+    }
+
     /// Plan call 8: "Sending…" stays until the send settles. The line that settles it goes 4
     /// seconds after it changes; a failure or a withdrawal ends "Sending…" too.
     @Test func sendingStaysUntilTheSendSettles() {
