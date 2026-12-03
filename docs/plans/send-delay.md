@@ -282,7 +282,7 @@ public var waitingSends: [WaitingSendRecord]   // sends queued or running, appro
   - `offSendsAtOnce`: delay 0 sends without advancing the clock.
   - `replayAfterACrashDoesNotFail` (RF-S4): the backend records a send and then the runner is stopped before `markDone`, simulating a crash. Restart: no failure, no second send (the fake's Sent already holds the Message-ID), and the draft's files are gone only after `markDone`.
   - The existing tests keep passing with `Policy.defaultSendDelay`.
-- [ ] **Step 2: Run.** Package tests, `SendDelayTests`. Expected: `undoAtTheInstantLoses` and `replayAfterACrashDoesNotFail` FAIL on today's code.
+- [ ] **Step 2: Run.** Package tests, `SendDelayTests`. Expected: `theRaceSendsOnce` and `replayAfterACrashDoesNotFail` FAIL on today's code. (`undoAtTheInstantLoses` passes there too: the old runner already marked a send running before sending. It guards the outcome from now on.)
 - [ ] **Step 3: Implement.** `runNext` uses `claimNext`. `removeFiles(of:)` moves after `markDone`, into the done path.
 - [ ] **Step 4: Run** the suite and the whole FermataSync package. Expected: PASS.
 - [ ] **Step 5: Commit.** `fix(sync): send only what the runner claimed, and keep files until done`. Remove the "Undo at the due instant" and "Crash between send and clean-up" backlog entries in this commit.
@@ -321,6 +321,7 @@ public struct SendBannerContent: Equatable, Sendable {
 public protocol SendLedger: AnyObject {          // the store (SyncController) or the fixture outbox
     func withdraw(_ id: OutboxAction.ID) -> SendWithdrawal
     func sendNow(_ id: OutboxAction.ID, at now: Date) -> Bool
+    func withdrawRetry(_ id: OutboxAction.ID) -> SendWithdrawal   // Edit on a tried send (answer 4)
     func saveToDrafts(_ draft: Draft.ID)
 }
 @Observable public final class SendDesk {
@@ -336,7 +337,7 @@ public protocol SendLedger: AnyObject {          // the store (SyncController) o
 }
 ```
 
-`ComposeModel.send()` reads `model.preferences.sendDelay` and calls `SyncController.send(draftID:account:delay:)`, which calls `enqueueSend`. The snapshot's `waitingSends` and `stalledSends` fill `SendDesk.sends` (StoreFeed). In fixture mode the fixture outbox and its approved agent sends fill it.
+`ComposeModel.send()` reads `model.preferences.sendDelay` and calls `SyncController.send(draftID:account:delay:)`, which calls `enqueueSend`. The store gains `withdrawRetry(_:)`, one write: it deletes a `.send` in state queued whatever its attempts and gives `.withdrawn(draftID:)`; running or done gives `.started`; no row gives `.missing`. The snapshot's `waitingSends` and `stalledSends` fill `SendDesk.sends` (StoreFeed). In fixture mode the fixture outbox and its approved agent sends fill it.
 
 - [ ] **Step 1: Write the failing tests** (`now` passed in; a fake ledger whose answers a test sets):
   - `bannerShowsTheFirstToGo`: two sends due at +28 s and +55 s. The banner shows the first, "0:28", "Re: Q1 roadmap review, to Ana Novak", "1 more waiting" (RF-S2).
@@ -345,6 +346,7 @@ public protocol SendLedger: AnyObject {          // the store (SyncController) o
   - `undoWins`: the ledger answers `.withdrawn`. The outcome is `.backInDrafts`, the draft is queued to Drafts, no draft ID is returned to open, and the line is "Back in Drafts. Nothing was sent."
   - `undoLoses`: the ledger answers `.started`. The outcome is `.alreadySent`, nothing is queued, and the line is "“Re: Q1 roadmap review” was already sent."
   - `editWinsAndLoses`: `.editing(draftID)` when withdrawn; `.alreadySent` and no window when started (RF-S3).
+  - `editOnATriedSend` (answer 4): a stalled send's Edit goes through `withdrawRetry`. It wins while the send is queued, whatever its attempts, and gives `.editing(draftID)` with no "Nothing was sent" line. While the runner is sending it, it gives the line "“Subject” is being sent." Undo is not offered for a stalled send: `undo` on one gives `.nothingWaiting` and changes nothing.
   - `editThenSendQueuesOne`: Edit, then `ComposeModel.send()` on the reopened draft. One send is queued, with the delay set now.
   - `sendRunsTheChecksAgain`: Edit, remove every recipient, Send. It is refused with "Add at least one recipient." (section 14, "Checks before sending").
   - `delayChangeKeepsWaitingTime` (RF-S7): queue at 10 s, change the preference to 120. The waiting send still says "0:10" at `t0`, and the next send counts 2:00.
