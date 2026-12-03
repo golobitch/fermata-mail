@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPhone — Reply with free times</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;color:#1D1D1F;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+a:hover{color:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding-top: 54px; display: flex; flex-direction: column; background: #FFFFFF; font-size: 17px; line-height: 1.35; overflow: hidden">
+
+  <div style="flex: none; height: 44px; padding: 0 8px 0 16px; display: flex; align-items: center; gap: 8px">
+    <a href="PhoneMessage.dc.html" style="height: 44px; display: flex; align-items: center; color: {{accent}}">Cancel</a>
+    <span style="flex: 1; text-align: center; font-weight: 600">Reply</span>
+    <button type="button" style="height: 36px; padding: 0 16px; margin: 4px 0; border: 0; border-radius: 18px; background: {{accent}}; color: #FFFFFF; font-weight: 600; cursor: pointer">Send</button>
+  </div>
+
+  <div style="flex: none; padding: 0 16px; display: flex; flex-direction: column">
+    <button type="button" aria-label="Sending from Work. Change account" style="min-height: 44px; padding: 0; display: flex; align-items: center; gap: 8px; border: 0; border-top: 1px solid #E3E3E7; background: transparent; text-align: left; cursor: pointer">
+      <span style="flex: none; width: 64px; color: #5E5E63">From</span>
+      <span aria-hidden="true" style="width: 10px; height: 10px; border-radius: 3px; background: #3B6FE0"></span>
+      <span style="flex: 1">Work</span>
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#5E5E63" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"></path></svg>
+    </button>
+    <div style="min-height: 44px; padding: 6px 0; display: flex; align-items: center; gap: 8px; border-top: 1px solid #E3E3E7">
+      <span style="flex: none; width: 64px; color: #5E5E63">To</span>
+      <span style="display: flex; flex-wrap: wrap; gap: 6px">
+        <span style="padding: 3px 10px; border-radius: 14px; background: #F0F0F3; font-size: 15px">Ana Novak</span>
+        <button type="button" style="min-height: 28px; padding: 3px 10px; border: 0; border-radius: 14px; background: transparent; color: {{accent}}; font-size: 15px; cursor: pointer">Add the other 4</button>
+      </span>
+    </div>
+    <div style="min-height: 44px; display: flex; align-items: center; gap: 8px; border-top: 1px solid #E3E3E7; border-bottom: 1px solid #E3E3E7">
+      <span style="flex: none; width: 64px; color: #5E5E63">Subject</span>
+      <span style="flex: 1; min-width: 0; font-weight: 600">Re: Q1 roadmap review</span>
+    </div>
+  </div>
+
+  <div style="flex: 1; min-height: 0; overflow: hidden; padding: 14px 16px 0; display: flex; flex-direction: column; gap: 12px">
+    <p style="margin: 0">Hi Ana,</p>
+    <p style="margin: 0">Thursday at 14:00 runs into my 1:1 with Luka. Any of these would work for me:</p>
+
+    <section aria-label="Your free times, offered to Ana" style="padding: 12px; border: 1px solid #D9D9DE; border-radius: 16px; display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; align-items: center; gap: 8px">
+        <span style="flex: 1; font-size: 13px; font-weight: 600; color: {{accent}}">My free times</span>
+        <button type="button" style="min-height: 28px; padding: 0 4px; border: 0; background: transparent; color: #5E5E63; font-size: 13px; text-decoration: underline; cursor: pointer">Change</button>
+      </div>
+      <sc-for list="{{ slots }}" as="s" hint-placeholder-count="3">
+        <button type="button" aria-pressed="{{ s.pressed }}" onClick="{{ s.toggle }}" style="min-height: 44px; padding: 6px 12px; display: flex; align-items: center; gap: 10px; border: 1px solid {{ s.border }}; border-radius: 11px; background: {{ s.bg }}; text-align: left; cursor: pointer">
+          <span aria-hidden="true" style="flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid {{ s.ring }}; background: {{ s.fill }}; box-sizing: border-box"></span>
+          <span style="flex: 1; font-weight: 600">{{ s.day }}</span>
+          <span style="font-size: 15px; color: #5E5E63">{{ s.time }}</span>
+        </button>
+      </sc-for>
+      <span style="font-size: 13px; color: #5E5E63">{{ holdLine }}</span>
+    </section>
+  </div>
+
+  <div style="flex: none; padding: 6px 8px 34px; display: flex; align-items: center; gap: 4px; border-top: 1px solid #E3E3E7; background: #FAFAFB">
+    <button type="button" aria-label="Attach a file" style="width: 44px; height: 44px; border: 0; background: transparent; color: #5E5E63; cursor: pointer"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 7l-7 7a2.5 2.5 0 0 0 3.5 3.5l7-7a4.5 4.5 0 0 0-6.4-6.4l-7.2 7.2a6.5 6.5 0 0 0 9.2 9.2L20 15"></path></svg></button>
+    <button type="button" aria-label="Insert my free times" aria-pressed="true" style="width: 44px; height: 44px; border: 0; border-radius: 12px; background: #E4F2F3; color: {{accent}}; cursor: pointer"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM4 10h16M8 4v4M16 4v4M9 15l2 2 4-4"></path></svg></button>
+    <button type="button" aria-label="Text style" style="width: 44px; height: 44px; border: 0; background: transparent; color: #5E5E63; font-weight: 700; cursor: pointer">Aa</button>
+    <span style="flex: 1; text-align: right; padding-right: 8px; font-size: 13px; color: #5E5E63">Sends after 10 seconds, with Undo</span>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#0A7C86","options":["#0A7C86","#2F5BD0","#B4441C","#6B4FBB"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { on: { a: true, b: true, c: true } };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#0A7C86';
+    const defs = [
+      { id: 'a', day: 'Thu 3 Dec', time: '15:00 – 16:00' },
+      { id: 'b', day: 'Fri 4 Dec', time: '10:00 – 11:00' },
+      { id: 'c', day: 'Mon 7 Dec', time: '14:00 – 15:00' }
+    ];
+    const on = this.state.on;
+    const n = defs.filter((d) => on[d.id]).length;
+    return {
+      accent,
+      slots: defs.map((d) => ({
+        ...d,
+        pressed: on[d.id] ? 'true' : 'false',
+        border: on[d.id] ? accent : '#D0D0D6',
+        bg: on[d.id] ? '#F2F9F9' : '#FFFFFF',
+        ring: on[d.id] ? accent : '#B9B9C0',
+        fill: on[d.id] ? accent : 'transparent',
+        toggle: () => this.setState({ on: { ...on, [d.id]: !on[d.id] } })
+      })),
+      holdLine: n === 0 ? 'No times offered.' : (n === 1 ? '1 time is held as tentative on your calendar until Ana picks.' : n + ' times are held as tentative on your calendar until Ana picks one.')
+    };
+  }
+}
+</script>
+</body>
+</html>

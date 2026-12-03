@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPad — Agents, needs approval</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;color:#1D1D1F;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+a:hover{color:inherit}
+</style>
+</helmet>
+<div style="width: 1180px; height: 820px; display: flex; background: #FFFFFF; font-size: 17px; line-height: 1.3; overflow: hidden">
+  <div style="flex: none; width: 250px; height: 820px"><dc-import name="PadSidebar" current="agents" accent="{{accent}}" hint-size="250px,820px"></dc-import></div>
+  <div style="flex: none; width: 350px; min-height: 0; box-sizing: border-box; padding: 24px 0 20px; display: flex; flex-direction: column; background: #F7F7F9; overflow: hidden">
+    <header style="flex: none; padding: 6px 16px 10px; display: flex; flex-direction: column; gap: 4px">
+      <h1 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em">Needs approval</h1>
+      <p style="margin: 0; font-size: 15px; color: #5E5E63">{{ lead }}</p>
+    </header>
+    <div style="flex: 1; min-height: 0; overflow: hidden; padding: 0 16px; display: flex; flex-direction: column; gap: 10px">
+      <sc-for list="{{ queue }}" as="q" hint-placeholder-count="2">
+        <button type="button" aria-pressed="{{ q.pressed }}" onClick="{{ q.pick }}" style="padding: 12px 14px; display: flex; flex-direction: column; gap: 4px; border: 2px solid {{ q.edge }}; border-radius: 16px; background: #FFFFFF; text-align: left; cursor: pointer">
+          <span style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #5E5E63">
+            <span style="flex: 1; min-width: 0; font-weight: 600">{{ q.kind }}</span>
+            <span>{{ q.meta }}</span>
+          </span>
+          <span style="font-weight: 700">{{ q.title }}</span>
+          <span style="font-size: 15px; color: #5E5E63">{{ q.status }}</span>
+        </button>
+      </sc-for>
+      <section aria-label="Done without asking" style="margin-top: 6px; display: flex; flex-direction: column">
+        <h2 style="margin: 0 0 2px; font-size: 13px; font-weight: 600; color: #5E5E63">Read today, no approval needed</h2>
+        <div style="min-height: 44px; padding: 6px 0; display: flex; align-items: center; gap: 10px; border-top: 1px solid #E3E3E7; font-size: 15px">
+          <span style="flex: 1; min-width: 0">Searched Work for “contract”</span><span style="font-size: 13px; color: #5E5E63">09:57</span>
+        </div>
+        <div style="min-height: 44px; padding: 6px 0; display: flex; align-items: center; gap: 10px; border-top: 1px solid #E3E3E7; font-size: 15px">
+          <span style="flex: 1; min-width: 0">Listed this week’s events</span><span style="font-size: 13px; color: #5E5E63">09:30</span>
+        </div>
+      </section>
+      <p style="margin: auto 0 0; font-size: 13px; color: #5E5E63">Agents connect to Fermata on your Mac. This iPad only shows what they queued, and lets you decide.</p>
+    </div>
+  </div>
+  <div style="flex: 1; min-width: 0; min-height: 0; box-sizing: border-box; padding: 24px 0 20px; display: flex; flex-direction: column; background: #FFFFFF; overflow: hidden; border-left: 1px solid #E3E3E7">
+    <div style="flex: 1; min-height: 0; overflow: hidden; padding: 10px 20px 0; display: flex; flex-direction: column">
+      <sc-if value="{{ isDraft }}" hint-placeholder-val="{{ true }}">
+        <article style="display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #5E5E63">
+            <span style="flex: 1; font-weight: 600">Reply, queued by Claude on your Mac</span>
+            <span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 2px; background: #3B6FE0"></span>
+            <span>Work · 09:58</span>
+          </div>
+          <h2 style="margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em">To Hana Kos: Re: Contract draft v3</h2>
+          <div style="padding: 14px 16px; border: 1px solid #E3E3E7; border-radius: 14px; background: #FAFAFB; display: flex; flex-direction: column; gap: 10px">
+            <p style="margin: 0">Hi Hana,</p>
+            <p style="margin: 0">v3 works for us. One thing before we sign: clause 4 needs an end date. Can you add 31 December 2027?</p>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: #5E5E63">
+            <span style="font-weight: 600; color: #1D1D1F">How it got here</span>
+            <span>You asked Claude on your Mac: “tell Hana v3 is fine but clause 4 needs a date”.</span>
+            <span>It read 3 messages in this conversation and nothing else.</span>
+          </div>
+        <sc-if value="{{ draftOpen }}" hint-placeholder-val="{{ true }}">
+          <div style="display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px">
+            <button type="button" onClick="{{ approveDraft }}" style="height: 44px; padding: 0; border: 0; border-radius: 11px; background: {{accent}}; color: #FFFFFF; font-weight: 600; cursor: pointer">Approve and send</button>
+            <a href="PadCompose.dc.html" style="height: 44px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border: 1px solid #D0D0D6; border-radius: 11px; background: #FFFFFF">Edit</a>
+            <button type="button" onClick="{{ discardDraft }}" style="height: 44px; padding: 0; border: 1px solid #D0D0D6; border-radius: 11px; background: #FFFFFF; cursor: pointer">Discard</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{ draftDone }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; align-items: center; gap: 10px; min-height: 44px">
+            <span style="flex: 1; min-width: 0; font-weight: 600">{{ draftLine }}</span>
+            <button type="button" onClick="{{ undoDraft }}" style="flex: none; height: 44px; padding: 0 14px; border: 1px solid #D0D0D6; border-radius: 11px; background: #FFFFFF; cursor: pointer">Undo</button>
+          </div>
+        </sc-if>
+        </article>
+      </sc-if>
+      <sc-if value="{{ isBulk }}" hint-placeholder-val="{{ false }}">
+        <article style="display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #5E5E63">
+            <span style="flex: 1; font-weight: 600">Archive, queued by Claude on your Mac</span>
+            <span>3 accounts · 09:31</span>
+          </div>
+          <h2 style="margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.01em">Archive 12 newsletters</h2>
+          <span style="font-size: 15px; color: #5E5E63">From 5 senders, all older than a week. Archive keeps them; nothing is deleted.</span>
+          <div style="display: flex; flex-direction: column">
+            <sc-for list="{{ senders }}" as="s" hint-placeholder-count="5">
+              <div style="min-height: 44px; display: flex; align-items: center; gap: 10px; border-top: 1px solid #E3E3E7">
+                <span style="flex: 1; min-width: 0; font-weight: 600">{{ s.name }}</span>
+                <span style="font-size: 15px; color: #5E5E63">{{ s.n }}</span>
+              </div>
+            </sc-for>
+          </div>
+        <sc-if value="{{ bulkOpen }}" hint-placeholder-val="{{ true }}">
+          <div style="display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px">
+            <button type="button" onClick="{{ approveBulk }}" style="height: 44px; padding: 0; border: 0; border-radius: 11px; background: {{accent}}; color: #FFFFFF; font-weight: 600; cursor: pointer">Archive all 12</button>
+            <button type="button" onClick="{{ discardBulk }}" style="height: 44px; padding: 0; border: 1px solid #D0D0D6; border-radius: 11px; background: #FFFFFF; cursor: pointer">Discard</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{ bulkDone }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; align-items: center; gap: 10px; min-height: 44px">
+            <span style="flex: 1; min-width: 0; font-weight: 600">{{ bulkLine }}</span>
+            <button type="button" onClick="{{ undoBulk }}" style="flex: none; height: 44px; padding: 0 14px; border: 1px solid #D0D0D6; border-radius: 11px; background: #FFFFFF; cursor: pointer">Undo</button>
+          </div>
+        </sc-if>
+        </article>
+      </sc-if>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#0A7C86","options":["#0A7C86","#2F5BD0","#B4441C","#6B4FBB"]},"$preview":{"width":1180,"height":820}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { sel: 'draft', draft: '', bulk: '' };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#0A7C86';
+    const { sel, draft, bulk } = this.state;
+    const st = { draft, bulk };
+    const word = { '': 'Waiting for you', approved: 'Approved', discarded: 'Discarded' };
+    const open = (draft ? 0 : 1) + (bulk ? 0 : 1);
+    const queue = [
+      { id: 'draft', kind: 'Reply', title: 'To Hana Kos: Re: Contract draft v3', meta: 'Work · 09:58' },
+      { id: 'bulk', kind: 'Archive', title: 'Archive 12 newsletters', meta: '3 accounts · 09:31' }
+    ];
+    return {
+      accent,
+      lead: open === 0 ? 'Nothing is waiting.' : (open === 1 ? '1 action queued by Claude on your Mac. It happens only if you approve.' : '2 actions queued by Claude on your Mac. Nothing happens until you approve.'),
+      queue: queue.map((q) => ({
+        ...q,
+        status: word[st[q.id]],
+        pressed: sel === q.id ? 'true' : 'false',
+        edge: sel === q.id ? accent : '#E3E3E7',
+        pick: () => this.setState({ sel: q.id })
+      })),
+      isDraft: sel === 'draft',
+      isBulk: sel === 'bulk',
+      draftOpen: !draft,
+      draftDone: !!draft,
+      draftLine: draft === 'approved' ? 'Approved. The reply to Hana Kos sends in 10 seconds.' : 'Discarded. Nothing was sent.',
+      bulkOpen: !bulk,
+      bulkDone: !!bulk,
+      bulkLine: bulk === 'approved' ? 'Approved. 12 newsletters moved to Archive.' : 'Discarded. Nothing moved.',
+      approveDraft: () => this.setState({ draft: 'approved' }),
+      discardDraft: () => this.setState({ draft: 'discarded' }),
+      undoDraft: () => this.setState({ draft: '' }),
+      approveBulk: () => this.setState({ bulk: 'approved' }),
+      discardBulk: () => this.setState({ bulk: 'discarded' }),
+      undoBulk: () => this.setState({ bulk: '' }),
+      senders: [
+        { name: 'Design Weekly', n: '4' },
+        { name: 'Trail Gear Shop', n: '3' },
+        { name: 'Product Digest', n: '2' },
+        { name: 'City Events', n: '2' },
+        { name: 'Conference News', n: '1' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>
