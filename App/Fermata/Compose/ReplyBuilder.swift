@@ -100,14 +100,3 @@ enum ReplyBuilder {
         return "\(day), at \(formatter.string(from: date))"
     }
 }
-
-/// Task 2.5b: "Undo" in the Sending banner takes the send back while it waits.
-enum SendUndo {
-    /// The draft to reopen, or nil once the send has started.
-    static func undo(_ model: AppModel) -> Draft.ID? {
-        guard let pending = model.pendingSend else { return nil }
-        model.pendingSend = nil
-        guard model.syncController?.cancel(pending.actionID) == true else { return nil }
-        return pending.draftID
-    }
-}

@@ -6,7 +6,7 @@ import Testing
 @testable import FermataScreens
 
 /// Task 2.5b: in store mode Compose edits a real draft: saved as you type, saved to the server
-/// on close, sent after the undo window.
+/// on close, sent after the send delay.
 struct ComposeDraftTests {
     struct Setup {
         let test: TestController
@@ -17,6 +17,12 @@ struct ComposeDraftTests {
         var draftID: Draft.ID { compose.draftID! }
 
         func queued() throws -> [OutboxAction] { try store.outbox(account: account.id) }
+
+        /// The send desk lists the store's sends as they are at `now`, as each snapshot does.
+        func showSends(at now: Date) throws {
+            let store = store
+            model.sendDesk.show(WaitingSend.list(try store.snapshot(), at: now) { try? store.draft($0) })
+        }
     }
 
     static let ana = EmailAddress(name: "Ana Novak", address: "ana@example.test")
@@ -63,18 +69,22 @@ struct ComposeDraftTests {
         #expect(queued.map(\.kind) == [.send(draftID: setup.draftID)], "closing after Send saves nothing more")
         let due = try #require(queued.first?.notBefore)
         #expect(abs(due.timeIntervalSinceNow - 10) < 2)
-        #expect(setup.model.pendingSend?.draftID == setup.draftID)
+        try setup.showSends(at: try #require(queued.first).createdAt)
+        #expect(setup.model.sendDesk.sends.map(\.draftID) == [setup.draftID])
     }
 
-    @Test func undoKeepsTheDraftToReopen() throws {
+    /// Send delay: Undo puts the draft back in Drafts and opens no window (plan call 3).
+    @Test func undoPutsTheDraftBackInDrafts() throws {
         let setup = try Self.setUp()
         setup.compose.to = [Self.ana]
         setup.compose.send()
+        let send = try #require(try setup.queued().first)
+        try setup.showSends(at: send.createdAt)
 
-        #expect(SendUndo.undo(setup.model) == setup.draftID)
-        #expect(try setup.queued().isEmpty)
+        #expect(setup.model.sendDesk.undo(send.id) == .backInDrafts)
+        #expect(try setup.queued().map(\.kind) == [.saveDraft(draftID: setup.draftID)])
         #expect(try setup.store.draft(setup.draftID) != nil)
-        #expect(setup.model.pendingSend == nil)
+        #expect(setup.model.sendDesk.line == "Back in Drafts. Nothing was sent.")
     }
 
     @Test func failedSendShowsInTheNotice() throws {

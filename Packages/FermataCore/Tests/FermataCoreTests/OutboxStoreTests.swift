@@ -56,19 +56,6 @@ struct OutboxStoreTests {
         #expect(try store.claimNext(account: account.id, now: Self.now.addingTimeInterval(60))?.id == later.id)
     }
 
-    @Test func cancelWorksOnlyWhileQueued() throws {
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let queued = action(), running = action(), done = action()
-        for action in [queued, running, done] { try store.enqueue(action) }
-        try store.markRunning(running.id)
-        try store.markDone(done.id)
-
-        #expect(try store.cancel(queued.id))
-        #expect(try !store.cancel(running.id))
-        #expect(try !store.cancel(done.id))
-        #expect(try store.outbox(account: account.id).map(\.state) == [.running, .done])
-    }
-
     @Test func interruptedActionsAreQueuedAgain() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let interrupted = action()

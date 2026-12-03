@@ -91,6 +91,49 @@ struct SendDecisionTests {
         #expect(try !store.sendNow(id, at: Self.due))
     }
 
+    /// Owner's answer 4: Edit on a send that has been tried takes the retry back while the
+    /// runner isn't sending it, whatever its tries. Only Edit on a tried send uses it.
+    @Test func withdrawRetryWhileQueued() throws {
+        let draft = try draft()
+        let id = try send(draft)
+        _ = try claim()
+        for attempt in 1...3 {
+            try store.retryLater(id, at: Self.due.addingTimeInterval(TimeInterval(30 * attempt)))
+            if attempt < 3 { _ = try claim(at: Self.due.addingTimeInterval(TimeInterval(30 * attempt))) }
+        }
+        #expect(try stored(id)?.attempts == 3)
+        #expect(try store.withdrawSend(id) == .started, "Undo still can't take it back")
+
+        #expect(try store.withdrawRetry(id) == .withdrawn(draftID: draft.id))
+        #expect(try stored(id) == nil)
+        #expect(try store.draft(draft.id) == draft, "the draft stays, to edit")
+        #expect(try store.withdrawRetry(id) == .missing)
+    }
+
+    @Test func withdrawRetryLosesToTheRunner() throws {
+        let id = try send(try draft())
+        _ = try claim()
+        try store.retryLater(id, at: Self.due.addingTimeInterval(30))
+        let retry = try #require(try claim(at: Self.due.addingTimeInterval(30)))
+        #expect(retry.state == .running)
+
+        #expect(try store.withdrawRetry(id) == .started, "running")
+        #expect(try stored(id)?.state == .running)
+        try store.markDone(id)
+        #expect(try store.withdrawRetry(id) == .started, "done")
+        #expect(try stored(id)?.state == .done)
+    }
+
+    /// Only sends: any other action is no send to withdraw.
+    @Test func withdrawRetryOnlyTakesSends() throws {
+        let archive = OutboxAction(id: UUID(), accountID: account.id, kind: .archive(messageIDs: [UUID()]), origin: .user,
+                                   needsApproval: false, approvedAt: nil, state: .queued, createdAt: Self.now, modifiedAt: Self.now)
+        try store.enqueue(archive)
+
+        #expect(try store.withdrawRetry(archive.id) == .missing)
+        #expect(try stored(archive.id) != nil)
+    }
+
     @Test func withdrawTwice() throws {
         let draft = try draft()
         let id = try send(draft)

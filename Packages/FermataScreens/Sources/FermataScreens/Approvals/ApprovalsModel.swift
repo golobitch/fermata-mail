@@ -70,10 +70,17 @@ public struct ApprovalReview: Equatable {
         model.outbox.filter(\.isAwaitingApproval).count
     }
 
+    /// An approved send waits the delay set at this moment, counted from the approval (send
+    /// delay, plan call 13), and the send desk lists it.
     public func approve(_ id: OutboxAction.ID) {
         guard let index = model.outbox.firstIndex(where: { $0.id == id }) else { return }
-        model.outbox[index].approvedAt = model.now
-        model.outbox[index].modifiedAt = model.now
+        var action = model.outbox[index]
+        action.approvedAt = model.now
+        action.modifiedAt = model.now
+        if case .send = action.kind {
+            action.notBefore = model.now.addingTimeInterval(TimeInterval(model.preferences.sendDelay.rawValue))
+        }
+        model.outbox[index] = action
     }
 
     public func undo(_ id: OutboxAction.ID) {

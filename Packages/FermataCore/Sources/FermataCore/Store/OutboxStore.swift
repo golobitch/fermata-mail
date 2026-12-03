@@ -75,6 +75,19 @@ extension MailStore {
         }
     }
 
+    /// Edit on a send that has been tried (owner's answer 4): the retry is deleted in the same
+    /// write that finds it queued, whatever its tries, so the runner can't be sending it. Its
+    /// draft stays. Only Edit on a tried send uses it: an earlier try may have reached the server,
+    /// so it never means "nothing was sent".
+    public func withdrawRetry(_ id: OutboxAction.ID) throws -> SendWithdrawal {
+        try writer.write { db in
+            guard let record = try OutboxRecord.fetchOne(db, key: id), case .send(let draftID) = record.kind else { return .missing }
+            guard record.state == "queued" else { return .started }
+            try record.delete(db)
+            return .withdrawn(draftID: draftID)
+        }
+    }
+
     /// Send now (send delay, plan call 1): a send that hasn't begun to go falls due at `now`.
     /// `false` once it has begun, or when it is gone. It queues nothing, so pressing it twice,
     /// or with Undo, can't make a second copy.
@@ -175,13 +188,6 @@ extension MailStore {
                 .filter(Column("account_id") == account && Column("state") == "queued")
                 .filter(Column("needs_approval") == false || Column("approved_at") != nil)
                 .select(min(Column("not_before"))))
-        }
-    }
-
-    /// Removes a queued action (undo send); `false` once it has started or finished.
-    public func cancel(_ id: OutboxAction.ID) throws -> Bool {
-        try writer.write { db in
-            try OutboxRecord.filter(Column("id") == id && Column("state") == "queued").deleteAll(db) > 0
         }
     }
 

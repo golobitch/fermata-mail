@@ -1,0 +1,285 @@
+import FermataCore
+import Foundation
+import Observation
+
+/// One send in the Outbox: waiting out its delay, being sent, being tried again, or failed
+/// (spec section 14).
+public nonisolated struct WaitingSend: Identifiable, Equatable, Sendable {
+    public enum Stage: Equatable, Sendable {
+        /// Waiting out its delay, until this time.
+        case counting(until: Date)
+        /// Its time is up, and it hasn't begun to go: no connection yet, or the delay is Off.
+        case due
+        /// The runner has it.
+        case sending
+        /// Tried, and waiting to be tried again. Edit only: an earlier try may have reached the
+        /// server (owner's answer 4).
+        case stalled
+        /// Failed for good; the notice at the foot of the message list reports it.
+        case failed(reason: String)
+    }
+
+    public let id: OutboxAction.ID
+    public let draftID: Draft.ID
+    public let accountID: Account.ID
+    /// "(No subject)" when the draft has none.
+    public let subject: String
+    /// The first recipient's name, or address.
+    public let firstRecipient: String
+    /// The stage when the list was made; `stage(at:)` for a later time.
+    public let stage: Stage
+
+    public init(id: OutboxAction.ID, draftID: Draft.ID, accountID: Account.ID, subject: String, firstRecipient: String,
+                stage: Stage) {
+        self.id = id
+        self.draftID = draftID
+        self.accountID = accountID
+        self.subject = subject
+        self.firstRecipient = firstRecipient
+        self.stage = stage
+    }
+
+    /// The stage at `now`: a count that has run out is due.
+    public func stage(at now: Date) -> Stage {
+        if case .counting(let until) = stage, until <= now { return .due }
+        return stage
+    }
+
+    /// Not begun to go at `now`, so Undo and Edit can still win and Send now can hurry it.
+    func isWaiting(at now: Date) -> Bool {
+        switch stage(at: now) {
+        case .counting, .due: true
+        case .sending, .stalled, .failed: false
+        }
+    }
+
+    /// An outbox send, at `now`; `nil` for any other action, and for a send that is done.
+    init?(_ action: OutboxAction, subject: String, recipients: [EmailAddress], at now: Date) {
+        guard case .send(let draftID) = action.kind else { return nil }
+        let stage: Stage
+        switch action.state {
+        case .done: return nil
+        case .running: stage = .sending
+        case .failed(let reason): stage = .failed(reason: reason)
+        case .queued where action.attempts > 0: stage = .stalled
+        case .queued:
+            if let time = action.notBefore, time > now { stage = .counting(until: time) } else { stage = .due }
+        }
+        let first = recipients.first.map { recipient in recipient.name.flatMap { $0.isEmpty ? nil : $0 } ?? recipient.address }
+        self.init(id: action.id, draftID: draftID, accountID: action.accountID, subject: subject.isEmpty ? "(No subject)" : subject,
+                  firstRecipient: first ?? "", stage: stage)
+    }
+
+    /// Store mode: the snapshot's waiting sends, then its failed ones, whose drafts `draft` reads.
+    public static func list(_ snapshot: MailSnapshot, at now: Date, draft: (Draft.ID) -> Draft?) -> [WaitingSend] {
+        let waiting = snapshot.waitingSends.compactMap { WaitingSend($0.action, draft: $0.draft, at: now) }
+        let failed = snapshot.failedActions.compactMap { action -> WaitingSend? in
+            guard case .send(let draftID) = action.kind else { return nil }
+            return WaitingSend(action, draft: draft(draftID), at: now)
+        }
+        return waiting + failed
+    }
+
+    private init?(_ action: OutboxAction, draft: Draft?, at now: Date) {
+        self.init(action, subject: draft?.subject ?? "", recipients: (draft.map { $0.to + $0.cc + $0.bcc }) ?? [], at: now)
+    }
+}
+
+/// What Undo, Edit or Send now did.
+public nonisolated enum SendOutcome: Equatable, Sendable {
+    /// Undo won: the draft is back in Drafts, and nothing was sent.
+    case backInDrafts
+    /// Edit won: open this draft.
+    case editing(Draft.ID)
+    /// Send now: it is due now.
+    case sending
+    /// Undo or Edit lost: the send has begun to go.
+    case alreadySent(subject: String)
+    /// No such send waiting, or not one this action applies to.
+    case nothingWaiting
+}
+
+/// The banner at the foot of the main window (MainSending.dc.html).
+public nonisolated struct SendBannerContent: Equatable, Sendable {
+    public let sendID: OutboxAction.ID
+    /// "0:28"
+    public let clock: String
+    /// "Re: Q1 roadmap review, to Ana Novak"
+    public let about: String
+    /// "2 more waiting"; `nil` when no other send waits.
+    public let moreWaiting: String?
+}
+
+/// Where the desk's decisions are made: the store, through `SyncController`, or the fixture
+/// outbox (plan call 15). Each answer is decided in one step, so a decision and the runner's
+/// claim can't both win.
+public protocol SendLedger: AnyObject {
+    /// Undo and Edit: takes the send back if it hasn't begun to go.
+    func withdraw(_ id: OutboxAction.ID) -> SendWithdrawal
+    /// Send now: a send that hasn't begun to go becomes due at `now`. `false` once begun, or gone.
+    func sendNow(_ id: OutboxAction.ID, at now: Date) -> Bool
+    /// Edit on a send that has been tried: takes the retry back unless the runner has it
+    /// (owner's answer 4).
+    func withdrawRetry(_ id: OutboxAction.ID) -> SendWithdrawal
+    /// Saves the draft to the server's Drafts, as closing Compose does (plan call 3).
+    func saveToDrafts(_ draft: Draft.ID)
+}
+
+/// Every send the window knows of, and the one place Undo, Edit and Send now go through (spec
+/// section 14). The banner, the Outbox and the quit question read `sends`. `now` is always passed
+/// in: the fixture instant in fixture mode, the real time in store mode.
+@Observable public final class SendDesk {
+    /// What the banner, the Outbox and the quit question read: waiting and being sent, in the
+    /// order they fall due, then tried again or failed.
+    public private(set) var sends: [WaitingSend] = []
+    /// The line after an action (plan call 8): "Back in Drafts. Nothing was sent.", "Sending…",
+    /// "Sent to Ana Novak." or "“Re: Q1 roadmap review” was already sent."
+    public var line: String?
+
+    @ObservationIgnored public var ledger: (any SendLedger)?
+    /// Sends hurried with Send now, and who they go to, until they are done or fail.
+    @ObservationIgnored private var hurried: [OutboxAction.ID: String] = [:]
+    /// Sends this desk withdrew, until a list arrives without them: a list made before the
+    /// withdrawal must not bring them back.
+    @ObservationIgnored private var withdrawn: Set<OutboxAction.ID> = []
+
+    public init(ledger: (any SendLedger)? = nil) {
+        self.ledger = ledger
+    }
+
+    /// Replaces the list: each store snapshot, or the fixture outbox after it changes. A hurried
+    /// send that has left the list, neither withdrawn here nor failed, was sent.
+    public func show(_ list: [WaitingSend]) {
+        withdrawn.formIntersection(list.map(\.id))
+        let shown = list.filter { !withdrawn.contains($0.id) }
+        for (id, recipient) in hurried {
+            guard let send = shown.first(where: { $0.id == id }) else {
+                hurried[id] = nil
+                line = recipient.isEmpty ? "Sent." : "Sent to \(recipient)."
+                continue
+            }
+            if case .failed = send.stage { hurried[id] = nil }
+        }
+        sends = shown
+    }
+
+    // MARK: The banner
+
+    /// The counting send that goes first, unless the Outbox is open: it shows the same controls.
+    /// It goes at 0:00.
+    public func banner(at now: Date, outboxOpen: Bool) -> SendBannerContent? {
+        guard !outboxOpen else { return nil }
+        let counting = sends.compactMap { send -> (send: WaitingSend, until: Date)? in
+            guard case .counting(let until) = send.stage(at: now) else { return nil }
+            return (send, until)
+        }
+        // `min` keeps the first of equals: the list is in queue order.
+        guard let first = counting.min(by: { $0.until < $1.until }) else { return nil }
+        let others = sends.filter { $0.id != first.send.id && $0.isWaiting(at: now) }.count
+        let to = first.send.firstRecipient
+        return SendBannerContent(sendID: first.send.id, clock: Self.clock(first.until.timeIntervalSince(now)),
+                                 about: to.isEmpty ? first.send.subject : "\(first.send.subject), to \(to)",
+                                 moreWaiting: others > 0 ? "\(others) more waiting" : nil)
+    }
+
+    /// m:ss, rounded up to the whole second, never below 0:00 (plan call 6).
+    public static func clock(_ remaining: TimeInterval) -> String {
+        let seconds = max(0, Int(remaining.rounded(.up)))
+        let rest = seconds % 60
+        return "\(seconds / 60):\(rest < 10 ? "0" : "")\(rest)"
+    }
+
+    /// Undo Send (plan call 9): the Outbox's selection while it is open (pass `nil` otherwise),
+    /// else the banner's send.
+    public func undoSendTarget(selectedInOutbox: OutboxAction.ID?, at now: Date) -> OutboxAction.ID? {
+        guard let selected = selectedInOutbox else { return banner(at: now, outboxOpen: false)?.sendID }
+        return send(selected)?.isWaiting(at: now) == true ? selected : nil
+    }
+
+    // MARK: Undo, Edit and Send now
+
+    /// The send goes back to Drafts if it hasn't begun to go. A send that has been tried has no
+    /// Undo: an earlier try may have reached the server (owner's answer 4).
+    @discardableResult
+    public func undo(_ id: OutboxAction.ID) -> SendOutcome {
+        guard let send = send(id), let ledger else { return .nothingWaiting }
+        switch send.stage {
+        case .stalled, .failed: return .nothingWaiting
+        case .counting, .due, .sending: break
+        }
+        hurried[id] = nil
+        switch ledger.withdraw(id) {
+        case .withdrawn(let draftID):
+            drop(id, withdrawn: true)
+            ledger.saveToDrafts(draftID)
+            line = "Back in Drafts. Nothing was sent."
+            return .backInDrafts
+        case .started:
+            line = "“\(send.subject)” was already sent."
+            return .alreadySent(subject: send.subject)
+        case .missing:
+            drop(id, withdrawn: false)
+            return .nothingWaiting
+        }
+    }
+
+    /// The send is taken back and its draft is to be opened. A send that has been tried is
+    /// taken back unless the runner is sending it at that moment (owner's answer 4).
+    public func edit(_ id: OutboxAction.ID) -> SendOutcome {
+        guard let send = send(id), let ledger else { return .nothingWaiting }
+        let tried: Bool
+        switch send.stage {
+        case .failed: return .nothingWaiting
+        case .stalled: tried = true
+        case .counting, .due, .sending: tried = false
+        }
+        hurried[id] = nil
+        switch tried ? ledger.withdrawRetry(id) : ledger.withdraw(id) {
+        case .withdrawn(let draftID):
+            drop(id, withdrawn: true)
+            return .editing(draftID)
+        case .started:
+            line = tried ? "“\(send.subject)” is being sent." : "“\(send.subject)” was already sent."
+            return .alreadySent(subject: send.subject)
+        case .missing:
+            drop(id, withdrawn: false)
+            return .nothingWaiting
+        }
+    }
+
+    /// The send's delay ends now. It queues nothing, so pressing it twice can't send twice.
+    @discardableResult
+    public func sendNow(_ id: OutboxAction.ID, at now: Date) -> SendOutcome {
+        guard let send = send(id), send.isWaiting(at: now), let ledger else { return .nothingWaiting }
+        // Noted first: the fixture outbox lists its change before the ledger returns.
+        hurried[id] = send.firstRecipient
+        guard ledger.sendNow(id, at: now) else {
+            hurried[id] = nil
+            return .nothingWaiting
+        }
+        if let index = sends.firstIndex(where: { $0.id == id }) {
+            sends[index] = WaitingSend(id: send.id, draftID: send.draftID, accountID: send.accountID, subject: send.subject,
+                                       firstRecipient: send.firstRecipient, stage: .due)
+            line = "Sending…"
+        }
+        return .sending
+    }
+
+    /// Every send that hasn't begun to go becomes due: Send Now and Quit, and the iPhone's rule
+    /// for an app that is left (spec section 14).
+    public func sendAllNow(at now: Date) {
+        guard let ledger else { return }
+        for send in sends where send.isWaiting(at: now) {
+            _ = ledger.sendNow(send.id, at: now)
+        }
+    }
+
+    private func send(_ id: OutboxAction.ID) -> WaitingSend? {
+        sends.first { $0.id == id }
+    }
+
+    private func drop(_ id: OutboxAction.ID, withdrawn: Bool) {
+        sends.removeAll { $0.id == id }
+        if withdrawn { self.withdrawn.insert(id) }
+    }
+}

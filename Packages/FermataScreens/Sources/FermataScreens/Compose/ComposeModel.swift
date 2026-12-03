@@ -13,7 +13,7 @@ public struct AccountOption: Identifiable, Hashable {
 /// One Compose window's draft (Compose.dc.html). In fixture mode it shows phase 0's fixture
 /// draft. In store mode (task 2.5b) it edits a real `Draft`: saved locally `saveDelay` after
 /// each change, saved to the server's Drafts on close and at most every 30 s (plan call 7),
-/// and sent after the undo window.
+/// and sent after the send delay.
 @Observable public final class ComposeModel {
     public var fromAccountID: Account.ID { didSet { scheduleSave() } }
     public let fromOptions: [AccountOption]
@@ -132,8 +132,9 @@ public struct AccountOption: Identifiable, Hashable {
         finished = true
     }
 
-    /// Adds what was typed but not confirmed, then refuses a message with no recipient.
-    /// `false` when it wasn't sent, so the window stays open.
+    /// Adds what was typed but not confirmed, then refuses a message with no recipient. These
+    /// checks run at every Send, an edited message's too (spec section 14). `false` when it
+    /// wasn't sent, so the window stays open.
     @discardableResult
     public func send() -> Bool {
         guard let draftID, !finished, let model, let controller = model.syncController else { return false }
@@ -151,11 +152,8 @@ public struct AccountOption: Identifiable, Hashable {
         saveTask?.cancel()
         saveNow()
         finished = true
-        let delay = model.preferences.sendDelay.rawValue
-        if let action = controller.send(draftID: draftID, account: fromAccountID, delay: delay) {
-            model.pendingSend = AppModel.PendingSend(actionID: action, draftID: draftID,
-                                                     until: Date().addingTimeInterval(TimeInterval(delay)))
-        }
+        // The delay set now; a message already waiting keeps its own (spec section 14).
+        controller.send(draftID: draftID, account: fromAccountID, delay: model.preferences.sendDelay.rawValue)
         return true
     }
 

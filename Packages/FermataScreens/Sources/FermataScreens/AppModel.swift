@@ -29,19 +29,17 @@ import Observation
     public var events: [Event] { didSet { listRevision += 1 } }
     var attendees: [Attendee]
     var suggestions: [Suggestion] { didSet { listRevision += 1 } }
-    var outbox: [OutboxAction]
+    /// The fixture outbox: the Needs approval screen's actions until phase 7, and in fixture
+    /// mode the sends the desk lists.
+    var outbox: [OutboxAction] { didSet { showFixtureSends() } }
     /// Store mode: outbox actions that failed for good, for the notice (task 2.2). The fixture
     /// `outbox` above stays for the Needs approval screen until phase 7.
     public var failedActions: [OutboxAction] = []
     /// Sends that keep failing but are still being tried (final review I3).
     public var stalledSends: [OutboxAction] = []
-    /// Task 2.5b: the send waiting out its undo window, for the Sending banner.
-    public struct PendingSend: Equatable {
-        public let actionID: OutboxAction.ID
-        public let draftID: Draft.ID
-        public let until: Date
-    }
-    public var pendingSend: PendingSend?
+    /// Send delay: every waiting send, and the one place Undo, Edit and Send now go through. In
+    /// fixture mode it lists the fixture outbox; in store mode the store's snapshots (StoreFeed).
+    public let sendDesk = SendDesk()
     /// Task 2.7: senders whose remote images load (lower-cased), and messages loaded once.
     public var remoteContentSenders: Set<String> = []
     public var loadedRemoteContent: Set<Message.ID> = []
@@ -95,8 +93,11 @@ import Observation
     public var searcher: ((String) -> [Message.ID])?
     /// Asks for a message's body; `nil` in fixture mode.
     public var bodyLoader: ((Message.ID) -> Void)?
-    /// The store, the sync engine and the Keychain; `nil` in fixture mode (task 1.9).
-    public var syncController: SyncController?
+    /// The store, the sync engine and the Keychain; `nil` in fixture mode (task 1.9). The send
+    /// desk decides through it, or through the fixture outbox without it.
+    public var syncController: SyncController? {
+        didSet { sendDesk.ledger = syncController ?? FixtureSendLedger(model: self) }
+    }
 
     /// `syntheticMessageCount` extra messages go into the first account's inbox (the 100,000-row check).
     /// `now` replaces the fixture set's instant in store mode, where mail is real.
@@ -141,6 +142,14 @@ import Observation
         }
         navigator.selectedMessageID = fixtures.messages.first?.id
         navigator.selectedEventID = fixtures.events.first { $0.myResponse == .needsAction }?.id
+        sendDesk.ledger = FixtureSendLedger(model: self)
+        showFixtureSends()
+    }
+
+    /// Fixture mode: the desk lists the fixture outbox's sends at the fixture instant.
+    private func showFixtureSends() {
+        guard syncController == nil else { return }
+        sendDesk.show(FixtureSendLedger.sends(in: self))
     }
 
     public func account(_ id: Account.ID?) -> Account? {
