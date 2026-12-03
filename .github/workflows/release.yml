@@ -1,8 +1,9 @@
 name: release
 
 # A tag like v0.1.0 builds the app, signs it with the Developer ID, notarises it and publishes it
-# as a GitHub release, with the feed Check for Updates reads. The secrets are Keber's six plus the
-# Developer ID provisioning profile and the update key; docs/releasing.md says where each comes from.
+# as a GitHub release: a disk image for people to download, and the zip and feed Check for Updates
+# uses. The secrets are Keber's six plus the Developer ID provisioning profile and the update key;
+# docs/releasing.md says where each comes from.
 on:
   push:
     tags: ['v*']
@@ -65,7 +66,9 @@ jobs:
       - name: Build
         run: scripts/build-release.sh "${{ steps.version.outputs.version }}" "${{ github.run_number }}"
 
-      - name: Sign and notarize
+      # The disk image is made and signed here because it needs the signing keychain, which the
+      # trap deletes when this step ends.
+      - name: Sign, notarize and make the disk image
         env:
           MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
           MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
@@ -77,6 +80,7 @@ jobs:
         run: |
           set -euo pipefail
           APP="build/DerivedData/Build/Products/Release/Fermata.app"
+          DMG="Fermata-macos-arm64.dmg"
           KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
           KEYCHAIN_PASSWORD="$(uuidgen)"
           PROFILE="$RUNNER_TEMP/Fermata.provisionprofile"
@@ -103,27 +107,39 @@ jobs:
           echo "$MACOS_PROVISIONING_PROFILE" | base64 --decode > "$PROFILE"
           scripts/sign-release.sh "$APP" "$PROFILE" "$MACOS_SIGN_IDENTITY" "$KEYCHAIN"
 
-          # Notarize; print Apple's log if the submission is not accepted.
+          # Notarize a file; print Apple's log if the submission is not accepted.
+          notarize() {
+            RESULT=$(xcrun notarytool submit "$1" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+              --password "$APPLE_APP_PASSWORD" --wait --output-format json)
+            echo "$RESULT"
+            STATUS=$(echo "$RESULT" | jq -r .status)
+            if [ "$STATUS" != "Accepted" ]; then
+              echo "::error::Notarization status for $1: $STATUS"
+              xcrun notarytool log "$(echo "$RESULT" | jq -r .id)" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+              exit 1
+            fi
+          }
+
           ditto -c -k --keepParent "$APP" notarize.zip
-          RESULT=$(xcrun notarytool submit notarize.zip --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
-            --password "$APPLE_APP_PASSWORD" --wait --output-format json)
-          echo "$RESULT"
-          STATUS=$(echo "$RESULT" | jq -r .status)
-          if [ "$STATUS" != "Accepted" ]; then
-            echo "::error::Notarization status: $STATUS"
-            xcrun notarytool log "$(echo "$RESULT" | jq -r .id)" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
-            exit 1
-          fi
+          notarize notarize.zip
 
           # Attach the ticket so the app verifies offline, then confirm Gatekeeper accepts it.
           xcrun stapler staple "$APP"
           xcrun stapler validate "$APP"
           spctl --assess --type execute --verbose=4 "$APP"
 
+          # The stapled app beside a link to Applications, in an image signed with the same
+          # Developer ID. The image gets its own ticket, so it opens without a network check too.
+          scripts/package-dmg.sh "$APP" "$DMG" "$MACOS_SIGN_IDENTITY" "$KEYCHAIN"
+          notarize "$DMG"
+          xcrun stapler staple "$DMG"
+          xcrun stapler validate "$DMG"
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$DMG"
+
       - name: Package
         run: |
           ditto -c -k --keepParent "build/DerivedData/Build/Products/Release/Fermata.app" Fermata-macos-arm64.zip
-          shasum -a 256 Fermata-macos-arm64.zip > SHA256SUMS
+          shasum -a 256 Fermata-macos-arm64.dmg Fermata-macos-arm64.zip > SHA256SUMS
 
       # Check for Updates in every installed copy reads this from the latest release (SUFeedURL).
       # It holds this release's zip, signed with the update key so Sparkle can trust it.
@@ -141,6 +157,7 @@ jobs:
         with:
           name: Fermata ${{ steps.version.outputs.version }}
           files: |
+            Fermata-macos-arm64.dmg
             Fermata-macos-arm64.zip
             SHA256SUMS
             appcast.xml
