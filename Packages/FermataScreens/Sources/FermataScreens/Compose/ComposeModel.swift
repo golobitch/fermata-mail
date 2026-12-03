@@ -77,6 +77,7 @@ public struct AccountOption: Identifiable, Hashable {
         initialText = nil
         writeText = nil
         saveDelay = .seconds(2)
+        self.model = model  // the footer reads the send delay
     }
 
     /// Task 2.5b: a real draft, the text the editor opens with, and how that text is written as
@@ -109,9 +110,10 @@ public struct AccountOption: Identifiable, Hashable {
 
     public var isStoreDraft: Bool { draftID != nil }
 
-    /// "Draft saved to Work · undo send 10 s", with the window from `Policy`.
+    /// "Draft saved to Work · undo send 10 s", with the delay from the preferences.
     public var footerNote: String {
-        "Draft saved to \(accountNames[fromAccountID] ?? "") · undo send \(Policy.undoSendWindow.components.seconds) s"
+        let delay = model?.preferences.sendDelay ?? .tenSeconds
+        return "Draft saved to \(accountNames[fromAccountID] ?? "") · \(delay.footerNote)"
     }
 
     // MARK: Editing (task 2.5b)
@@ -149,9 +151,10 @@ public struct AccountOption: Identifiable, Hashable {
         saveTask?.cancel()
         saveNow()
         finished = true
-        if let action = controller.send(draftID: draftID, account: fromAccountID) {
+        let delay = model.preferences.sendDelay.rawValue
+        if let action = controller.send(draftID: draftID, account: fromAccountID, delay: delay) {
             model.pendingSend = AppModel.PendingSend(actionID: action, draftID: draftID,
-                                                     until: Date().addingTimeInterval(Policy.undoSendWindow / .seconds(1)))
+                                                     until: Date().addingTimeInterval(TimeInterval(delay)))
         }
         return true
     }

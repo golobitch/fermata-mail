@@ -166,9 +166,9 @@ public final class SyncController {
         perform(.saveDraft(draftID: id), account: account)
     }
 
-    /// Held for the undo window (task 2.4), then sent.
-    func send(draftID: Draft.ID, account: Account.ID) -> OutboxAction.ID? {
-        enqueue(.send(draftID: draftID), account: account, notBefore: Date().addingTimeInterval(Policy.undoSendWindow / .seconds(1)))
+    /// Held for `delay` whole seconds, then sent; with 0 it is due at once.
+    func send(draftID: Draft.ID, account: Account.ID, delay: Int) -> OutboxAction.ID? {
+        enqueue(.send(draftID: draftID), account: account, notBefore: Date().addingTimeInterval(TimeInterval(delay)))
     }
 
     public func cancel(_ id: OutboxAction.ID) -> Bool {

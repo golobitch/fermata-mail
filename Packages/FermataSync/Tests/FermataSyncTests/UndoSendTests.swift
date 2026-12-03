@@ -39,7 +39,7 @@ struct UndoSendTests {
         try store.save(draft)
         let send = OutboxAction(id: UUID(), accountID: account.id, kind: .send(draftID: draft.id), origin: .user, needsApproval: false,
                                 approvedAt: nil, state: .queued, createdAt: Self.start, modifiedAt: Self.start,
-                                notBefore: Self.start.addingTimeInterval(Policy.undoSendWindow / .seconds(1)))
+                                notBefore: Self.start.addingTimeInterval(TimeInterval(Policy.defaultSendDelay)))
         try store.enqueue(send)
         return (draft, send)
     }
