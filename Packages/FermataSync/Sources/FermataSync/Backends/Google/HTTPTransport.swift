@@ -6,9 +6,21 @@ public protocol HTTPTransport: Sendable {
 }
 
 public struct URLSessionTransport: HTTPTransport {
-    private let session: URLSession
+    let session: URLSession
 
-    public init(session: URLSession = .shared) { self.session = session }
+    /// A private session with no disk cache or cookie storage: Bearer headers and mail responses
+    /// must not land in Cache.db, outside the Keychain and the store.
+    private static let privateSession: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil
+        configuration.httpCookieStorage = nil
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        return URLSession(configuration: configuration)
+    }()
+
+    public init() { session = Self.privateSession }
+
+    public init(session: URLSession) { self.session = session }
 
     public func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let (data, response) = try await session.data(for: request)

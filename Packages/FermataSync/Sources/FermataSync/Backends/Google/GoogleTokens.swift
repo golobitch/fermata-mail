@@ -28,7 +28,8 @@ public actor GoogleTokens {
         guard let stored, !stored.isEmpty else { throw BackendError.needsSignIn }
 
         let client = self.client
-        let task = Task { try await client.refresh(stored) }
+        let stamp = now()
+        let task = Task { try await client.refresh(stored, now: stamp) }
         inFlight = task
         defer { inFlight = nil }
         let token = try await task.value

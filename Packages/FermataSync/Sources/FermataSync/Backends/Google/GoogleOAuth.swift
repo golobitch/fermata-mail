@@ -109,11 +109,16 @@ public struct GoogleOAuthClient: Sendable {
 
     /// Throws `BackendError`: `needsSignIn` for `invalid_grant`, `transient` for 5xx and network failures.
     public func refresh(_ refreshToken: String) async throws -> GoogleAccessToken {
+        try await refresh(refreshToken, now: Date())
+    }
+
+    /// Stamps the expiry on the caller's clock, so `GoogleTokens` reads and writes one clock.
+    func refresh(_ refreshToken: String, now: Date) async throws -> GoogleAccessToken {
         let response = try await tokenRequest([
             "refresh_token": refreshToken,
             "grant_type": "refresh_token",
         ])
-        return response.accessToken(now: Date())
+        return response.accessToken(now: now)
     }
 
     public func profileAddress(_ token: GoogleAccessToken) async throws -> String {

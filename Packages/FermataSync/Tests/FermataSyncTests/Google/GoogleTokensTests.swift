@@ -17,12 +17,12 @@ import Testing
 
     func tokens(_ stub: StubTransport, refreshToken: String? = "1//test-refresh", clock: Clock? = nil) -> GoogleTokens {
         let client = GoogleOAuthClient(clientID: "123456-abc.apps.googleusercontent.com", transport: stub)
-        return GoogleTokens(client: client, refreshToken: { refreshToken }, now: { clock?.now ?? Date() })
+        return GoogleTokens(client: client, refreshToken: { refreshToken }, now: { clock?.now ?? Date(timeIntervalSince1970: 1_800_000_000) })
     }
 
     @Test func refreshesWhenExpiredAndReusesUntilThen() async throws {
         let stub = StubTransport(["POST /token": .fixture("token-refresh")])
-        let start = Date()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
         let clock = Clock(start)
         let tokens = tokens(stub, clock: clock)
         #expect(try await tokens.accessToken() == "ya29.test-refreshed")
@@ -80,5 +80,12 @@ import Testing
         let error = await caught { try await tokens.accessToken() }
         guard case BackendError.transient(let inner)? = error else { Issue.record("got \(String(describing: error))"); return }
         #expect(!String(describing: inner).contains("test-refresh"))
+    }
+
+    @Test func defaultTransportKeepsNothingOnDisk() {
+        let configuration = URLSessionTransport().session.configuration
+        #expect(configuration.urlCache == nil)
+        #expect(configuration.httpCookieStorage == nil)
+        #expect(configuration.requestCachePolicy == .reloadIgnoringLocalCacheData)
     }
 }
