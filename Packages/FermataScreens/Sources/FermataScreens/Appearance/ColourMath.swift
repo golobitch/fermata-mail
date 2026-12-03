@@ -77,12 +77,19 @@ extension RGBA {
             guard let colour = Self(function: name, arguments) else { return nil }
             self = colour
         } else if value == "transparent" {
-            self.init(red: 0, green: 0, blue: 0, alpha: 0)
+            self = CSSColourNames.transparent
         } else if let packed = CSSColourNames.values[value] {
             self.init(packed: packed)
         } else {
             return nil
         }
+    }
+
+    /// The colour as CSS writes it, and as the palette's table does: `#RRGGBB`, or `#RRGGBBAA`
+    /// with an alpha.
+    public nonisolated var cssHex: String {
+        let channels = alpha < 1 ? [red, green, blue, alpha] : [red, green, blue]
+        return "#" + channels.map { String(format: "%02X", Int(($0 * 255).rounded())) }.joined()
     }
 
     /// 3, 4, 6 or 8 hex digits: red, green, blue and an optional alpha.

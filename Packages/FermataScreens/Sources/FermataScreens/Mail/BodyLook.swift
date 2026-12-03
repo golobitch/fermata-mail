@@ -94,13 +94,13 @@ public nonisolated enum BodyLookRule {
     }
 
     /// White, or close enough that a darkened email can drop it. A colour with alpha is taken as
-    /// it shows on the light page, which is white.
+    /// it shows on the light page, `content` in light, which is white.
     public static func isNearWhite(_ colour: RGBA, limits: NearWhiteLimits = .standard) -> Bool {
         let seen = colour.flattened(onto: lightPage)
         return ColourMath.relativeLuminance(of: seen) >= limits.luminance && ColourMath.oklab(of: seen).chroma < limits.chroma
     }
 
-    private static let lightPage = RGBA(red: 1, green: 1, blue: 1)
+    private static let lightPage = PaletteColour.content.light
 
     /// Elements that lay out as blocks, so a background on one paints part of the page: "the
     /// body, a table, a cell or any block". A background on any other element, such as `span`,

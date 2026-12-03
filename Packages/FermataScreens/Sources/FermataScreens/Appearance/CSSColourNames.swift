@@ -2,6 +2,9 @@
 /// reading colours in mail (`RGBA(css:)`). These are data about mail, not the app's colours, so
 /// the colour check (dark mode, DM2) leaves this file alone, as it does the palette.
 nonisolated enum CSSColourNames {
+    /// The keyword `transparent`.
+    static let transparent = RGBA(red: 0, green: 0, blue: 0, alpha: 0)
+
     /// Lower-cased name: 0xRRGGBB.
     static let values: [String: UInt32] = [
         "aliceblue": 0xF0F8FF,

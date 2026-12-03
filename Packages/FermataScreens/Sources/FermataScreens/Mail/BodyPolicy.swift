@@ -104,9 +104,11 @@ public enum BodyPolicy {
         return result + rest
     }
 
+    /// The box's colours are the palette's `imageBox`, `imageBoxEdge` and `imageBoxText`.
     private static let placeholderStyle = """
         <style>.fermata-placeholder{display:inline-block;box-sizing:border-box;overflow:hidden;vertical-align:middle;\
-        background:#F2F2F4;border:1px solid #E2E2E6;border-radius:3px;color:#8A8A8E;font:12px -apple-system,sans-serif;\
+        background:\(PaletteColour.imageBox.light.cssHex);border:1px solid \(PaletteColour.imageBoxEdge.light.cssHex);\
+        border-radius:3px;color:\(PaletteColour.imageBoxText.light.cssHex);font:12px -apple-system,sans-serif;\
         padding:2px 4px}</style>
         """
 
