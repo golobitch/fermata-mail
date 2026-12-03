@@ -16,7 +16,7 @@ This is the master plan: phases, tasks, the interfaces between them, and the che
 
 Do not start a phase until the one before passes its "Done when". The one exception so far: phase 3 started before phase 2's sign-off, at the owner's request (2026-12-03).
 
-Work outside the phases is done only at the owner's request and noted here. So far: the List only mail layout, with several rows selectable, and the Appearance settings pane that chooses it (spec sections 6 and 9), a small feature asked for on 2026-12-03 during phase 3. It has no step plan; its check is `scripts/check.sh` and snapshots of both layouts and the pane against `design/mock/MainCompact.dc.html` and `design/mock/Appearance.dc.html`.
+Work outside the phases is done only at the owner's request and noted here. So far: the List only mail layout, with several rows selectable, and the Appearance settings pane that chooses it (spec sections 6 and 9), a small feature asked for on 2026-12-03 during phase 3. It has no step plan; its check is `scripts/check.sh` and snapshots of both layouts and the pane against `design/mock/MainCompact.dc.html` and `design/mock/Appearance.dc.html`. Then the send delay (spec section 14, GitHub issue 5), asked for on 2026-12-03: step plan [`docs/plans/send-delay.md`](docs/plans/send-delay.md).
 
 ## Global Constraints
 
@@ -33,7 +33,7 @@ Work outside the phases is done only at the owner's request and noted here. So f
 - No analytics, no telemetry, no Fermata server.
 - Tests run headless with `swift test` in each package. No test hits a live account; live checks are manual and listed per phase.
 - Commits: commitizen (conventional commit) style, grouped by functionality. No AI co-author or attribution lines.
-- Exact values from the spec: undo-send window 10 s; unsubscribe watch window 10 days; one-click POST body `List-Unsubscribe=One-Click`; POST timeout 10 s; agent account flags default off.
+- Exact values from the spec: send delay choices 0, 10, 30, 60 and 120 s, default 10 s; unsubscribe watch window 10 days; one-click POST body `List-Unsubscribe=One-Click`; POST timeout 10 s; agent account flags default off.
 
 ## Review Focus
 
@@ -296,7 +296,7 @@ Find (6b.1 to 6b.4) needs only phases 1 and 2 and can be pulled forward. Sweep's
 - [ ] **6b.3 Ask the server too.** The backend protocol gains a search call (IMAP `SEARCH`; the Gmail query in phase 3). Results the store does not hold are fetched and merged. Proof: replay test against the fake backend; offline returns the local result and says the server was not asked.
 - [ ] **6b.4 Find screen, real.** Filters as removable chips, the "read as" line, the scope switch, grouped results, the narrowing rail. Opens from the search field and the Search shortcut. Proof: view-model tests; side-by-side check against the mock, as in phase 0.
 - [ ] **6b.5 Sweep pile.** `SweepPile.swift` in FermataCore selects inbox messages by the spec's rules, and never one from a person the owner has written to. Each entry carries its kind, its reason and its same-sender count. Proof: table-driven tests, one per inclusion rule and one per exclusion.
-- [ ] **6b.6 Sweep actions.** Done, Snooze and Keep through the outbox and the snooze store. "Never again" through phase 6's `Unsubscriber` or a sender rule, held for ten seconds. Bulk forms act on every pile message from the sender. Undo reverses the last action. Proof: one test per action and its undo; Undo inside ten seconds sends no unsubscribe request.
+- [ ] **6b.6 Sweep actions.** Done, Snooze and Keep through the outbox and the snooze store. "Never again" through phase 6's `Unsubscriber` or a sender rule, held for ten seconds: its own value, which does not follow the send delay (spec section 14). Bulk forms act on every pile message from the sender. Undo reverses the last action. Proof: one test per action and its undo; Undo inside ten seconds sends no unsubscribe request.
 - [ ] **6b.7 Sweep screen, real.** One card, four actions with their keys, progress, tallies, the end state, the count in the sidebar. Proof: view-model tests; side-by-side check against the mock.
 
 **Done when:** on a real morning's mail the owner clears the pile with Sweep and the inbox holds only mail that needs him; and a file he remembers only by sender and month is found with Find while offline.

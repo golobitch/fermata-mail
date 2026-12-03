@@ -215,6 +215,7 @@ Calls made by Claude, open to change before phase 0.
 | Name on sent mail | Set per account in Accounts settings. While it is empty, mail goes out from the bare address | An account's display name labels the account ("iCloud"), not the person. Decided by the owner, 2026-12-02 |
 | Release builds | A `v*` tag builds the app for Apple silicon, signs it with Developer ID, notarises it and publishes it as a GitHub release, the way the owner's Keber app does (`docs/releasing.md`). People download the disk image, which opens to the usual drag-to-Applications window; the zip beside it is what Check for Updates installs | Taken out of "Parked" by the owner, 2026-12-02. Disk image asked for by the owner, 2026-12-03. Wider distribution stays parked; for updates see "Updates" |
 | Updates | Check for Updates, in the app menu and in About Fermata, uses Sparkle. It reads the feed published with the latest GitHub release, checks the update's EdDSA signature and installs it in place. Fermata looks only when the person asks: no automatic or background checks, and no system profile sent | Decided by the owner, 2026-12-02. A check is one request to GitHub, which sees the Mac's IP address and Fermata's version. Each release is signed with the owner's update key (`docs/releasing.md`) |
+| Send delay | Settings › Compose: Off, 10 s, 30 s, 1 min or 2 min, 10 s by default, one value for every account, kept in UserDefaults. A send waits in the Outbox on this Mac; Undo, Edit and Send now win or lose against the send as it starts. Quitting with a message waiting asks; a message overdue after a quit or a sleep is sent on return, with a notice | Decided by the owner, 2026-12-03, from GitHub issue 5 (section 14). Two minutes at most: the Mac can't send while asleep or while Fermata is closed |
 | About Fermata | Its own window: icon, name, version and build, a few lines on what Fermata is, Check for Updates, Acknowledgements, and a link to the project on GitHub. Acknowledgements shows the licence, and any NOTICE, of every package the app links | Decided by the owner, 2026-12-02. Apache 2.0 asks for both to travel with the binaries; `scripts/acknowledgements.sh` keeps the list current and `scripts/check.sh` fails when it falls behind |
 | Google mail | Gmail labels are mailboxes, and All Mail (every message not in Spam or Trash) is a Google account's Archive, so archiving removes the Inbox label. Sign-in uses an iOS-type OAuth client with PKCE and no client secret, in a web session that shares Safari's | Decided by the owner, 2026-12-03 (phase 3 plan). If Google refuses the iOS client's redirect on a Mac, the fallback is a Desktop client with a loopback redirect |
 | Sweep and Find | In the MVP, built as phase 6b after Subscriptions. Both are free | Asked for by the owner, 2026-12-02, after a design exploration of what people dislike in mail apps. "Never again" reuses the unsubscribe machinery |
@@ -388,22 +389,24 @@ Send waits before it sends, and the wait can be set. Added by the owner on 2026-
 - **Send now** ends the delay.
 - With several messages waiting, the banner shows the one that goes first and says how many more are waiting; that count opens the Outbox.
 - With the delay Off there is no banner and no undo. The message goes at once.
+- When the time is up but the message can't go yet (there is no connection, for example), the banner goes. The Outbox keeps the message as "Waiting to send", and Undo and Edit still work there, because nothing has gone. This holds with the delay Off too.
 - The "Undo Send" shortcut does Undo.
 
-**The Outbox.** A mailbox in the sidebar's favourites, under Drafts, shown only while it holds something. It lists the sends that are waiting, each with the time left, and the sends that failed or keep failing. Selecting a waiting message shows it with the same three actions. While the Outbox is open the banner is hidden, because the same controls are on screen. The notice at the foot of the message list for a failed send stays as it is. An agent's draft that the person approved (section 8) waits out the same delay and appears here like any other send.
+**The Outbox.** A mailbox in the sidebar's favourites, under Drafts, shown only while it holds something. It lists the sends that are waiting, each with the time left, and the sends that failed or keep failing. Selecting a waiting message shows it with the same three actions. While the Outbox is open the banner is hidden, because the same controls are on screen. A send that has been tried and keeps failing offers Edit only, not Undo: an earlier try may have reached the server. The notice at the foot of the message list for a failed send stays as it is, except that its Open Draft, for a send still being tried, is that same Edit. An agent's draft that the person approved (section 8) waits out the same delay and appears here like any other send.
 
 **Checks before sending.** Anything that checks a message at Send, such as the wrong-hat guard in the backlog, runs when Send is clicked, before the delay starts. It runs again when an edited message is sent.
 
 **Quitting, sleep and restart.**
 
-- Quitting while a message waits: Fermata asks (`SendQuit.dc.html`). "Send Now and Quit" sends, then quits. "Don't Quit" stays. "Quit" leaves the message waiting.
-- A logout or shutdown that cannot wait for an answer counts as "Quit".
-- A message whose time passed while Fermata was closed or the Mac was asleep is sent as soon as Fermata runs again, and a notice says so: "1 message was sent when Fermata reopened."
+- Quitting while a message waits: Fermata asks (`SendQuit.dc.html`). "Send Now and Quit" sends, then quits; a message that hasn't gone within 10 seconds (no connection, a slow server) stays waiting, and Fermata quits anyway. "Don't Quit" stays. "Quit" leaves the message waiting.
+- Fermata also asks about a message whose time is up but that hasn't gone. A send that keeps failing doesn't make it ask: the notice already reports it.
+- A logout, restart or shutdown never asks: it counts as "Quit".
+- A message whose time passed while Fermata was closed or the Mac was asleep is sent as soon as Fermata runs again, and a notice says so: "1 message was sent when Fermata reopened." After a sleep it says "1 message was sent when your Mac woke." Either notice stays until it is clicked away. The lines after Undo or Send now go after 4 seconds.
 
 **Exactly once.** Undo, Edit and Send now each either win or lose against the send as it starts. None can produce a second copy, and none can cancel a message that has begun to go. When Undo or Edit loses, Fermata says the message was already sent. The race is tested with an injected clock.
 
 **iPhone.** iOS stops an app that is left, so there the delay ends when the app goes to the background: a waiting message is sent at that moment. The setting and the banner are otherwise the same.
 
-**Exact values.** The choices are 0, 10, 30, 60 and 120 seconds, and the default is 10. The ten-second hold on "Never again" in Sweep (section 11) is its own value and does not follow this setting.
+**Exact values.** The choices are 0, 10, 30, 60 and 120 seconds, and the default is 10. "Send Now and Quit" waits at most 10 seconds. The ten-second hold on "Never again" in Sweep (section 11) is its own value and does not follow this setting.
 
 **Not included.** A delay per account, a delay over two minutes, and sending at a chosen time.
