@@ -260,12 +260,12 @@ struct SendDeskTimingTests {
         }
     }
 
-    /// Owner's answer 5: the line after an action goes after 4 seconds.
+    /// Owner's answer 5: a line that settles an action goes after 4 seconds.
     @Test func actionLineGoesAfterFourSeconds() {
         let ledger = FakeLedger()
-        let undone = Self.counting(28), hurried = Self.counting(40)
+        let undone = Self.counting(28), late = Self.counting(40)
         ledger.withdrawal = .withdrawn(draftID: undone.draftID)
-        let desk = Self.desk([undone, hurried], ledger: ledger)
+        let desk = Self.desk([undone, late], ledger: ledger)
         desk.now = { Self.t0 }
 
         #expect(desk.undo(undone.id) == .backInDrafts)
@@ -275,15 +275,46 @@ struct SendDeskTimingTests {
 
         let pressed = Self.t0.addingTimeInterval(10)
         desk.now = { pressed }
-        #expect(desk.sendNow(hurried.id, at: pressed) == .sending)
-        #expect(desk.line(at: pressed.addingTimeInterval(3)) == "Sending…")
+        ledger.withdrawal = .started
+        #expect(desk.undo(late.id) == .alreadySent(subject: "Re: Q1 roadmap review"))
+        #expect(desk.line(at: pressed.addingTimeInterval(3.9)) == "“Re: Q1 roadmap review” was already sent.")
         #expect(desk.line(at: pressed.addingTimeInterval(4)) == nil)
-
-        let done = Self.t0.addingTimeInterval(20)
-        desk.now = { done }
-        desk.show([])
-        #expect(desk.line(at: done.addingTimeInterval(3.9)) == "Sent to Ana Novak.")
-        #expect(desk.line(at: done.addingTimeInterval(4)) == nil)
         #expect(SendDesk.lineLasts == 4)
+    }
+
+    /// Plan call 8: "Sending…" stays until the send settles. The line that settles it goes 4
+    /// seconds after it changes; a failure or a withdrawal ends "Sending…" too.
+    @Test func sendingStaysUntilTheSendSettles() {
+        let hurried = Self.counting(28)
+        let desk = Self.desk([hurried])
+        let pressed = Self.t0.addingTimeInterval(5)
+        desk.now = { pressed }
+        #expect(desk.sendNow(hurried.id, at: pressed) == .sending)
+
+        desk.show([Self.again(hurried, .sending)])
+        #expect(desk.line(at: pressed.addingTimeInterval(10)) == "Sending…", "still listed")
+
+        let landed = pressed.addingTimeInterval(12)
+        desk.now = { landed }
+        desk.show([])
+        #expect(desk.line(at: landed) == "Sent to Ana Novak.")
+        #expect(desk.line(at: landed.addingTimeInterval(3.9)) == "Sent to Ana Novak.")
+        #expect(desk.line(at: landed.addingTimeInterval(4)) == nil)
+
+        let failing = Self.counting(28)
+        let failed = Self.desk([failing])
+        failed.now = { pressed }
+        #expect(failed.sendNow(failing.id, at: pressed) == .sending)
+        failed.show([Self.again(failing, .failed(reason: "Refused."))])
+        #expect(failed.line(at: pressed.addingTimeInterval(10)) == nil, "failed: the failure notice reports it")
+
+        let ledger = FakeLedger()
+        let edited = Self.counting(28)
+        let withdrawn = Self.desk([edited], ledger: ledger)
+        withdrawn.now = { pressed }
+        #expect(withdrawn.sendNow(edited.id, at: pressed) == .sending)
+        ledger.withdrawal = .withdrawn(draftID: edited.draftID)
+        #expect(withdrawn.edit(edited.id) == .editing(edited.draftID))
+        #expect(withdrawn.line(at: pressed.addingTimeInterval(10)) == nil, "Edit took it back")
     }
 }

@@ -139,9 +139,13 @@ public protocol SendLedger: AnyObject {
     public private(set) var sends: [WaitingSend] = []
     /// The line after an action (plan call 8): "Back in Drafts. Nothing was sent.", "Sending…",
     /// "Sent to Ana Novak." or "“Re: Q1 roadmap review” was already sent." The view reads
-    /// `line(at:)`, which drops it after 4 seconds (owner's answer 5).
+    /// `line(at:)`: "Sending…" until the send settles, any other line for 4 seconds (owner's
+    /// answer 5).
     public var line: String? {
-        didSet { lineSaid = now() }
+        didSet {
+            lineSaid = now()
+            lineIsSending = false
+        }
     }
     /// What the reopen or wake notice has counted; `notice` is its text (SendDeskTiming).
     var awayNotice: AwayNotice?
@@ -151,6 +155,8 @@ public protocol SendLedger: AnyObject {
     @ObservationIgnored public var now: () -> Date = Date.init
     /// When `line` was last set.
     @ObservationIgnored var lineSaid: Date?
+    /// The line is Send now's "Sending…".
+    @ObservationIgnored private var lineIsSending = false
     /// Quitting, launch and wake (SendDeskTiming).
     @ObservationIgnored var timing = SendTiming()
     /// Sends hurried with Send now, and who they go to, until they are done or fail.
@@ -277,8 +283,15 @@ public protocol SendLedger: AnyObject {
             sends[index] = WaitingSend(id: send.id, draftID: send.draftID, accountID: send.accountID, subject: send.subject,
                                        firstRecipient: send.firstRecipient, stage: .due, tried: send.tried)
             line = "Sending…"
+            lineIsSending = true
         }
         return .sending
+    }
+
+    /// "Sending…" stays while a hurried send hasn't settled: done, failed or taken back (plan
+    /// call 8).
+    var lineHeld: Bool {
+        lineIsSending && !hurried.isEmpty
     }
 
     /// Every send that hasn't begun to go becomes due: Send Now and Quit, and the iPhone's rule

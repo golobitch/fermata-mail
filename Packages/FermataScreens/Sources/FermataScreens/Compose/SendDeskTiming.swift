@@ -163,8 +163,10 @@ extension SendDesk {
         awayNotice = nil
     }
 
-    /// The line after an action, until `lineLasts` has passed since it was said.
+    /// The line after an action: "Sending…" until the send settles, any other line until
+    /// `lineLasts` has passed since it was said.
     public func line(at now: Date) -> String? {
+        if lineHeld { return line }
         guard let line, let said = lineSaid, now.timeIntervalSince(said) < Self.lineLasts else { return nil }
         return line
     }
