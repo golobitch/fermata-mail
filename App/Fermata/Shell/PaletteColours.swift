@@ -2,12 +2,24 @@ import AppKit
 import FermataScreens
 import SwiftUI
 
+extension Appearance {
+    /// The palette's appearance for AppKit's: dark for dark aqua and its high-contrast twin.
+    init(_ appearance: NSAppearance) {
+        self = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light
+    }
+
+    /// The palette's appearance for a SwiftUI view's colour scheme.
+    init(_ scheme: ColorScheme) {
+        self = scheme == .dark ? .dark : .light
+    }
+}
+
 extension NSColor {
     /// A palette colour (spec section 13) that resolves to its light or dark value by the
     /// appearance it is drawn in. A `cgColor` taken from it is fixed at the appearance current then.
     static func palette(_ colour: PaletteColour) -> NSColor {
         NSColor(name: colour.name) { appearance in
-            NSColor(rgba: colour.value(in: appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .dark : .light))
+            NSColor(rgba: colour.value(in: Appearance(appearance)))
         }
     }
 

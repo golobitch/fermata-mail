@@ -52,17 +52,10 @@ enum Theme {
     static let sketchSoft = Color(palette: .sketchSoft)
 
     /// An event block's background and text, worked out from its calendar's colour by one rule in
-    /// both appearances (spec section 13, `EventColours`). Views ask for `.light` until the app
-    /// follows the theme (DM4).
+    /// both appearances (spec section 13, `EventColours`). Views pass their own appearance.
     static func eventTint(_ calendarHex: String, in appearance: Appearance) -> (background: Color, text: Color) {
-        let block = EventColours.block(for: storedColour(calendarHex), in: appearance)
+        let block = EventColours.block(for: AccountColours.stored(calendarHex), in: appearance)
         return (Color(rgba: block.background), Color(rgba: block.text))
-    }
-
-    /// A colour that is data, stored as "#RRGGBB" (spec section 13). One that doesn't read shows
-    /// as the unknown account's grey.
-    static func storedColour(_ hex: String) -> RGBA {
-        RGBA(css: hex) ?? RGBA(css: AccountColours.unknown)!
     }
 
     // Sizes
@@ -92,16 +85,17 @@ enum Theme {
 
 extension Color {
     /// An account's or a calendar's colour, stored as "#RRGGBB", as it shows in `appearance`: as
-    /// stored in light, raised in dark (spec section 13, `AccountColour`). Views ask for `.light`
-    /// until the app follows the theme (DM4).
+    /// stored in light, raised in dark (spec section 13, `AccountColour`). A view passes its
+    /// colour scheme's appearance.
     init(account hex: String, in appearance: Appearance) {
-        self.init(rgba: AccountColour.shown(Theme.storedColour(hex), in: appearance))
+        self.init(rgba: AccountColour.shown(AccountColours.stored(hex), in: appearance))
     }
 }
 
 extension NSColor {
-    /// An account's or a calendar's colour as it shows in `appearance`, for AppKit.
+    /// An account's or a calendar's colour as it shows in `appearance`, for AppKit, which passes
+    /// the view's effective appearance.
     convenience init(account hex: String, in appearance: Appearance) {
-        self.init(rgba: AccountColour.shown(Theme.storedColour(hex), in: appearance))
+        self.init(rgba: AccountColour.shown(AccountColours.stored(hex), in: appearance))
     }
 }

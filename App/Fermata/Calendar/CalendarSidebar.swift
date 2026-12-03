@@ -6,6 +6,7 @@ import SwiftUI
 /// "On this Mac" first.
 struct CalendarSidebar: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let month = MiniMonth(navigation: model.calendarNavigation, today: model.now, calendar: model.calendar)
@@ -67,7 +68,7 @@ struct CalendarSidebar: View {
             Text(model.calendars[index].name).font(Theme.body)
         }
         .toggleStyle(.checkbox)
-        .tint(Color(account: model.calendars[index].colorHex, in: .light))
+        .tint(Color(account: model.calendars[index].colorHex, in: Appearance(colorScheme)))
         .padding(.horizontal, 8)
         .frame(height: 26)
     }

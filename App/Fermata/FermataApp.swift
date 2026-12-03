@@ -13,6 +13,8 @@ struct FermataApp: App {
     @State private var dayClock: DayClock?
     /// Check for Updates (spec section 9); Sparkle starts only when first asked.
     @State private var updates = Updates()
+    /// The theme on every window, and again whenever it changes (spec section 13).
+    @State private var themeApplier: ThemeApplier
 
     init() {
         #if DEBUG
@@ -23,9 +25,10 @@ struct FermataApp: App {
         let model: AppModel
         do {
             let fixtures = try FixtureSet.load()
-            // The Mail layout is a preference in UserDefaults, not in the store (spec section 9);
-            // `-mailLayout` shows a layout for this run without saving it.
-            let preferences = AppPreferences(store: UserDefaultsPreferenceStore(.standard), forcedMailLayout: options.mailLayout)
+            // The Mail layout and the theme are preferences in UserDefaults, not in the store (spec
+            // sections 9 and 13); `-mailLayout` and `-theme` show one for this run without saving it.
+            let preferences = AppPreferences(store: UserDefaultsPreferenceStore(.standard), forcedMailLayout: options.mailLayout,
+                                             forcedTheme: options.theme)
             // Store mode shows real mail, so dates count from the real time.
             model = AppModel(fixtures: fixtures, syntheticMessageCount: options.syntheticMessageCount,
                              now: options.usesFixtures ? nil : Date(), preferences: preferences)
@@ -33,6 +36,10 @@ struct FermataApp: App {
             fatalError("The fixture set ships inside the app and failed to load: \(error)")
         }
         _model = State(initialValue: model)
+        // Before any window opens, so none shows in the wrong appearance first. SwiftUI hasn't
+        // made the application object yet; the applier asks for `NSApplication.shared`, the same
+        // plain NSApplication SwiftUI then uses.
+        _themeApplier = State(initialValue: ThemeApplier(preferences: model.preferences))
         if !options.usesFixtures {
             _feed = State(initialValue: Self.openStore(for: model))
             _dayClock = State(initialValue: DayClock { [weak model] date in model?.now = date })
@@ -90,7 +97,6 @@ struct FermataApp: App {
         Window("Fermata", id: WindowID.main) {
             MainWindow()
                 .environment(model)
-                .preferredColorScheme(.light)
         }
         .windowStyle(.hiddenTitleBar)
         .windowBackgroundDragBehavior(.enabled)
@@ -112,7 +118,6 @@ struct FermataApp: App {
         WindowGroup("Compose", id: WindowID.compose, for: UUID.self) { $draftID in
             ComposeWindow(draftID: draftID)
                 .environment(model)
-                .preferredColorScheme(.light)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 760, height: 700)
@@ -120,7 +125,6 @@ struct FermataApp: App {
         Window("About Fermata", id: WindowID.about) {
             AboutView()
                 .environment(updates)
-                .preferredColorScheme(.light)
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
@@ -129,7 +133,6 @@ struct FermataApp: App {
         Settings {
             SettingsView()
                 .environment(model)
-                .preferredColorScheme(.light)
         }
         .windowStyle(.hiddenTitleBar)
     }

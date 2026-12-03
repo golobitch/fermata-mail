@@ -7,6 +7,7 @@ import SwiftUI
 /// The Agents pane (Agents.dc.html): server switch, per-account access, clients, tools.
 struct AgentsSettings: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         @Bindable var model = model
@@ -36,7 +37,7 @@ struct AgentsSettings: View {
                 ForEach(Array(model.accounts.enumerated()), id: \.element.id) { index, account in
                     if index > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
                     HStack(spacing: 12) {
-                        RoundedRectangle(cornerRadius: 4).fill(Color(account: account.colorHex, in: .light)).frame(width: 12, height: 12)
+                        RoundedRectangle(cornerRadius: 4).fill(Color(account: account.colorHex, in: Appearance(colorScheme))).frame(width: 12, height: 12)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(account.displayName).font(.system(size: 13, weight: .semibold))
                             Text(AgentsSettingsModel.accessMeta(for: account)).font(.system(size: 12)).foregroundStyle(Theme.secondary)

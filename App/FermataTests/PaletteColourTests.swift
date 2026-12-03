@@ -32,7 +32,6 @@ struct PaletteColourTests {
             Self.expectEqual(Self.rgba(tint.background.resolve(in: environment)), block.background, "event block")
             Self.expectEqual(Self.rgba(tint.text.resolve(in: environment)), block.text, "event text")
         }
-        #expect(Theme.storedColour("not a colour") == RGBA(css: AccountColours.unknown))
     }
 
     /// The asset catalog's accent tints the controls AppKit and SwiftUI draw themselves, so it

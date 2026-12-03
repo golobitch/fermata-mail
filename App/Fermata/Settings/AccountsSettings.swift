@@ -5,6 +5,7 @@ import SwiftUI
 /// The Accounts pane (Accounts.dc.html).
 struct AccountsSettings: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
     @State private var sheet: AddICloudAccountModel?
     @State private var googleSheet: AddGoogleAccountModel?
     /// Google's sign-in page, presented from this window (task 3.5).
@@ -152,7 +153,7 @@ struct AccountsSettings: View {
     private func row<Toggles: View>(colorHex: String, label: String, meta: String, detail: String? = nil, status: String,
                                     @ViewBuilder toggles: () -> Toggles) -> some View {
         HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 4).fill(Color(account: colorHex, in: .light)).frame(width: 12, height: 12)
+            RoundedRectangle(cornerRadius: 4).fill(Color(account: colorHex, in: Appearance(colorScheme))).frame(width: 12, height: 12)
             VStack(alignment: .leading, spacing: 0) {
                 Text(label).font(.system(size: 13, weight: .semibold))
                 Text(meta).font(.system(size: 12)).foregroundStyle(Theme.secondary)

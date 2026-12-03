@@ -8,6 +8,21 @@ struct AccountColourTests {
     /// How far, in OKLab, a sample may land from its row in the palette.
     static let tolerance = 0.04
 
+    /// A colour is stored as "#RRGGBB" (DM4, ruling 6: read here, not in the app).
+    @Test func storedColourIsRead() {
+        #expect(AccountColours.stored("#3B6FE0") == RGBA(red: 0x3B / 255, green: 0x6F / 255, blue: 0xE0 / 255))
+    }
+
+    @Test func shortStoredColourIsRead() {
+        #expect(AccountColours.stored("#F90") == RGBA(red: 1, green: 0x99 / 255, blue: 0))
+    }
+
+    /// One that doesn't read shows as the unknown account's grey.
+    @Test func unreadableStoredColourIsTheUnknownGrey() {
+        #expect(AccountColours.stored("not a colour") == RGBA(css: AccountColours.unknown))
+        #expect(AccountColours.stored("") == RGBA(css: AccountColours.unknown))
+    }
+
     @Test func lightIsUnchanged() {
         for colour in Self.sweep {
             #expect(AccountColour.shown(colour, in: .light) == colour, "\(colour.cssHex)")

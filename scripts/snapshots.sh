@@ -4,7 +4,7 @@
 # set and never opens your mail store, and with -snapshot, which writes each visible window to a
 # PNG and quits. The PNGs land in <folder> as <screen>-<window>.png.
 #
-#   scripts/snapshots.sh <folder> [light|dark]       light or dark: -theme, which arrives in DM4
+#   scripts/snapshots.sh <folder> [light|dark]       the theme for every screen, -theme; light if not given
 #   scripts/snapshots.sh --no-build <folder>         reuse the last build
 #   DERIVED=build/DerivedData-before scripts/snapshots.sh <folder>   another build folder
 #
@@ -16,10 +16,9 @@ build=true
 if [ "${1:-}" = "--no-build" ]; then build=false; shift; fi
 [ $# -ge 1 ] && [ $# -le 2 ] || { echo "usage: scripts/snapshots.sh [--no-build] <folder> [light|dark]" >&2; exit 2; }
 folder=$1
-theme=()
-case "${2:-}" in
-  "") ;;
-  light|dark) theme=(-theme "$2") ;;
+# The theme is always given, so a set doesn't depend on the Mac's own appearance or the saved choice.
+case "${2:-light}" in
+  light|dark) theme=(-theme "${2:-light}") ;;
   *) echo "snapshots: the appearance is light or dark" >&2; exit 2 ;;
 esac
 
@@ -63,7 +62,7 @@ for entry in "${SCREENS[@]}"; do
   rm -f "$outbox/$prefix"-*.png "$folder/$name"-*.png
   # Run directly, never with `open`, which would hand the launch to a Fermata already running.
   # No saved windows come back, so each launch starts from the same state.
-  "$app" "${options[@]}" ${theme[@]+"${theme[@]}"} -snapshot "$prefix" -snapshotQuit YES -ApplePersistenceIgnoreState YES \
+  "$app" "${options[@]}" "${theme[@]}" -snapshot "$prefix" -snapshotQuit YES -ApplePersistenceIgnoreState YES \
       > "$LOG_DIR/snapshots-$name.log" 2>&1 &
   pid=$!
   waited=0

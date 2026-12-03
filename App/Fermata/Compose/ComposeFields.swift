@@ -7,6 +7,7 @@ import SwiftUI
 /// mail, and "Cc Bcc" opens those rows.
 struct ComposeFields: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
     @Bindable var compose: ComposeModel
     @State private var showsCopies = false
 
@@ -15,7 +16,7 @@ struct ComposeFields: View {
             row("From") {
                 RoundedRectangle(cornerRadius: 3)
                     .fill(Color(account: compose.fromOptions.first { $0.id == compose.fromAccountID }?.colorHex ?? AccountColours.unknown,
-                                in: .light))
+                                in: Appearance(colorScheme)))
                     .frame(width: 9, height: 9)
                 Picker("From", selection: $compose.fromAccountID) {
                     ForEach(compose.fromOptions) { option in

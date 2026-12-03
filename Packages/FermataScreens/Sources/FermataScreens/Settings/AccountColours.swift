@@ -8,4 +8,9 @@ public nonisolated enum AccountColours {
 
     /// Shown for an account or a calendar the app doesn't know, and for the built-in calendar's row.
     public static let unknown = "#5E5E63"
+
+    /// A colour as stored, "#RRGGBB" (or "#RGB"). One that doesn't read shows as `unknown`.
+    public static func stored(_ hex: String) -> RGBA {
+        RGBA(css: hex) ?? RGBA(css: unknown)!
+    }
 }

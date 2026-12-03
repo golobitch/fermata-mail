@@ -15,6 +15,7 @@ enum SubscriptionColumns {
 struct SubscriptionRow: View {
     let row: SubscriptionRowItem
     let toggle: () -> Void
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: 12) {
@@ -29,7 +30,7 @@ struct SubscriptionRow: View {
             }
             .frame(minWidth: 200, maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 5) {
-                RoundedRectangle(cornerRadius: 2).fill(Color(account: row.accountColorHex, in: .light)).frame(width: 8, height: 8)
+                RoundedRectangle(cornerRadius: 2).fill(Color(account: row.accountColorHex, in: Appearance(colorScheme))).frame(width: 8, height: 8)
                 Text(row.accountLabel).font(.system(size: 12)).lineLimit(1)
             }
             .frame(width: SubscriptionColumns.account, alignment: .leading)

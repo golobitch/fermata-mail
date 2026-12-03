@@ -103,16 +103,18 @@ private struct TimelineGrid: View {
 
 private struct TimelineBlockView: View {
     let block: TimelineBlock
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         switch block.kind {
         case .event(let title, let colorHex):
-            let tint = Theme.eventTint(colorHex, in: .light)
+            let tint = Theme.eventTint(colorHex, in: Appearance(colorScheme))
             label(title, weight: .semibold, colour: tint.text)
                 .background(tint.background, in: RoundedRectangle(cornerRadius: 6))
         case .invite:
+            // Hollow, like the week grid's placeholder (DarkMain.dc.html).
             label("This invite", weight: .semibold, colour: Theme.text)
-                .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 6))
+                .background(Theme.content, in: RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.accentText, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
         case .free(let text):
             label(text, weight: .regular, colour: Theme.secondary)

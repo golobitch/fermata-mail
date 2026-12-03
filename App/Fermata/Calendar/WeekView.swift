@@ -6,6 +6,7 @@ import SwiftUI
 /// over 24 hours, opening scrolled to 08:00.
 struct TimeGrid: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
     let columns: [DayColumn]
 
     private static let gutter: CGFloat = 52
@@ -43,7 +44,7 @@ struct TimeGrid: View {
                             .background(column.isToday ? Theme.accent : .clear, in: Capsule())
                     }
                     ForEach(Array(column.allDay.enumerated()), id: \.offset) { _, item in
-                        let tint = Theme.eventTint(item.colorHex, in: .light)
+                        let tint = Theme.eventTint(item.colorHex, in: Appearance(colorScheme))
                         Text(item.title)
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(tint.text)
@@ -108,6 +109,7 @@ struct TimeGrid: View {
 /// One event block in the grid.
 private struct EventBlock: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
     let event: PlacedEvent
     let height: CGFloat
     let isSelected: Bool
@@ -141,8 +143,9 @@ private struct EventBlock: View {
 
     private var colours: (background: Color, text: Color) {
         switch event.style {
-        case .calendar(let hex): Theme.eventTint(hex, in: .light)
-        case .invite, .suggestion: (Theme.elevated, Theme.text)
+        case .calendar(let hex): Theme.eventTint(hex, in: Appearance(colorScheme))
+        // Hollow: the grid's own surface inside the dashed edge (DarkCalendar.dc.html).
+        case .invite, .suggestion: (Theme.content, Theme.text)
         }
     }
 
