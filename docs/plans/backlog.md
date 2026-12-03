@@ -80,3 +80,7 @@ Minor findings deferred at the owner's choice of fix pass. Likely home: 8.4 unle
 - **`UID EXPUNGE` without UIDPLUS.** It is sent without checking the capability; iCloud has it, a generic server might not. Likely home: 8.4 (generic IMAP).
 - **Performance at scale.** Each action writes three outbox states, each producing a full snapshot; recipient suggestions rebuild over every message on the main thread when the list changes. Measure in 8.3.
 
+## From the phase 3 review (2026-12-03)
+
+- **"Move to…" must carry the source mailbox.** Nothing queues a move to a chosen mailbox yet: only archive (Inbox copies to All Mail) and delete (to Trash) reach `GmailBackend.apply(.move)`. When a "Move to…" command lands, its outbox action must carry the source mailbox, and the Gmail move must then untrash, remove SPAM and remove the source label. Today a move out of Trash or Spam to anything but Inbox leaves TRASH or SPAM in place, and a move from one label to another keeps the source label. Likely home: the phase that adds "Move to…".
+

@@ -490,6 +490,17 @@ Cancelling returns to `ready` with no message.
 - [ ] **Owner, live:** send from each account to yourself with a Bcc to another address. It arrives once at each, Sent holds one copy, and the Bcc address isn't visible to the To recipient.
 - [ ] **Owner, live:** with Wi-Fi off, archive two Google messages and send one; quit. Reconnect and relaunch: each applies, and the message arrives once.
 - [ ] **Owner, live:** with Wi-Fi off, search for a word from an old Google message's body: it is found.
+
+The final review of the branch (2026-12-03) added these checks.
+
+- [ ] **Owner, live (RF-1):** Gmail keeps the Message-ID Fermata uploads on `messages.send`. Send from Fermata: the message shows once, and a send retried after a dropped connection doesn't go out twice.
+- [ ] **Owner, live:** a message sent from Fermata after its draft autosaved to Gmail shows once in Fermata, in Sent and All Mail, not twice.
+- [ ] **Owner, live:** a message drafted in Gmail's web app for more than a minute, then sent there, shows once in Fermata.
+- [ ] **Owner, live:** a reply to a message whose Message-ID contains '+' (Gmail's own IDs often do) stays in its thread, in Gmail and in Fermata.
+- [ ] **Owner, live:** open a Gmail message larger than 1 MiB, and one with inline images. Check the text, the listed attachments and the images.
+- [ ] **Owner, live:** Add Google account and Sign in again share Safari's session, signing in again starts at the account's address (`login_hint`), and Google's page appears over the Add Google account sheet.
+- [ ] **Owner, live:** note the real shape and wording of Google's refusal of a send over 25 MB (400 or 413), and of `batchModify` with an ID that is gone. Where either differs from its fixture, change the fixture and `GmailClient.error(for:)` to match.
+- [ ] **Owner, live:** a history record's `message.labelIds` are the labels after the change. Trash one message and mark another as spam on the web, and note which labels Gmail keeps on each. The code assumes user labels and SENT stay; Fermata should show each message in Trash or Spam only.
 - [ ] **Owner, live:** a working day of Google and iCloud mail in Fermata only. Then run phase 2's deferred live checks (its "Done-when check"), and sign off phase 2, then phase 3.
 - [ ] Record the outcome under "Done-when result".
 
