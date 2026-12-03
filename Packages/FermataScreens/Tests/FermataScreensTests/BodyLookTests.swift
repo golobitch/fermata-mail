@@ -1,3 +1,4 @@
+import FermataFixtures
 import Foundation
 import FermataSync
 import Testing
@@ -24,6 +25,17 @@ struct BodyLookTests {
     /// `#FAFAFA` is near-white: relative luminance at least 0.9, chroma under 0.02.
     @Test func nearWhiteBodyIsDarkened() throws {
         #expect(try BodyFixtures.look("near-white-body") == .darkened)
+    }
+
+    /// The fixture set's two dark mode emails are stored as the sanitiser writes them, and sort as
+    /// they are meant to: the plain email from a person is darkened, the newsletter keeps its colours.
+    @Test func fixtureSetEmailsSortAsMeant() throws {
+        for name in BodyFixtures.fixtureSetEmails.keys {
+            let html = try BodyFixtures.stored(name)
+            #expect(HTMLSanitizer.sanitize(html) == html, "\(name)")
+        }
+        #expect(try BodyFixtures.look("fixture-set-plain-email") == .darkened)
+        #expect(try BodyFixtures.look("fixture-set-newsletter") == .ownColours(.backgroundColour))
     }
 
     @Test func newsletterTableBgcolorKeepsItsColours() throws {
@@ -107,16 +119,39 @@ struct BodyLookTests {
     }
 }
 
-/// The invented message bodies in Fixtures/Bodies.
+/// The invented message bodies in Fixtures/Bodies, and the two the fixture set holds for dark mode.
 nonisolated enum BodyFixtures {
+    /// The fixture set's plain email from a person and its newsletter (mail.json), by name.
+    static let fixtureSetEmails = [
+        "fixture-set-plain-email": UUID(uuidString: "00000004-0000-0000-0000-000000000011")!,
+        "fixture-set-newsletter": UUID(uuidString: "00000004-0000-0000-0000-000000000012")!,
+    ]
+
+    /// Every body there is a fixture for: each file in Fixtures/Bodies, then the fixture set's two.
+    static func allNames() throws -> [String] {
+        let urls = try #require(Bundle.module.urls(forResourcesWithExtension: "html", subdirectory: "Fixtures/Bodies"))
+        return urls.map { $0.deletingPathExtension().lastPathComponent }.sorted() + fixtureSetEmails.keys.sorted()
+    }
+
     static func raw(_ name: String) throws -> String {
         let url = try #require(Bundle.module.url(forResource: name, withExtension: "html", subdirectory: "Fixtures/Bodies"))
         return try String(contentsOf: url, encoding: .utf8)
     }
 
-    /// As the store holds it: sanitised when it was downloaded.
+    /// As the store holds it: sanitised when it was downloaded. The fixture set holds its two so.
     static func stored(_ name: String) throws -> String {
-        HTMLSanitizer.sanitize(try raw(name))
+        if let messageID = fixtureSetEmails[name] {
+            let body = try #require(try FixtureSet.load().bodies.first { $0.messageID == messageID })
+            return try #require(body.sanitizedHTML)
+        }
+        return HTMLSanitizer.sanitize(try raw(name))
+    }
+
+    /// The document `BodyPolicy` showed the body in before dark mode, written to
+    /// Fixtures/LightDocuments by the code as it was then (DM5, ruling 2).
+    static func lightDocument(_ name: String) throws -> String {
+        let url = try #require(Bundle.module.url(forResource: name, withExtension: "html", subdirectory: "Fixtures/LightDocuments"))
+        return try String(contentsOf: url, encoding: .utf8)
     }
 
     static func look(_ name: String) throws -> BodyLook {
