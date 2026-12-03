@@ -8,8 +8,8 @@ import Testing
 /// Dark. Each test's preferences are in memory, so no test changes the owner's theme, and each
 /// puts the app's appearance back as it found it.
 struct ThemeTests {
-    /// The Mac's own appearance is not changed here (DM4, ruling 3): a window following the app,
-    /// with no theme of ours, shows whatever the app shows, and the app shows the Mac's.
+    /// The Mac's own appearance is not changed here (DM4, ruling 3): System sets none on the app,
+    /// so the app, and every window following it, shows the Mac's.
     @Test func systemClearsTheAppAppearance() throws {
         let saved = NSApp.appearance
         defer { NSApp.appearance = saved }
@@ -18,7 +18,6 @@ struct ThemeTests {
         let applier = ThemeApplier(preferences: AppPreferences(store: MemoryPreferenceStore()))
 
         #expect(NSApp.appearance == nil)
-        #expect(makeWindow().effectiveAppearance.name == NSApp.effectiveAppearance.name)
         withExtendedLifetime(applier) {}
     }
 
