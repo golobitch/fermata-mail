@@ -53,6 +53,13 @@ struct MainWindow: View {
         window.center()
         WindowEffectPerformer(openWindow: openWindow, openSettings: openSettings, dismissWindow: dismissWindow)
             .perform(model.navigator.applyLaunch(screen: name))
+        #if DEBUG
+        // `-calendarMode day|month` (Debug only): Calendar's other two views for `scripts/snapshots.sh`.
+        if let title = UserDefaults.standard.string(forKey: "calendarMode"),
+            let mode = CalendarViewMode.allCases.first(where: { $0.title.lowercased() == title }) {
+            model.calendarNavigation.switchMode(mode, model.calendar)
+        }
+        #endif
     }
 }
 

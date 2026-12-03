@@ -1,10 +1,13 @@
 #if DEBUG
+import AppKit
 import Foundation
 import Testing
+import WebKit
 @testable import Fermata
 
 /// `-snapshot` PNGs land outside the app's container, which macOS protects from other apps
 /// (backlog: "Debug snapshots can't be read from outside the app").
+@MainActor
 struct DebugSnapshotTests {
     @Test func snapshotIsWrittenOutsideTheContainer() throws {
         let name = "test-\(UUID())"
@@ -15,6 +18,31 @@ struct DebugSnapshotTests {
 
         #expect(url.path == "/private/tmp/fermata-snapshots/\(name)-0.png")
         #expect(try Data(contentsOf: url) == bytes)
+    }
+
+    /// WebKit draws a page in another process, which `cacheDisplay` could miss and leave a
+    /// message body blank (dark mode, DM2 step 1). On macOS 27 it takes the page in.
+    @Test func webViewContentIsInTheImage() async throws {
+        let frame = NSRect(x: 0, y: 0, width: 400, height: 300)
+        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        let content = NSView(frame: frame)
+        window.contentView = content
+        let webView = WKWebView(frame: NSRect(x: 100, y: 50, width: 200, height: 150))
+        content.addSubview(webView)
+        webView.loadHTMLString("<body style=\"margin:0;background:#FF0000\"></body>", baseURL: nil)
+        let deadline = ContinuousClock.now + .seconds(10)
+        while webView.isLoading, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        try await Task.sleep(for: .milliseconds(300))
+
+        let image = try #require(DebugSnapshot.image(of: window))
+
+        // The web view's centre is the page's red, give or take the display's colour space; a
+        // point of the window outside it is not.
+        let isRed = { (colour: NSColor) in colour.redComponent > 0.8 && colour.greenComponent < 0.3 && colour.blueComponent < 0.3 }
+        let inside = try #require(image.colorAt(x: image.pixelsWide / 2, y: image.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+        #expect(isRed(inside))
+        let outside = try #require(image.colorAt(x: 10, y: 10)?.usingColorSpace(.sRGB))
+        #expect(!isRed(outside))
     }
 }
 #endif
