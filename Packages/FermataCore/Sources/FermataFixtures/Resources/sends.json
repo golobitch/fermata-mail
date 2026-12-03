@@ -97,8 +97,8 @@
     {
       "id": "00000005-0000-0000-0000-000000000011",
       "messageID": "00000004-0000-0000-0000-000000000011",
-      "sanitizedHTML": null,
-      "plainText": "Hi Ana,\n\nThursday at 14:00 clashes with my 1:1 with Luka. Any of these would work for both of us:\n\nI’ll bring my top three and rough sizes either way.\n\nThanks"
+      "sanitizedHTML": "<p>Hi Ana,</p><p>Thursday at 14:00 clashes with my 1:1 with Luka. Any of these would work for both of us:</p><ul><li>Thu 3 Dec 15:00 – 16:00</li><li>Fri 4 Dec 10:00 – 11:00</li><li>Mon 7 Dec 14:00 – 15:00</li></ul><p>I’ll bring my top three and rough sizes either way.</p><p>Thanks</p>",
+      "plainText": "Hi Ana,\n\nThursday at 14:00 clashes with my 1:1 with Luka. Any of these would work for both of us:\n\n- Thu 3 Dec 15:00 – 16:00\n- Fri 4 Dec 10:00 – 11:00\n- Mon 7 Dec 14:00 – 15:00\n\nI’ll bring my top three and rough sizes either way.\n\nThanks"
     }
   ]
 }

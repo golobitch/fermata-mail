@@ -138,8 +138,11 @@ struct FixtureSetTests {
         #expect(sends.bodies.count == 1)
         #expect(reply.kind == .send(draftID: body.messageID), "the reply's draft")
         #expect(body.plainText == "Hi Ana,\n\nThursday at 14:00 clashes with my 1:1 with Luka. Any of these would work for both of us:"
+                    + "\n\n- Thu 3 Dec 15:00 – 16:00\n- Fri 4 Dec 10:00 – 11:00\n- Mon 7 Dec 14:00 – 15:00"
                     + "\n\nI’ll bring my top three and rough sizes either way.\n\nThanks")
-        #expect(body.sanitizedHTML == nil)
+        // Compose's free-times block: one list item per offered slot, day then time, en dash.
+        let html = try #require(body.sanitizedHTML)
+        #expect(html.contains("<ul><li>Thu 3 Dec 15:00 – 16:00</li><li>Fri 4 Dec 10:00 – 11:00</li><li>Mon 7 Dec 14:00 – 15:00</li></ul>"))
         #expect(Set(sends.bodies.map(\.id)).isDisjoint(with: fixtures.bodies.map(\.id)))
     }
 

@@ -111,8 +111,10 @@ struct OutboxModelTests {
         let pane = OutboxPane(row: selected, model: model)
         #expect(pane.from == "from Work")
         #expect(pane.fromLine == "from Work · not sent yet")
-        #expect(pane.body == .paragraphs(["Hi Ana,", "Thursday at 14:00 clashes with my 1:1 with Luka. Any of these would work for both of us:",
-                                          "I’ll bring my top three and rough sizes either way.", "Thanks"]))
+        // The slots Compose wrote into the reply, as the sanitiser keeps them.
+        #expect(pane.body == .html("<p>Hi Ana,</p><p>Thursday at 14:00 clashes with my 1:1 with Luka. Any of these would work for both of us:</p>"
+                                   + "<ul><li>Thu 3 Dec 15:00 – 16:00</li><li>Fri 4 Dec 10:00 – 11:00</li><li>Mon 7 Dec 14:00 – 15:00</li></ul>"
+                                   + "<p>I’ll bring my top three and rough sizes either way.</p><p>Thanks</p>"))
     }
 
     /// The header line counts what is waiting, what is being tried again and what failed.
