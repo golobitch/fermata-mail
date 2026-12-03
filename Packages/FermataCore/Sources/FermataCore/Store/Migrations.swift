@@ -49,6 +49,16 @@ extension AppDatabase {
             // Owner's decision (2026-12-02): the name on mail sent from each account.
             try db.alter(table: "account") { t in t.add(column: "sender_name", .text) }
         }
+        migrator.registerMigration("dark-original-colours") { db in
+            // Dark mode, DM6: senders whose mail always opens in its original colours; one row per
+            // lower-cased address. Undo sets `original` false rather than deleting (plan call 8).
+            try db.create(table: "original_colours_sender") { t in
+                t.primaryKey("id", .blob)
+                t.column("address", .text).notNull().unique()
+                t.column("original", .boolean).notNull()
+                t.column("modified_at", .datetime).notNull()
+            }
+        }
         return migrator
     }
 

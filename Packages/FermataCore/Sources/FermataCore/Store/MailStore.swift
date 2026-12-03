@@ -17,6 +17,8 @@ public struct MailSnapshot: Sendable, Equatable {
     public var failedActions: [OutboxAction]
     /// Lower-cased addresses whose remote images load (task 2.7).
     public var remoteContentSenders: Set<String>
+    /// Lower-cased addresses whose mail always opens in its original colours (dark mode, DM6).
+    public var originalColoursSenders: Set<String>
     /// Sends still queued after `stalledAfterAttempts` failed tries (final review I3).
     public var stalledSends: [OutboxAction]
     public static let stalledAfterAttempts = 3
@@ -24,7 +26,7 @@ public struct MailSnapshot: Sendable, Equatable {
     public init(
         accounts: [Account], mailboxes: [Mailbox], threads: [MailThread], messages: [Message],
         bodiedMessageIDs: Set<Message.ID>, attachments: [Attachment], snoozes: [Snooze], failedActions: [OutboxAction] = [],
-        remoteContentSenders: Set<String> = [], stalledSends: [OutboxAction] = []
+        remoteContentSenders: Set<String> = [], originalColoursSenders: Set<String> = [], stalledSends: [OutboxAction] = []
     ) {
         self.accounts = accounts
         self.mailboxes = mailboxes
@@ -35,6 +37,7 @@ public struct MailSnapshot: Sendable, Equatable {
         self.snoozes = snoozes
         self.failedActions = failedActions
         self.remoteContentSenders = remoteContentSenders
+        self.originalColoursSenders = originalColoursSenders
         self.stalledSends = stalledSends
     }
 }
@@ -480,6 +483,7 @@ public struct MailStore: Sendable {
             snoozes: try SnoozeRecord.order(sql: "rowid").fetchAll(db).map(\.model),
             failedActions: try OutboxRecord.filter(Column("state") == "failed").order(Column("position")).fetchAll(db).map(\.model),
             remoteContentSenders: Set(try String.fetchAll(db, sql: "SELECT address FROM remote_content_sender")),
+            originalColoursSenders: Set(try String.fetchAll(db, sql: "SELECT address FROM original_colours_sender WHERE original")),
             stalledSends: try OutboxRecord
                 .filter(Column("state") == "queued" && Column("attempts") >= MailSnapshot.stalledAfterAttempts)
                 .order(Column("position")).fetchAll(db).map(\.model)

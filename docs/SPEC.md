@@ -46,7 +46,7 @@ Planned, after the Mac MVP ships. Not designed yet.
 
 - **Carries over:** the store, sync engine, both backends, OAuth, outbox, subscriptions logic, clash and free-slot code. Mail state lives at the provider, so the two devices agree through it.
 - **Built new:** every screen, for touch. A smaller cache: a recent window of mail, older mail fetched on demand.
-- **Fermata-only state syncs through CloudKit** in the user's own iCloud account: snoozes, sender rules, subscription status and watch dates, local calendars, the approval queue, private event notes. No Fermata server. "On this Mac" becomes "On my devices".
+- **Fermata-only state syncs through CloudKit** in the user's own iCloud account: snoozes, sender rules, subscription status and watch dates, local calendars, the approval queue, private event notes, the senders whose mail always opens in its original colours. No Fermata server. "On this Mac" becomes "On my devices".
 - **No MCP server on the phone.** The phone shows and approves what agents queued on the Mac.
 - **Open decision, blocks v2 design: notifications.** iOS does not let an app stay connected to a mail server in the background. Without a server, new mail appears on open plus whatever background refresh iOS grants. Instant push needs a server that watches the mailbox, which ends "no Fermata server" and, for Google, likely brings the third-party security assessment the Mac app avoids. The owner has not decided.
 
@@ -125,7 +125,7 @@ Rules that hold everywhere:
 - The UI never waits on the network. Every action writes to the database and the outbox first.
 - Every outbox action is idempotent. Sending carries a Message-ID that is checked against Sent before any retry.
 - Search is SQLite full-text over subject, sender and body. It works offline.
-- Fermata-only state is anything no provider holds: snooze times, `sender_rule`, `subscription` status and watch dates, local calendars and their events, `outbox` rows awaiting approval, private event notes. These rows use UUID primary keys and carry a modified-at timestamp, so v2 can sync them through CloudKit.
+- Fermata-only state is anything no provider holds: snooze times, `sender_rule`, `subscription` status and watch dates, local calendars and their events, `outbox` rows awaiting approval, private event notes, the senders whose mail always opens in its original colours (`original_colours_sender`, section 13). These rows use UUID primary keys and carry a modified-at timestamp, so v2 can sync them through CloudKit.
 
 ## 6. Screens
 
