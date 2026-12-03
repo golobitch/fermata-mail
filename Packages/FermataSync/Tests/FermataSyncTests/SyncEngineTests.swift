@@ -389,6 +389,22 @@ struct SyncEngineTests {
         await engine.stop()
     }
 
+    /// Task 3.3a: a backend that names its poll interval (Gmail: 60 s) is polled at it, not at the engine's.
+    @Test func pollsAtTheBackendsInterval() async throws {
+        let fake = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        let backend = PollingBackend(fake: fake, pollInterval: .seconds(60))
+        let clock = ManualClock()
+        let engine = SyncEngine(store: store, backend: { _ in backend }, parseBody: Self.parse, clock: clock)
+        await engine.start()
+
+        #expect(try await eventually("waiting 60 s after the first pass") { clock.hasSleeper(endingIn: .seconds(60)) })
+        #expect(await fake.listCalls == 1)
+        clock.advance(by: .seconds(60))
+
+        #expect(try await eventually("polled") { await fake.listCalls == 2 })
+        await engine.stop()
+    }
+
     /// A resync asked for while a pass is fetching that mailbox must not empty it (final review, C1).
     @Test func resyncDuringAFetchKeepsTheMail() async throws {
         let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
@@ -432,4 +448,19 @@ struct SyncEngineTests {
         #expect(await backend.fetchCalls.map(\.cursor) == [nil, nil])
         await engine.stop()
     }
+}
+
+/// A scripted backend that names its own poll interval, as Gmail does (task 3.3a).
+private struct PollingBackend: MailBackend, MailPolling {
+    let fake: FakeMailBackend
+    let pollInterval: Duration
+
+    var accountID: Account.ID { fake.accountID }
+    func listMailboxes() async throws -> [RemoteMailbox] { try await fake.listMailboxes() }
+    func fetchChanges(in mailbox: RemoteMailbox.ID, since cursor: SyncCursor?) async throws -> MailChangeSet {
+        try await fake.fetchChanges(in: mailbox, since: cursor)
+    }
+    func fetchBody(of message: RemoteMessage.ID) async throws -> RawMessage { try await fake.fetchBody(of: message) }
+    func apply(_ action: MailAction) async throws { try await fake.apply(action) }
+    func send(_ message: OutgoingMessage) async throws -> RemoteMessage.ID { try await fake.send(message) }
 }

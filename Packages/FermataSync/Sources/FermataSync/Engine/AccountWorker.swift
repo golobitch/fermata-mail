@@ -39,7 +39,8 @@ actor AccountWorker {
         self.store = store
         self.parseBody = parseBody
         self.clock = clock
-        self.pollInterval = pollInterval
+        // Task 3.3a: a backend that names its interval (Gmail) is polled at it.
+        self.pollInterval = (backend as? any MailPolling)?.pollInterval ?? pollInterval
     }
 
     func start() {
