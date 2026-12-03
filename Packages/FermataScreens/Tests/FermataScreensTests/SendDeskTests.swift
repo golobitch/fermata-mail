@@ -226,6 +226,9 @@ struct SendDeskTests {
         let failing = Self.counting(40, subject: "Hello", to: "Eva Petek")
         let desk = Self.desk([send, failing], ledger: ledger)
         let pressed = Self.t0.addingTimeInterval(3)
+        // Send now is given the desk's time, as SendActions does: each list checks the hurried
+        // sends' 10 s against it (R22).
+        desk.now = { pressed }
 
         #expect(desk.sendNow(send.id, at: pressed) == .sending)
         #expect(desk.sendNow(failing.id, at: pressed) == .sending)

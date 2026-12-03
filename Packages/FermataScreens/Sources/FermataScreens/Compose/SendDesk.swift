@@ -139,8 +139,9 @@ public protocol SendLedger: AnyObject {
 
 /// Every send the window knows of, and the one place Undo, Edit and Send now go through (spec
 /// section 14). The banner, the Outbox and the quit question read `sends`. `now` is passed in:
-/// the fixture instant in fixture mode, the real time in store mode. Only the line's time stamp
-/// reads the `now` clock, because Undo and Edit take no time.
+/// the fixture instant in fixture mode, the real time in store mode. Only the line's time stamp,
+/// and a list's check of a hurried send's deadline, read the `now` clock, because Undo, Edit and
+/// a new list take no time.
 @Observable public final class SendDesk {
     /// What the banner, the Outbox and the quit question read: waiting and being sent, in the
     /// order they fall due, then tried again or failed.
@@ -159,7 +160,9 @@ public protocol SendLedger: AnyObject {
     var awayNotice = AwayNotice()
 
     @ObservationIgnored public var ledger: (any SendLedger)?
-    /// The time `line` is stamped with, since Undo and Edit take no `now`. Tests set it.
+    /// The time `line` is stamped with, since Undo and Edit take no `now`, and the time a list
+    /// checks hurried sends' deadlines against (R22). Send now must be given the same clock's
+    /// time. Tests set it.
     @ObservationIgnored public var now: () -> Date = Date.init
     /// When `line` was last set.
     @ObservationIgnored var lineSaid: Date?
@@ -167,8 +170,9 @@ public protocol SendLedger: AnyObject {
     @ObservationIgnored private(set) var lineIsSending = false
     /// Quitting, launch and wake (SendDeskTiming).
     @ObservationIgnored var timing = SendTiming()
-    /// Sends hurried with Send now, and who they go to, until they are done or fail.
-    @ObservationIgnored private var hurried: [OutboxAction.ID: String] = [:]
+    /// Sends hurried with Send now, until they settle: done, failed, tried and put back, taken
+    /// back, or not taken by the runner in time (R22).
+    @ObservationIgnored private var hurried: [OutboxAction.ID: Hurried] = [:]
     /// Sends this desk withdrew, until a list arrives without them: a list made before the
     /// withdrawal must not bring them back.
     @ObservationIgnored private var withdrawn: Set<OutboxAction.ID> = []
@@ -179,17 +183,33 @@ public protocol SendLedger: AnyObject {
 
     /// Replaces the list: each store snapshot, or the fixture outbox after it changes. A hurried
     /// send that has left the list, neither withdrawn here nor failed, was sent; so was an
-    /// overdue send the notice waits for.
+    /// overdue send the notice waits for. A hurried send that failed, or was tried and put back,
+    /// settles with no line: the Outbox and the failure notice report it (R22).
     public func show(_ list: [WaitingSend]) {
         withdrawn.formIntersection(list.map(\.id))
         let shown = list.filter { !withdrawn.contains($0.id) }
-        for (id, recipient) in hurried {
-            guard let send = shown.first(where: { $0.id == id }) else {
+        let now = now()
+        for (id, var send) in hurried {
+            // R22: not taken by its deadline, so "Sending…" ended then, with no line. A later
+            // claim or send of it isn't Send now's to report.
+            guard send.began || now < send.deadline else {
                 hurried[id] = nil
-                line = recipient.isEmpty ? "Sent." : "Sent to \(recipient)."
                 continue
             }
-            if case .failed = send.stage { hurried[id] = nil }
+            guard let listed = shown.first(where: { $0.id == id }) else {
+                hurried[id] = nil
+                line = send.to.isEmpty ? "Sent." : "Sent to \(send.to)."
+                continue
+            }
+            switch listed.stage {
+            case .failed, .stalled:
+                hurried[id] = nil
+            case .sending:
+                send.began = true
+                hurried[id] = send
+            case .counting, .due:
+                continue
+            }
         }
         settleOverdue(shown)
         sends = shown
@@ -290,7 +310,7 @@ public protocol SendLedger: AnyObject {
     public func sendNow(_ id: OutboxAction.ID, at now: Date) -> SendOutcome {
         guard let send = send(id), send.isWaiting(at: now), let ledger else { return .nothingWaiting }
         // Noted first: the fixture outbox lists its change before the ledger returns.
-        hurried[id] = send.firstRecipient
+        hurried[id] = Hurried(to: send.firstRecipient, pressed: now)
         guard ledger.sendNow(id, at: now) else {
             hurried[id] = nil
             return .nothingWaiting
@@ -304,9 +324,17 @@ public protocol SendLedger: AnyObject {
         return .sending
     }
 
-    /// A send hurried with Send now hasn't settled yet: done, failed or taken back (plan call 8).
-    var isHurrying: Bool {
-        !hurried.isEmpty
+    /// A send hurried with Send now hasn't settled at `now` (plan call 8): it isn't done, failed,
+    /// tried and put back or taken back, and the runner took it, or `quitWait` since Send now
+    /// hasn't passed (R22).
+    func isHurrying(at now: Date) -> Bool {
+        hurried.values.contains { $0.began || now < $0.deadline }
+    }
+
+    /// When "Sending…" ends by the clock alone, after `now`: the deadline of each hurried send
+    /// the runner hasn't taken yet (R22).
+    func hurryDeadlines(after now: Date) -> [Date] {
+        hurried.values.filter { !$0.began && $0.deadline > now }.map(\.deadline)
     }
 
     /// Every send that hasn't begun to go becomes due: Send Now and Quit, and the iPhone's rule
@@ -320,6 +348,21 @@ public protocol SendLedger: AnyObject {
 
     private func send(_ id: OutboxAction.ID) -> WaitingSend? {
         sends.first { $0.id == id }
+    }
+
+    /// A send hurried with Send now.
+    private struct Hurried {
+        /// Who it goes to, for "Sent to …".
+        let to: String
+        /// When Send now was pressed.
+        let pressed: Date
+        /// Listed as being sent before `deadline`: "Sending…" then waits on the send, however
+        /// slow the server.
+        var began = false
+
+        /// Not taken by the runner by then (its account waits for sign-in, say), it ends
+        /// "Sending…" with no line (R22). The Outbox still lists it.
+        var deadline: Date { pressed.addingTimeInterval(SendDesk.quitWait) }
     }
 
     /// Taken back here: off the list, and kept off it until a list arrives without it. A notice

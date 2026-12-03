@@ -362,7 +362,10 @@ struct SendDeskTimingTests {
         let hurried = Self.counting(28)
         desk.show([hurried])
         #expect(desk.sendNow(hurried.id, at: Self.t0) == .sending)
-        #expect(desk.ticks(after: Self.t0, outboxOpen: false).isEmpty, "“Sending…” waits on the send, not the clock")
+        #expect(desk.ticks(after: Self.t0, outboxOpen: false) == [Self.t0.addingTimeInterval(SendDesk.quitWait)],
+                "“Sending…” waits on the send, and ends if the runner hasn't taken it in 10 seconds (R22)")
+        desk.show([Self.again(hurried, .sending)])
+        #expect(desk.ticks(after: Self.t0, outboxOpen: false).isEmpty, "taken: it waits on the send, not the clock")
     }
 
     /// The Outbox's clock (task 9): each second a counting send's clock turns, and its 0:00, while
@@ -409,5 +412,65 @@ struct SendDeskTimingTests {
         ledger.withdrawal = .withdrawn(draftID: edited.draftID)
         #expect(withdrawn.edit(edited.id) == .editing(edited.draftID))
         #expect(withdrawn.line(at: pressed.addingTimeInterval(1)) == nil, "Edit took it back")
+    }
+
+    /// R22: Send now offline. The runner takes the send, can't get through and puts it back to
+    /// be tried again. That settles "Sending…" as a failure does: the Outbox says "Couldn’t send
+    /// yet. Trying again", and the foot says nothing more.
+    @Test func sendingEndsWhenTheHurriedSendStalls() {
+        let offline = Self.counting(28)
+        let desk = Self.desk([offline])
+        let pressed = Self.t0.addingTimeInterval(5)
+        desk.now = { pressed }
+        #expect(desk.sendNow(offline.id, at: pressed) == .sending)
+        desk.show([Self.again(offline, .sending)])
+        #expect(desk.line(at: pressed.addingTimeInterval(1)) == "Sending…")
+
+        let putBack = pressed.addingTimeInterval(2)
+        desk.now = { putBack }
+        desk.show([Self.again(offline, .stalled)])
+        #expect(desk.line(at: putBack) == nil, "tried and put back: the Outbox says so")
+        #expect(desk.ticks(after: putBack, outboxOpen: false).isEmpty)
+
+        let retried = pressed.addingTimeInterval(90)
+        desk.now = { retried }
+        desk.show([])
+        #expect(desk.line(at: retried) == nil, "a retry that goes later says nothing here")
+    }
+
+    /// R22: Send now while the account's runner is stopped (waiting for sign-in, say). The send
+    /// stays due and is never taken. "Sending…" ends `quitWait` after Send now, with no line, and
+    /// the foot ticks at that moment so it is redrawn.
+    @Test func sendingEndsWhenTheHurriedSendCantStart() {
+        let stuck = Self.counting(28)
+        let desk = Self.desk([stuck])
+        let pressed = Self.t0.addingTimeInterval(5)
+        desk.now = { pressed }
+        #expect(desk.sendNow(stuck.id, at: pressed) == .sending)
+
+        let deadline = pressed.addingTimeInterval(SendDesk.quitWait)
+        #expect(desk.ticks(after: pressed, outboxOpen: false) == [deadline], "the foot looks again when “Sending…” can end")
+        #expect(desk.line(at: deadline.addingTimeInterval(-0.1)) == "Sending…")
+        #expect(desk.line(at: deadline) == nil, "never taken: it ends with no line")
+        #expect(desk.ticks(after: deadline, outboxOpen: false).isEmpty)
+
+        let later = deadline.addingTimeInterval(50)
+        desk.now = { later }
+        desk.show([Self.again(stuck, .due)])
+        #expect(desk.line(at: later) == nil)
+        desk.show([Self.again(stuck, .sending)])
+        #expect(desk.line(at: later) == nil, "taken after its 10 seconds: “Sending…” doesn't come back")
+        desk.show([])
+        #expect(desk.line(at: later) == nil, "nor a line long after Send now")
+
+        // Taken in time, it keeps "Sending…" past the 10 seconds, however slow the server.
+        let slow = Self.counting(28)
+        let taken = Self.desk([slow])
+        taken.now = { pressed }
+        #expect(taken.sendNow(slow.id, at: pressed) == .sending)
+        taken.now = { pressed.addingTimeInterval(1) }
+        taken.show([Self.again(slow, .sending)])
+        #expect(taken.ticks(after: pressed.addingTimeInterval(1), outboxOpen: false).isEmpty, "it waits on the send now")
+        #expect(taken.line(at: deadline.addingTimeInterval(30)) == "Sending…")
     }
 }
