@@ -65,6 +65,12 @@ struct MainWindow: View {
             model.messages.contains(where: { $0.id == id }) {
             model.navigator.selectedMessageID = id
         }
+        // `-showOriginal YES` (Debug only): the selected message in its original colours, with the
+        // bar above it, as "Show original" shows it, for the snapshot set (DM6). In light nothing
+        // changes, as with the button.
+        if UserDefaults.standard.bool(forKey: "showOriginal"), let id = model.navigator.selectedMessageID {
+            model.originalColoursForEmail[id] = true
+        }
         #endif
     }
 }

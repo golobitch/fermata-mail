@@ -54,6 +54,24 @@ struct BodyAppearanceTests {
         #expect(shown.lineIsDrawn())
     }
 
+    /// DM6, "Show original": the darkened email drawn as its sender made it, in a light web view on
+    /// the light page, as one the rule keeps in its own colours; DM5's line is not drawn, since the
+    /// reading pane's bar says why.
+    @Test func originalDrawsADarkenedBodyInAqua() async throws {
+        let shown = try Shown(MessageBodyView(html: try Self.html(Self.plainEmail), original: true) { _ in }, in: .darkAqua)
+        // The signature's own dark grey, which darkening would have made `text`.
+        #expect(try await shown.value("getComputedStyle(document.querySelector('.gmail_signature div')).color", becomes: "rgb(34, 34, 34)"))
+        #expect(shown.webView.effectiveAppearance.name == .aqua)
+        #expect(try await shown.value(Self.pageBackground) == Self.transparent, "not darkened")
+        #expect(shown.webView.frame.width <= 640)
+        #expect(shown.lineIsDrawn() == false)
+
+        // The newsletter keeps its line whatever is asked: the rule keeps it in its own colours.
+        let newsletter = try Shown(MessageBodyView(html: try Self.html(Self.newsletter), original: true) { _ in }, in: .darkAqua)
+        #expect(try await newsletter.value("getComputedStyle(document.querySelector('td')).backgroundColor", becomes: "rgb(31, 58, 95)"))
+        #expect(newsletter.lineIsDrawn())
+    }
+
     @Test func ownDarkBodyFollowsDark() async throws {
         let shown = try Shown(MessageBodyView(html: HTMLSanitizer.sanitize(Self.ownDark)) { _ in }, in: .darkAqua)
         #expect(try await shown.value("getComputedStyle(document.querySelector('.page')).backgroundColor", becomes: "rgb(18, 18, 18)"))

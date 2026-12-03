@@ -45,6 +45,13 @@ import Observation
     /// Task 2.7: senders whose remote images load (lower-cased), and messages loaded once.
     public var remoteContentSenders: Set<String> = []
     public var loadedRemoteContent: Set<Message.ID> = []
+    /// Dark mode, DM6 ("Show original", spec section 13): emails switched for this run only, never
+    /// stored (Q5). True shows one in its original colours; false shows it as the rule says, even
+    /// when its sender's mail always opens in its original colours.
+    public var originalColoursForEmail: [Message.ID: Bool] = [:]
+    /// Lower-cased addresses whose mail always opens in its original colours (DM6): the store's,
+    /// through the snapshot, as the remote-content allow list's are; kept here only in fixture mode.
+    public var originalColoursSenders: Set<String> = []
     /// Task 2.7a: inline images of opened messages, kept while the app runs (plan call 10).
     public var inlineParts: [Message.ID: [InlinePart]] = [:]
     /// Fetches a message's inline images; `nil` in fixture mode.
@@ -164,7 +171,21 @@ import Observation
         snoozes = snapshot.snoozes
         failedActions = snapshot.failedActions
         remoteContentSenders = snapshot.remoteContentSenders
+        originalColoursSenders = snapshot.originalColoursSenders
         stalledSends = snapshot.stalledSends
+    }
+
+    /// "Always for" a sender, or "Undo" (DM6). With a store open it is written there, and the next
+    /// snapshot brings it here, as the allow list does; in fixture mode there is no store, so it is
+    /// kept in memory.
+    public func setOriginalColours(_ original: Bool, for address: String) {
+        if let syncController {
+            syncController.setOriginalColours(original, for: address)
+        } else if original {
+            originalColoursSenders.insert(address.lowercased())
+        } else {
+            originalColoursSenders.remove(address.lowercased())
+        }
     }
 
     /// The message's body: from the fixtures, or in store mode read from the store once the

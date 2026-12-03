@@ -11,27 +11,34 @@ import WebKit
 /// says, darkened, in its own colours on a light page, or in its own dark version. When the scheme
 /// changes it prepares the body again and reloads it in the same web view, so the pane around it
 /// keeps its scroll position.
+///
+/// "Show original" (DM6): `original` draws a body the rule darkens in its own colours on the light
+/// page, reloaded in the same web view, with no line under it; the reading pane's bar says why.
 struct MessageBodyView: View {
     /// The body by its bytes, so a body the pane gives it in place of another is drawn, however
     /// alike Swift finds the two (`ExactHTML`).
     private let document: ExactHTML
     let remote: RemoteContent
     let inline: [InlinePart]
+    let original: Bool
     let openLink: (URL) -> Void
     @Environment(\.colorScheme) private var colorScheme
     @State private var height: CGFloat = 120
 
-    init(html: String, remote: RemoteContent = .blocked, inline: [InlinePart] = [], openLink: @escaping (URL) -> Void) {
+    init(html: String, remote: RemoteContent = .blocked, inline: [InlinePart] = [], original: Bool = false,
+         openLink: @escaping (URL) -> Void) {
         document = ExactHTML(html: html)
         self.remote = remote
         self.inline = inline
+        self.original = original
         self.openLink = openLink
     }
 
     var body: some View {
         let html = document.html
-        let drawing = BodyDrawing(ofSanitisedHTML: html, in: Appearance(colorScheme))
-        OwnColoursPage(isOn: drawing == .ownColours) {
+        let ruled = BodyDrawing(ofSanitisedHTML: html, in: Appearance(colorScheme))
+        let drawing = ruled.showingOriginal(original)
+        OwnColoursPage(isOn: drawing == .ownColours, saysWhy: ruled == .ownColours) {
             BodyWebView(document: ExactHTML(html: BodyPolicy.inliningImages(in: html, parts: inline)), drawing: drawing, remote: remote,
                         openLink: openLink, height: $height)
                 .frame(height: height)

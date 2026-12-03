@@ -75,11 +75,14 @@ struct PlaceholderScreen: View {
 /// Reads the selection, so only the reading pane (not the list) redraws when it changes.
 private struct ReadingPaneContainer: View {
     @Environment(AppModel.self) private var model
+    /// Whether "Show original" is offered depends on it (DM6).
+    @Environment(\.colorScheme) private var colorScheme
     /// List only: the way back to the list.
     var back: ReadingPane.Back? = nil
 
     var body: some View {
-        if let id = model.navigator.selectedMessageID, let pane = ReadingPaneModel(messageID: id, model: model) {
+        if let id = model.navigator.selectedMessageID,
+            let pane = ReadingPaneModel(messageID: id, model: model, appearance: Appearance(colorScheme)) {
             ReadingPane(pane: pane, back: back).id(id)
                 .task(id: id) {
                     MailActions(model: model).markShown(id)

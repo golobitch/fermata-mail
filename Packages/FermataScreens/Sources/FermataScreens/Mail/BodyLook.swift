@@ -12,14 +12,14 @@ public nonisolated enum BodyLook: Equatable, Sendable {
 
 /// How a body is drawn (spec section 13; plan calls 4 and 7). In light every body is drawn as
 /// sent; in dark its look decides. `BodyPolicy.document(for:drawn:…)` prepares the document for
-/// each. DM6's "Show original" draws a darkened email `.ownColours`.
+/// each. "Show original" draws a darkened email `.ownColours` (DM6, `showingOriginal(_:)`).
 public nonisolated enum BodyDrawing: Equatable, Sendable {
     /// In light: the document as it was before dark mode, byte for byte (RF-DM-1).
     case light
     /// In dark: rewritten by `BodyDarkening`, in a web view that follows the app.
     case darkened
     /// In dark: as the sender made it, in a light web view on a light page, with
-    /// `ownColoursLine` under it.
+    /// `ownColoursLine` under it when the rule chose it.
     case ownColours
     /// In dark: as sent, in a web view that follows the app, so its own dark version shows.
     case ownDark
@@ -42,6 +42,13 @@ public nonisolated enum BodyDrawing: Equatable, Sendable {
         }
         let drawing = BodyDrawing(BodyLookRule.look(ofSanitisedHTML: html), in: appearance)
         self = drawing == .darkened && BodyDarkening.darkened(html) == nil ? .ownColours : drawing
+    }
+
+    /// The drawing once the person asks for an email's original colours (DM6, "Show original"): a
+    /// darkened body is drawn in its own colours on the light page instead. Any other stays as it
+    /// is, so the choice changes nothing in light, nor for mail the rule already shows as sent.
+    public func showingOriginal(_ original: Bool) -> BodyDrawing {
+        original && self == .darkened ? .ownColours : self
     }
 
     /// The appearance the body's web view draws in: light on the light page, else the app's.

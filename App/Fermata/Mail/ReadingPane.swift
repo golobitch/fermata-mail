@@ -26,6 +26,7 @@ struct ReadingPane: View {
                     VStack(alignment: .leading, spacing: 18) {
                         header
                         if let card = pane.invite { InviteCard(card: card) }
+                        if pane.showsOriginal { OriginalColoursBar(pane: pane) }
                         messageBody
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -40,7 +41,8 @@ struct ReadingPane: View {
     }
 
     /// The body is at most 620 pt wide, as in the mock; an email in its own colours sits on a
-    /// light page of up to 640 (DarkOriginal.dc.html), which `MessageBodyView` sizes itself.
+    /// light page of up to 640 (DarkOriginal.dc.html), which `MessageBodyView` sizes itself. So
+    /// does plain text shown in its original colours (DM6), dark on the light page.
     @ViewBuilder private var messageBody: some View {
         switch pane.body {
         case .html(let html):
@@ -51,7 +53,9 @@ struct ReadingPane: View {
                     RemoteContentBar(message: message)
                         .frame(maxWidth: 620, alignment: .leading)
                 }
-                MessageBodyView(html: html, remote: remote, inline: model.inlineParts[pane.messageID] ?? []) { url in NSWorkspace.shared.open(url) }
+                MessageBodyView(html: html, remote: remote, inline: model.inlineParts[pane.messageID] ?? [], original: pane.showsOriginal) { url in
+                    NSWorkspace.shared.open(url)
+                }
                 AttachmentChips(messageID: pane.messageID)
                     .frame(maxWidth: 620, alignment: .leading)
             }
@@ -64,19 +68,37 @@ struct ReadingPane: View {
                 model.inlineParts[pane.messageID] = await loader(pane.messageID)
             }
         case .paragraphs(let paragraphs):
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
-                    Text(paragraph)
-                        .font(.system(size: 14))
-                        .lineSpacing(7)
-                        .fixedSize(horizontal: false, vertical: true)
+            if pane.showsOriginal {
+                VStack(alignment: .leading, spacing: 10) {
+                    OwnColoursPage(isOn: true, saysWhy: false) {
+                        VStack(alignment: .leading, spacing: 10) { texts(of: paragraphs) }
+                            .foregroundStyle(Color(rgba: PaletteColour.text.light))
+                            .padding(.vertical, 16)
+                            .padding(.horizontal, 20)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    AttachmentChips(messageID: pane.messageID)
+                        .frame(maxWidth: 620, alignment: .leading)
                 }
-                AttachmentChips(messageID: pane.messageID)
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    texts(of: paragraphs)
+                    AttachmentChips(messageID: pane.messageID)
+                }
+                .frame(maxWidth: 620, alignment: .leading)
             }
-            .frame(maxWidth: 620, alignment: .leading)
         case .loading:
             Text("Loading…").font(.system(size: 14)).foregroundStyle(Theme.secondary)
                 .frame(maxWidth: 620, alignment: .leading)
+        }
+    }
+
+    private func texts(of paragraphs: [String]) -> some View {
+        ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
+            Text(paragraph)
+                .font(.system(size: 14))
+                .lineSpacing(7)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -144,6 +166,19 @@ struct ReadingPane: View {
                 }
                 Spacer()
                 Text(pane.dateLabel).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                if let label = pane.showOriginalLabel {
+                    // "Show original" or "Back to dark" (DM6), only in dark on a darkened email.
+                    Button { pane.toggleOriginal(in: model) } label: {
+                        Text(label)
+                            .font(.system(size: 12))
+                            .padding(.horizontal, 9)
+                            .frame(height: 24)
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.control))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(pane.showsOriginal ? .isSelected : [])
+                }
             }
         }
     }
