@@ -7,6 +7,7 @@
 # Adapted from the Keber repository's script of the same name. Fermata ships one thing, so there
 # are no tag prefixes or path filters, and the list stands alone, without a written summary.
 # Features, fixes and breaking changes get sections; plans, docs, tests and the rest fold away.
+# A line above them says which of the release's files to download.
 #
 # Needs git and awk. Run from anywhere in the repository.
 set -euo pipefail
@@ -21,7 +22,7 @@ while [ $# -gt 0 ]; do
     --since) SINCE="${2:?--since needs a ref}"; shift 2 ;;
     --out) OUT="${2:?--out needs a path}"; shift 2 ;;
     --repo) REPO="${2:?--repo needs owner/name}"; shift 2 ;;
-    -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "release-notes: unknown option $1" >&2; exit 2 ;;
     *) TAG="$1"; shift ;;
   esac
@@ -50,7 +51,11 @@ fi
 # newlines and blank lines.
 commits="$(git log --no-merges --reverse --pretty=format:'%h%x1f%s%x1f%b%x1e' "$RANGE")"
 
+# Two of the release's files hold the app (release.yml). People want the disk image.
+DOWNLOAD='Download `Fermata-macos-arm64.dmg`, open it and drag Fermata to Applications. `Fermata-macos-arm64.zip` is what Check for Updates installs.'
+
 body() {
+  printf '%s\n\n' "$DOWNLOAD"
   [ -z "$HEADER" ] || printf '%s\n\n' "$HEADER"
   if [ -z "${commits//[$'\n\x1e']/}" ]; then
     echo "No changes since $SINCE."

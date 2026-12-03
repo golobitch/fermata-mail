@@ -5,8 +5,9 @@ A tag publishes a release. Push `vMAJOR.MINOR.PATCH` and `.github/workflows/rele
 1. Builds the app for Apple silicon on GitHub's `xcode-27` runner (`scripts/build-release.sh`). The tag gives the version and the workflow run number gives the build number.
 2. Signs it with the Developer ID, with the provisioning profile embedded (`scripts/sign-release.sh`).
 3. Notarises it, staples the ticket and checks that Gatekeeper accepts it.
-4. Signs the zip with the update key and writes the update feed, `appcast.xml` (`scripts/appcast.sh`).
-5. Publishes `Fermata-macos-arm64.zip`, `SHA256SUMS` and `appcast.xml` as a GitHub release. The notes list the commits since the previous `v*` tag (`scripts/release-notes.sh`).
+4. Puts the app in a disk image beside a link to Applications and signs the image (`scripts/package-dmg.sh`). Then notarises the image, staples it and checks that Gatekeeper accepts it. The image is made with `hdiutil` alone, so its window has no background art.
+5. Signs the zip with the update key and writes the update feed, `appcast.xml` (`scripts/appcast.sh`).
+6. Publishes `Fermata-macos-arm64.dmg`, `Fermata-macos-arm64.zip`, `SHA256SUMS` (for both) and `appcast.xml` as a GitHub release. The disk image is what people download. The zip is what Check for Updates installs, and the feed points only at it. The notes list the commits since the previous `v*` tag (`scripts/release-notes.sh`).
 
 ```bash
 git tag v0.1.0
@@ -78,6 +79,10 @@ scripts/sign-release.sh build/DerivedData/Build/Products/Release/Fermata.app pat
 ```
 
 ```bash
+scripts/package-dmg.sh build/DerivedData/Build/Products/Release/Fermata.app build/Fermata-macos-arm64.dmg -
+```
+
+```bash
 scripts/release-notes.sh HEAD
 ```
 
@@ -85,4 +90,4 @@ scripts/release-notes.sh HEAD
 SPARKLE_PRIVATE_KEY=… scripts/appcast.sh 0.1.0 1 Fermata-macos-arm64.zip
 ```
 
-The identity `-` signs ad hoc. It shows that the app signs and that its entitlements resolve, but the result won't start: only the Developer ID signature makes the profile valid.
+The identity `-` signs ad hoc. It shows that the app signs and that its entitlements resolve, but the result won't start: only the Developer ID signature makes the profile valid. For the disk image, `-` shows that it builds, verifies and mounts with a valid app and the Applications link inside; notarising and stapling it happen only in the workflow.
