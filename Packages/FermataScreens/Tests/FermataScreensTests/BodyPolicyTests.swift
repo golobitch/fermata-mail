@@ -101,6 +101,38 @@ struct BodyPolicyTests {
         }
     }
 
+    /// Final review, M1: the reading pane and the body view each ask how the body is drawn, on
+    /// every render in dark, and the pane is made again for each snapshot the store sends. Asked
+    /// again for the same body, the drawing is remembered, so it costs a small part of reading the
+    /// body's look once (4.7 ms in release and 45 ms in Debug for 100 KB, before). Each time taken is
+    /// the least of a few, so a test beside this one that asks for another body can't make every
+    /// asking miss.
+    @Test func theLastDrawingIsRemembered() throws {
+        let paragraph = #"<p style="color:#222222">A paragraph of a long invented message, with enough words in it to wrap.</p>"#
+        let html = String(repeating: paragraph, count: 1_500)
+        let clock = ContinuousClock()
+        let reading = try #require((0..<3).map { _ in clock.measure { _ = BodyLookRule.look(ofSanitisedHTML: html) } }.min())
+        let again = try #require((0..<5).map { _ in
+            _ = BodyDrawing(ofSanitisedHTML: html, in: .dark)
+            return clock.measure { _ = BodyDrawing(ofSanitisedHTML: html, in: .dark) }
+        }.min())
+        #expect(again < reading / 10, "asked again: \(again); reading its look: \(reading)")
+    }
+
+    /// M1: the drawing remembered is the last body's by its bytes, as darkening's is. ";" and
+    /// U+037E are one string to Swift's `==`, but not to the browser: the first body is darkened;
+    /// the second, whose style WebKit reads as one declaration it can't be sure it keeps, is shown
+    /// in its own colours.
+    @Test func theLastDrawingIsRememberedByItsBytes() {
+        let darkened = #"<span style="background:#ffff00;color:#000">Minutes attached.</span>"#
+        let unreadable = "<span style=\"background:#ffff00\u{37E}color:#000\">Minutes attached.</span>"
+        #expect(darkened == unreadable, "one string to Swift")
+        for _ in 0..<20 {
+            #expect(BodyDrawing(ofSanitisedHTML: darkened, in: .dark) == .darkened)
+            #expect(BodyDrawing(ofSanitisedHTML: unreadable, in: .dark) == .ownColours)
+        }
+    }
+
     /// DM5 fix round: an email's own dark version is drawn on a dark page. Right after the
     /// security policy, the document says the page supports dark as well as light, unless the
     /// email says which schemes it supports itself, in a meta tag or in CSS, as `color-scheme` or

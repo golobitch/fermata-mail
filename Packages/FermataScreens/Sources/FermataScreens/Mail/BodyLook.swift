@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// How an email shows in dark (spec section 13, "Message bodies"). In light, nothing changes.
 public nonisolated enum BodyLook: Equatable, Sendable {
@@ -35,14 +36,29 @@ public nonisolated enum BodyDrawing: Equatable, Sendable {
 
     /// As the rule sorts the email. In light the rule isn't read. An email the rule would darken
     /// that darkening can't read as the browser does is shown in its own colours (DM5 fix round 2).
+    ///
+    /// The drawing of the last body asked for is remembered (final review, M1): the reading pane
+    /// and the body view both ask on every render, and the pane is made again for each snapshot
+    /// the store sends.
     public init(ofSanitisedHTML html: String, in appearance: Appearance) {
         guard appearance == .dark else {
             self = .light
             return
         }
-        let drawing = BodyDrawing(BodyLookRule.look(ofSanitisedHTML: html), in: appearance)
-        self = drawing == .darkened && BodyDarkening.darkened(html) == nil ? .ownColours : drawing
+        // By its bytes, as darkening remembers its last body (`BodyDarkening.darkened`).
+        let remembered = Self.last.withLock { $0.flatMap { $0.html.hasSameBytes(as: html) ? $0.drawing : nil } }
+        if let remembered {
+            self = remembered
+            return
+        }
+        let ruled = BodyDrawing(BodyLookRule.look(ofSanitisedHTML: html), in: appearance)
+        let drawing = ruled == .darkened && BodyDarkening.darkened(html) == nil ? .ownColours : ruled
+        Self.last.withLock { $0 = (html, drawing) }
+        self = drawing
     }
+
+    /// The last body drawn in dark, and how.
+    private static let last = Mutex<(html: String, drawing: BodyDrawing)?>(nil)
 
     /// The drawing once the person asks for an email's original colours (DM6, "Show original"): a
     /// darkened body is drawn in its own colours on the light page instead. Any other stays as it
@@ -61,6 +77,18 @@ public nonisolated enum BodyDrawing: Equatable, Sendable {
 
     /// The line under an email in its own colours (DarkOriginal.dc.html), word for word.
     public static let ownColoursLine = "This email sets its own colours, so Fermata shows it as the sender made it."
+}
+
+extension String {
+    /// Whether `other` is this text byte for byte, in UTF-8. Swift's `==` takes canonically
+    /// equivalent text, which the browser reads apart, as one (DM5 fix round 3); and comparing
+    /// bytes at once keeps a remembered body cheap to find in a Debug build too (final review, M1).
+    nonisolated func hasSameBytes(as other: String) -> Bool {
+        var (first, second) = (self, other)
+        return first.withUTF8 { one in
+            second.withUTF8 { two in one.count == two.count && (one.isEmpty || memcmp(one.baseAddress!, two.baseAddress!, one.count) == 0) }
+        }
+    }
 }
 
 /// What made the rule keep an email in its own colours: the first background it met.

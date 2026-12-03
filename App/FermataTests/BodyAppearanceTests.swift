@@ -110,7 +110,7 @@ struct BodyAppearanceTests {
         let paragraphs = (1...120).map { "<p style=\"color:#222222\">Paragraph \($0) of a long message, with enough words to wrap.</p>" }
         model.bodies.removeAll { $0.messageID == Self.plainEmail }
         model.bodies.append(MessageBody(id: UUID(), messageID: Self.plainEmail, plainText: nil, sanitizedHTML: paragraphs.joined()))
-        let reading = try #require(ReadingPaneModel(messageID: Self.plainEmail, model: model))
+        let reading = try #require(ReadingPaneModel(messageID: Self.plainEmail, model: model, appearance: .dark))
         let shown = try Shown(ReadingPane(pane: reading).environment(model), in: .darkAqua, size: NSSize(width: 700, height: 700))
         #expect(try await shown.value(Self.pageBackground, becomes: Self.css(PaletteColour.content.dark)))
         try await shown.waitForHeight(above: 1400)
@@ -146,6 +146,36 @@ struct BodyAppearanceTests {
         holder.messageID = 2
         holder.html = second
         #expect(try await shown.value(background, becomes: Self.transparent), "the second body is loaded")
+        #expect(try shown.currentWebView() === shown.webView)
+    }
+
+    /// Final review, I2: a body is darkened as stored, and the images its own parts carry are
+    /// inlined after, as `BodyPolicy.document(inline:)` does. So the page is drawn as the pane
+    /// decided, and darkening never reads the images' bytes. A part whose type reads, once inlined,
+    /// as markup darkening doesn't follow (here "<svg") had the page drawn in its own colours in the
+    /// dark web view: black text on the dark pane.
+    @Test func aBodyIsDarkenedBeforeItsImagesAreInlined() async throws {
+        let html = HTMLSanitizer.sanitize(#"<p>Plan attached.</p><img src="cid:plan@example.test" width="20" height="20" alt="Plan">"#)
+        let part = InlinePart(contentID: "plan@example.test", mimeType: "image/x-<svg", data: InlineImageTests.pixel)
+        #expect(BodyDrawing(ofSanitisedHTML: html, in: .dark) == .darkened)
+        let shown = try Shown(MessageBodyView(html: html, inline: [part]) { _ in }, in: .darkAqua)
+        #expect(try await shown.value(Self.pageBackground, becomes: Self.css(PaletteColour.content.dark)))
+        #expect(try await shown.value("getComputedStyle(document.querySelector('p')).color") == Self.css(PaletteColour.text.dark))
+        #expect(try await shown.value("document.images[0].getAttribute('src').slice(0, 5)") == "data:", "the image is inlined")
+    }
+
+    /// I2: the parts a body's images come from arrive after it is first shown (`ReadingPane`); the
+    /// body is loaded again with them, in the same web view.
+    @Test func aBodyIsLoadedAgainWhenItsPartsArrive() async throws {
+        let html = HTMLSanitizer.sanitize(#"<p>Plan attached.</p><img src="cid:plan@example.test" width="20" height="20" alt="Plan">"#)
+        let holder = HeldBody.Holder(messageID: 1, html: html)
+        let shown = try Shown(HeldBody(holder: holder), in: .darkAqua)
+        let images = "String(document.images.length)"
+        #expect(try await shown.value(Self.pageBackground, becomes: Self.css(PaletteColour.content.dark)))
+        #expect(try await shown.value(images) == "0", "a blocked image's box stands in for it")
+        holder.inline = [InlinePart(contentID: "plan@example.test", mimeType: "image/png", data: InlineImageTests.pixel)]
+        #expect(try await shown.value(images, becomes: "1"))
+        #expect(try await shown.value(Self.pageBackground) == Self.css(PaletteColour.content.dark))
         #expect(try shown.currentWebView() === shown.webView)
     }
 
@@ -255,6 +285,7 @@ private struct HeldBody: View {
     @Observable final class Holder {
         var messageID: Int
         var html: String
+        var inline: [InlinePart] = []
 
         init(messageID: Int, html: String) {
             self.messageID = messageID
@@ -267,7 +298,7 @@ private struct HeldBody: View {
     var body: some View {
         VStack(alignment: .leading) {
             Text("Message \(holder.messageID)")
-            MessageBodyView(html: holder.html) { url in NSWorkspace.shared.open(url) }
+            MessageBodyView(html: holder.html, inline: holder.inline) { url in NSWorkspace.shared.open(url) }
         }
     }
 }

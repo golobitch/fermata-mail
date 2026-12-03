@@ -17,7 +17,7 @@ struct MessageBodyScrollTests {
         let paragraphs = (1...200).map { "<p>Paragraph \($0) of a long message, with enough words to wrap.</p>" }.joined()
         model.bodies.removeAll { $0.messageID == message.id }
         model.bodies.append(MessageBody(id: UUID(), messageID: message.id, plainText: nil, sanitizedHTML: paragraphs))
-        let reading = try #require(ReadingPaneModel(messageID: message.id, model: model))
+        let reading = try #require(ReadingPaneModel(messageID: message.id, model: model, appearance: .light))
 
         let frame = NSRect(x: 0, y: 0, width: 600, height: 700)
         let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)

@@ -39,8 +39,7 @@ struct MessageBodyView: View {
         let ruled = BodyDrawing(ofSanitisedHTML: html, in: Appearance(colorScheme))
         let drawing = ruled.showingOriginal(original)
         OwnColoursPage(isOn: drawing == .ownColours, saysWhy: ruled == .ownColours) {
-            BodyWebView(document: ExactHTML(html: BodyPolicy.inliningImages(in: html, parts: inline)), drawing: drawing, remote: remote,
-                        openLink: openLink, height: $height)
+            BodyWebView(document: document, inline: inline, drawing: drawing, remote: remote, openLink: openLink, height: $height)
                 .frame(height: height)
         }
     }
@@ -73,16 +72,19 @@ enum BodyWebKit {
     }
 
     /// Adds the rule list for `remote`, then loads the body, prepared as `drawing` says, with the
-    /// security policy first. Tests pass their own scheme for "remote" images.
+    /// security policy first and the images its `inline` parts carry inlined last, so darkening
+    /// reads the body as stored. Tests pass their own scheme for "remote" images.
     static func load(_ html: String, drawn drawing: BodyDrawing = .light, remote: RemoteContent = .blocked,
-                     imageSchemes: [String] = ["https"], in webView: WKWebView, delegate: BodyNavigationDelegate) async throws {
+                     imageSchemes: [String] = ["https"], inline: [InlinePart] = [], in webView: WKWebView,
+                     delegate: BodyNavigationDelegate) async throws {
         let rules = try await compiledRuleList(remote, imageSchemes: imageSchemes)
         let content = webView.configuration.userContentController
         content.removeAllContentRuleLists()
         content.add(rules)
         webView.navigationDelegate = delegate
         delegate.expectInitialLoad()
-        webView.loadHTMLString(BodyPolicy.document(for: html, drawn: drawing, remote: remote, imageSchemes: imageSchemes), baseURL: nil)
+        let document = BodyPolicy.document(for: html, drawn: drawing, remote: remote, imageSchemes: imageSchemes, inline: inline)
+        webView.loadHTMLString(document, baseURL: nil)
     }
 
     /// The appearance the web view draws `drawing` in: light for an email in its own colours,
@@ -175,10 +177,12 @@ final class BodyNavigationDelegate: NSObject, WKNavigationDelegate {
     }
 }
 
-/// The AppKit web view behind `MessageBodyView`. It loads again when the body, its remote content
-/// or the way it is drawn changes, and keeps its place in the view tree while it does.
+/// The AppKit web view behind `MessageBodyView`. It loads again when the body, the parts its images
+/// come from, its remote content or the way it is drawn changes, and keeps its place in the view
+/// tree while it does.
 private struct BodyWebView: NSViewRepresentable {
     let document: ExactHTML
+    let inline: [InlinePart]
     let drawing: BodyDrawing
     let remote: RemoteContent
     let openLink: (URL) -> Void
@@ -197,17 +201,18 @@ private struct BodyWebView: NSViewRepresentable {
     func updateNSView(_ webView: WKWebView, context: Context) {
         let appearance = BodyWebKit.appearance(for: drawing)
         if webView.appearance?.name != appearance?.name { webView.appearance = appearance }
-        let wanted = Coordinator.Loaded(document: document, drawing: drawing, remote: remote)
+        let wanted = Coordinator.Loaded(document: document, inline: inline, drawing: drawing, remote: remote)
         guard context.coordinator.loaded != wanted else { return }
         context.coordinator.loaded = wanted
         let delegate = context.coordinator.delegate
-        Task { try? await BodyWebKit.load(document.html, drawn: drawing, remote: remote, in: webView, delegate: delegate) }
+        Task { try? await BodyWebKit.load(document.html, drawn: drawing, remote: remote, inline: inline, in: webView, delegate: delegate) }
     }
 
     final class Coordinator {
         /// What the web view last loaded, the document by its bytes (`ExactHTML`).
         struct Loaded: Equatable {
             let document: ExactHTML
+            let inline: [InlinePart]
             let drawing: BodyDrawing
             let remote: RemoteContent
         }

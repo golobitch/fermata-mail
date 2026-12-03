@@ -24,8 +24,8 @@ public struct ReadingPaneModel {
     let senderAddress: String
 
     /// `appearance` is the one the pane is drawn in, which decides whether "Show original" is
-    /// offered; light unless given, as before dark mode.
-    public init?(messageID: Message.ID, model: AppModel, appearance: Appearance = .light) {
+    /// offered.
+    public init?(messageID: Message.ID, model: AppModel, appearance: Appearance) {
         guard let message = model.messages.first(where: { $0.id == messageID }) else { return nil }
         let calendar = model.calendar
         let account = model.account(message.accountID)
