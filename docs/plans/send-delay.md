@@ -537,6 +537,7 @@ Implemented 2026-12-03 on branch `feat/send-delay`, task by task, each reviewed 
 - Task 9, the Outbox: d256540, fix 00e7e01.
 - Task 10, the quit question, logout, sleep and wake: 4b94bbe.
 - Task 11, the free times in the waiting reply's fixture, and the snapshots: 7fd188d.
+- Final review, the two Important fixes: "Sending…" settles when a hurried send stalls or can't start (R22), 404518d; a waiting send's draft opens from Drafts only through Edit (R23), b89d656.
 
 **Rulings that changed behaviour or copy**
 - R1, R5: the store gained the new methods first and lost `cancel` and `nextRunnable` in tasks 4 and 5, so `check.sh` passed at every commit. Tasks 3 and 4 went to one implementer.
@@ -561,10 +562,10 @@ Built and tested. The snapshots could not be retaken at this commit (below), and
 
 **`scripts/check.sh`** at 7fd188d: exit 0, ends "All checks passed." (FermataCore 7 + 81, FermataScreens 203, app 128 passed, the iOS builds, acknowledgements ok).
 
-**Snapshots** (`/private/tmp/fermata-snapshots/`, from `-fixtures`, for the owner to compare with the mock). All predate HEAD and could not be retaken (see "Snapshot environment"). Each was taken from the final code for its screen, before Task 11's change, which only adds the three slot chips to the Outbox pane's reply body:
+**Snapshots** (`/private/tmp/fermata-snapshots/`, from `-fixtures`, for the owner to compare with the mock). All predate HEAD and could not be retaken (see "Snapshot environment"). Each was taken from the final code for its screen, before Task 11's change, which only adds the three slots, as a list, to the Outbox pane's reply body:
 - `compose-settings-0.png`, `compose-settings-1.png`: 15:18 (Task 7, fixed at f9dda8f). Compare `ComposeSettings.dc.html`.
 - `sending-0.png`: 15:39 (Task 8). Compare `MainSending.dc.html`.
-- `outbox-0.png`: 15:57 (Task 9). Compare `Outbox.dc.html`. It does not show the slot chips.
+- `outbox-0.png`: 15:57 (Task 9). Compare `Outbox.dc.html`. It does not show the slots.
 - `outboxmin-0.png`: 16:01, the Outbox at the minimum window size.
 - `send-quit-0.png`, `send-quit-1.png`: 16:22 (Task 10, 4b94bbe). Compare `SendQuit.dc.html`.
 
@@ -586,7 +587,7 @@ Built and tested. The snapshots could not be retaken at this commit (below), and
 - The `TimelineView` ticking in store mode: not observable headless.
 - ⌘Z while typing in the quick reply: not exercised.
 - The snapshot shadow direction: the snapshot tool flips it. A window capture showed it right, but the PNGs may show it upside down.
-- The Outbox pane with the slot chips: the test pins the sanitised markup, but no snapshot was taken at this commit.
+- The Outbox pane with the slots: the test pins the sanitised markup, but no snapshot was taken at this commit.
 - The quit question's panel look (R19), the default button colour when active, the 10 s cap offline, and quitting at the deadline mid-send.
 - The snapshot environment problem above.
 

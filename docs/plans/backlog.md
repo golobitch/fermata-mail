@@ -81,3 +81,13 @@ Minor findings deferred at the owner's choice of fix pass. Likely home: 8.4 unle
 
 - **"Move to…" must carry the source mailbox.** Nothing queues a move to a chosen mailbox yet: only archive (Inbox copies to All Mail) and delete (to Trash) reach `GmailBackend.apply(.move)`. When a "Move to…" command lands, its outbox action must carry the source mailbox, and the Gmail move must then untrash, remove SPAM and remove the source label. Today a move out of Trash or Spam to anything but Inbox leaves TRASH or SPAM in place, and a move from one label to another keeps the source label. Likely home: the phase that adds "Move to…".
 
+
+## From the send delay review (2026-12-03)
+
+Found in the send delay's final review (spec section 14) and left for later.
+
+- **Files after a crash.** In `OutboxRunner.runNext` a sent draft's files go only after `markDone`, so a crash between `markDone` and `removeFiles` leaves the draft's folder behind, and nothing removes it later. Likely home: 8.4.
+- **Search on other screens.** `Navigator.showsMessages` turns off the Message menu away from a mailbox's messages, and Search with it (`KeyboardMap`). When the Find screen comes (spec section 12), Search must work there again. Likely home: phase 6b.
+- **`approve` is unguarded.** `OutboxStore.approve(_:at:sendDelay:)` approves an action that is already approved: re-approving moves `notBefore`, and `modifiedAt` uses `Date()`, not the time passed in. Once an approval can be undone in store mode, ruling R7 (a send that leaves the waiting list without a withdrawal or a failure counts as done) would read an un-approved hurried or overdue send as sent. Likely home: phase 7.
+- **A tried send, edited and sent again, gets Undo back.** Edit on a tried send withdraws the retry; Send from the reopened draft queues a new send at attempts 0 (`enqueueSend`), so its Undo says "Nothing was sent" although the earlier try may have reached the server. Owner to decide.
+- **A failed send outlives its draft.** After Open Draft on a failed send and a successful resend, the old failed row stays in the Outbox and reads "(No subject)", because the sent draft is gone. Clear a draft's failed sends once a later send of it is done (`markDone`). Likely home: phase 8.
