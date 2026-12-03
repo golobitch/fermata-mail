@@ -147,11 +147,16 @@ nonisolated enum BodyFixtures {
         return HTMLSanitizer.sanitize(try raw(name))
     }
 
-    /// The document `BodyPolicy` showed the body in before dark mode, written to
-    /// Fixtures/LightDocuments by the code as it was then (DM5, ruling 2).
-    static func lightDocument(_ name: String) throws -> String {
-        let url = try #require(Bundle.module.url(forResource: name, withExtension: "html", subdirectory: "Fixtures/LightDocuments"))
-        return try String(contentsOf: url, encoding: .utf8)
+    /// The document `BodyPolicy` showed the body in before dark mode, as its bytes: written to
+    /// Fixtures/LightDocuments, and to its Allowed folder for remote content allowed, by the code
+    /// as it was then (DM5, ruling 2; fix round 1).
+    static func lightDocument(_ name: String, remote: RemoteContent = .blocked) throws -> [UInt8] {
+        let folder = switch remote {
+        case .blocked: "Fixtures/LightDocuments"
+        case .allowed: "Fixtures/LightDocuments/Allowed"
+        }
+        let url = try #require(Bundle.module.url(forResource: name, withExtension: "html", subdirectory: folder))
+        return Array(try Data(contentsOf: url))
     }
 
     static func look(_ name: String) throws -> BodyLook {

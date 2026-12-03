@@ -1,3 +1,4 @@
+import FermataSync
 import Foundation
 import Testing
 @testable import FermataScreens
@@ -6,14 +7,47 @@ import Testing
 /// WebKit stay in the app (RemoteContentTests, BlockedImageTests).
 struct BodyPolicyTests {
     /// RF-DM-1: in light, every body's document is the one it was shown in before dark mode, byte
-    /// for byte. The expected documents in Fixtures/LightDocuments were written by that code.
+    /// for byte, with remote content blocked and allowed. The expected documents in
+    /// Fixtures/LightDocuments were written by that code. They are compared as UTF-8: Swift's
+    /// `==` takes text in one Unicode normal form as equal to the same text in another.
     @Test func lightDocumentIsUnchanged() throws {
         let names = try BodyFixtures.allNames()
         #expect(names.count == 19)
         for name in names {
-            #expect(BodyPolicy.document(for: try BodyFixtures.stored(name)) == (try BodyFixtures.lightDocument(name)), "\(name)")
+            let body = try BodyFixtures.stored(name)
+            #expect(Array(BodyPolicy.document(for: body).utf8) == (try BodyFixtures.lightDocument(name)), "\(name)")
+            #expect(Array(BodyPolicy.document(for: body, remote: .allowed).utf8) == (try BodyFixtures.lightDocument(name, remote: .allowed)),
+                    "\(name), allowed")
         }
     }
+
+    /// RF-DM-1 for a body that carries its own images, the parts it names by `cid:` shown as `data:`
+    /// URLs (task 2.7a), and text in both Unicode normal forms, blocked and allowed.
+    @Test func lightDocumentWithInlinePartsIsUnchanged() throws {
+        let body = HTMLSanitizer.sanitize(Self.inlineBody)
+        #expect(body.contains("cid:plan@example.test"))
+        for remote in [RemoteContent.blocked, .allowed] {
+            #expect(Array(BodyPolicy.document(for: body, remote: remote, inline: Self.inlineParts).utf8)
+                == (try BodyFixtures.lightDocument("inline-parts", remote: remote)), "\(remote)")
+        }
+    }
+
+    /// Invented mail: an image part, an SVG part and a text part, which are never inlined, a
+    /// `cid:` no part answers, a remote image, and "café" composed and "Zoë" decomposed.
+    static let inlineBody = """
+        <p>Hi Sam, the plan for the caf\u{E9} on Friday, and Zoe\u{308}\u{2019}s notes:</p>
+        <p><img src="cid:plan@example.test" width="120" height="40" alt="Plan"> \
+        <img src="cid:badge@example.test" width="16" height="16" alt="Badge"> \
+        <img src="cid:notes@example.test" width="20" height="20" alt="Notes"> \
+        <img src="cid:missing@example.test" width="20" height="20" alt="Missing"> \
+        <img src="https://images.example.test/banner.png" width="300" height="60" alt="Banner"></p>
+        """
+
+    static let inlineParts = [
+        InlinePart(contentID: "plan@example.test", mimeType: "image/png", data: Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])),
+        InlinePart(contentID: "badge@example.test", mimeType: "image/svg+xml", data: Data("<svg/>".utf8)),
+        InlinePart(contentID: "notes@example.test", mimeType: "text/plain", data: Data("Notes".utf8)),
+    ]
 
     @Test func dnsPrefetchIsOff() {
         let document = BodyPolicy.document(for: "<a href=\"https://tracker.example.test/\">x</a>", remote: .allowed)
