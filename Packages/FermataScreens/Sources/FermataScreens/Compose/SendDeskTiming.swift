@@ -125,6 +125,13 @@ extension SendDesk {
         }
     }
 
+    /// While Send Now and Quit waits, in the question's place: "Sending 1 message…" or "Sending 2
+    /// messages…", the sends it waits for (R19). `nil` before the answer, and with none to wait for.
+    public var sendingBeforeQuit: String? {
+        guard let count = timing.quitting?.sends.count, count > 0 else { return nil }
+        return count == 1 ? "Sending 1 message…" : "Sending \(count) messages…"
+    }
+
     // MARK: Launch and wake
 
     /// The first list after the launch says which sends are overdue: those whose time ended by

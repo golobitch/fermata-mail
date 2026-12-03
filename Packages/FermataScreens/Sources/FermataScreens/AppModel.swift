@@ -93,8 +93,10 @@ import Observation
     private let fixtureWaitingSends: FixtureSet.WaitingSends
     /// The launch screens that draw the mock's waiting sends, and which sends each draws.
     /// MainSending.dc.html has the one counting down, alone: its Outbox count is 1. Outbox.dc.html
-    /// has both (R18a).
-    static let launchSends: [String: (OutboxAction) -> Bool] = ["sending": { $0.attempts == 0 }, "outbox": { _ in true }]
+    /// has both (R18a). SendQuit.dc.html asks about the one counting down (R20).
+    static let launchSends: [String: (OutboxAction) -> Bool] = [
+        "sending": { $0.attempts == 0 }, "outbox": { _ in true }, "send-quit": { $0.attempts == 0 },
+    ]
     /// Store matches for the search field; `nil` in fixture mode, where search doesn't filter.
     public var searcher: ((String) -> [Message.ID])?
     /// Asks for a message's body; `nil` in fixture mode.

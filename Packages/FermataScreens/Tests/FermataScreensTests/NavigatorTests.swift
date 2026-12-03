@@ -146,6 +146,15 @@ struct OpenMessageTests {
         #expect(navigator.settingsPane == .appearance)
     }
 
+    /// SendQuit.dc.html: All Inboxes with the mock's send waiting (AppModel adds it), then Quit,
+    /// which asks.
+    @Test func sendQuitLaunchQuits() {
+        let navigator = Navigator()
+        navigator.screen = .calendar
+        #expect(navigator.applyLaunch(screen: "send-quit") == .quit)
+        #expect(navigator.screen == .mail(.allInboxes))
+    }
+
     @Test func composeSettingsLaunchOpensItsPane() {
         let navigator = Navigator()
         #expect(navigator.applyLaunch(screen: "compose-settings") == .openSettings)

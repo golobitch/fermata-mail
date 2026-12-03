@@ -13,6 +13,8 @@ struct FermataApp: App {
     @State private var dayClock: DayClock?
     /// Check for Updates (spec section 9); Sparkle starts only when first asked.
     @State private var updates = Updates()
+    /// Quitting with a message waiting, logout, sleep and wake (spec section 14).
+    @NSApplicationDelegateAdaptor private var appDelegate: AppDelegate
 
     init() {
         let options = LaunchOptions()
@@ -29,10 +31,14 @@ struct FermataApp: App {
             fatalError("The fixture set ships inside the app and failed to load: \(error)")
         }
         _model = State(initialValue: model)
+        // Before the store's first list, which says which sends fell due while Fermata was closed.
+        // `now` is the fixture instant, or in store mode the launch time.
+        model.sendDesk.didLaunch(at: model.now)
         if !options.usesFixtures {
             _feed = State(initialValue: Self.openStore(for: model))
             _dayClock = State(initialValue: DayClock { [weak model] date in model?.now = date })
         }
+        appDelegate.connect(model)
         #if DEBUG
         DebugSnapshot.scheduleIfRequested()
         #endif

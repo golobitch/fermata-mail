@@ -361,11 +361,25 @@ struct SendDeskTests {
         #expect(model.messages.filter { $0.id == draftID }.count == 1, "nor its draft")
     }
 
+    /// The `send-quit` launch screen (SendQuit.dc.html, R20) lists the mock's one waiting send, as
+    /// `sending` does, and quits, so the app asks the mock's question.
+    @Test func sendQuitLaunchAsksAboutTheMocksSend() throws {
+        let model = try fixtureModel()
+
+        #expect(model.applyLaunch(screen: "send-quit") == .quit)
+
+        #expect(model.navigator.screen == .mail(.allInboxes))
+        #expect(model.sendDesk.sends.map(\.subject) == ["Re: Q1 roadmap review"])
+        #expect(model.sendDesk.quitDecision(at: model.sendDesk.now(), reason: .person) == .ask(QuitQuestion(
+            title: "1 message is still waiting to be sent",
+            detail: "“Re: Q1 roadmap review” to Ana Novak sends in 0:28. If you quit now, it is sent the next time Fermata opens.")))
+    }
+
     /// Every other launch screen draws the fixture set as it was: no send, no row, no count. The
     /// screens with sends change no mail list or count but the Outbox's.
     @Test func otherLaunchScreensAddNoSends() throws {
         let plain = try fixtureModel()
-        for name in ["sending", "outbox"] {
+        for name in ["sending", "outbox", "send-quit"] {
             let sending = try fixtureModel()
             _ = sending.applyLaunch(screen: name)
             for selection: MailboxSelection in [.allInboxes, .today, .flagged, .drafts, .sent, .account(FixtureIDs.work),

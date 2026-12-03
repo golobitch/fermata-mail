@@ -29,8 +29,9 @@ public nonisolated enum ShellLink: Hashable, Sendable {
     case settingsPane(SettingsPane), agentSettings, backToMail, backToApprovals, closeCompose
 }
 
-/// A link's effect on windows, performed by the view layer (WindowEffectPerformer).
-public nonisolated enum WindowEffect: Equatable, Sendable { case openCompose, openSettings, closeSettingsAndShowMain, closeCompose }
+/// A link's effect on windows, performed by the view layer (WindowEffectPerformer). `quit` quits
+/// Fermata, which asks first while a message waits (the `send-quit` launch).
+public nonisolated enum WindowEffect: Equatable, Sendable { case openCompose, openSettings, closeSettingsAndShowMain, closeCompose, quit }
 
 @Observable public final class Navigator {
     public var screen: Screen = .mail(.allInboxes) {
@@ -130,6 +131,11 @@ public nonisolated enum WindowEffect: Equatable, Sendable { case openCompose, op
         case "sending": screen = .mail(.allInboxes)
         // Outbox.dc.html: AppModel.applyLaunch adds the mock's two sends and selects the first.
         case "outbox": screen = .mail(.outbox)
+        // SendQuit.dc.html: AppModel.applyLaunch adds the mock's send that counts down, and the
+        // app quits, which asks the question.
+        case "send-quit":
+            screen = .mail(.allInboxes)
+            return .quit
         case "calendar": screen = .calendar
         case "subscriptions": screen = .subscriptions
         case "approvals": screen = .approvals

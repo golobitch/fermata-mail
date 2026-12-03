@@ -120,6 +120,27 @@ struct SendDeskTimingTests {
         #expect(desk.readyToQuit(at: soon), "done, done and failed; the stalled send was never waited for")
     }
 
+    /// R19: while Send Now and Quit waits, the question's place counts the sends it waits for.
+    @Test func sendingBeforeQuitCountsTheSendsWaitedFor() {
+        let one = Self.desk([Self.counting(28), Self.send(.stalled, tried: true)])
+        #expect(one.sendingBeforeQuit == nil, "before the answer")
+        _ = one.answer(.sendNowAndQuit, at: Self.t0)
+        #expect(one.sendingBeforeQuit == "Sending 1 message…", "the stalled send isn't waited for")
+
+        let two = Self.desk([Self.counting(28), Self.send(.sending), Self.send(.failed(reason: "Refused."))])
+        _ = two.answer(.sendNowAndQuit, at: Self.t0)
+        #expect(two.sendingBeforeQuit == "Sending 2 messages…", "one counting, one being sent")
+
+        let none = Self.desk([Self.send(.stalled, tried: true)])
+        _ = none.answer(.sendNowAndQuit, at: Self.t0)
+        #expect(none.sendingBeforeQuit == nil, "nothing to wait for")
+
+        let stays = Self.desk([Self.counting(28)])
+        _ = stays.answer(.dontQuit, at: Self.t0)
+        _ = stays.answer(.quit, at: Self.t0)
+        #expect(stays.sendingBeforeQuit == nil, "Don’t Quit and Quit wait for nothing")
+    }
+
     /// RF-S5: without a network, Send Now and Quit doesn't hang. A send the runner tried and put
     /// back isn't done: the quit waits for the deadline.
     @Test func readyToQuitAtTheDeadline() {
