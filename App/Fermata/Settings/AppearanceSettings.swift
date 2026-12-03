@@ -1,33 +1,151 @@
 import FermataScreens
 import SwiftUI
 
-/// The Appearance pane (Appearance.dc.html): the Mail layout, chosen from two cards. The choice
-/// is saved at once and the open Mail window follows it, with no restart (spec section 6).
+/// The Appearance pane (Appearance.dc.html): the theme, then the Mail layout, each chosen from
+/// cards. A choice is saved at once and every open window follows it, with no restart (spec
+/// sections 6 and 13).
 struct AppearanceSettings: View {
     @Environment(AppModel.self) private var model
 
+    /// The pane's sections, top to bottom.
+    enum PaneSection: CaseIterable {
+        case theme, mailLayout
+
+        var title: String {
+            switch self {
+            case .theme: "Theme"
+            case .mailLayout: "Mail layout"
+            }
+        }
+    }
+
     var body: some View {
-        let chosen = model.mailLayout
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Appearance").font(Theme.settingsTitle)
-                Text("How the Mail window is laid out.").font(Theme.body).foregroundStyle(Theme.secondary)
+                Text("How Fermata looks, and how the Mail window is laid out.").font(Theme.body).foregroundStyle(Theme.secondary)
             }
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Mail layout").font(Theme.labelBold).foregroundStyle(Theme.secondary)
-                HStack(alignment: .top, spacing: 14) {
-                    ForEach(MailLayout.allCases, id: \.self) { layout in
-                        LayoutCard(layout: layout, isChosen: layout == chosen) { model.mailLayout = layout }
+            ForEach(PaneSection.allCases, id: \.self) { section in
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(section.title).font(Theme.labelBold).foregroundStyle(Theme.secondary)
+                    switch section {
+                    case .theme: themeCards
+                    case .mailLayout: layoutCards
                     }
                 }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("Mail layout")
-                Text(chosen.settingsNote).font(.system(size: 12)).foregroundStyle(Theme.secondary)
             }
         }
         .padding(.vertical, 22)
         .padding(.horizontal, 28)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    @ViewBuilder private var themeCards: some View {
+        let chosen = model.preferences.theme
+        // As tall as the tallest, as the mock's row of cards is.
+        HStack(alignment: .top, spacing: 14) {
+            ForEach(AppTheme.allCases, id: \.self) { theme in
+                ThemeCard(theme: theme, isChosen: theme == chosen) { model.preferences.theme = theme }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(PaneSection.theme.title)
+        Text(AppTheme.settingsNote).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+    }
+
+    @ViewBuilder private var layoutCards: some View {
+        let chosen = model.mailLayout
+        HStack(alignment: .top, spacing: 14) {
+            ForEach(MailLayout.allCases, id: \.self) { layout in
+                LayoutCard(layout: layout, isChosen: layout == chosen) { model.mailLayout = layout }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(PaneSection.mailLayout.title)
+        Text(chosen.settingsNote).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+    }
+}
+
+/// One theme: a small window drawn in light, in dark, or half in each for System, then a radio
+/// mark, the name and a line about it.
+private struct ThemeCard: View {
+    let theme: AppTheme
+    let isChosen: Bool
+    let choose: () -> Void
+
+    /// The appearances the drawing shows, left to right.
+    private var halves: [Appearance] {
+        switch theme {
+        case .system: [.light, .dark]
+        case .light: [.light]
+        case .dark: [.dark]
+        }
+    }
+
+    var body: some View {
+        Button(action: choose) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 0) {
+                    ForEach(halves, id: \.self) { ThemeDrawing(appearance: $0) }
+                }
+                .frame(height: 84)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.sidebarBorder))
+                HStack(alignment: .top, spacing: 10) {
+                    RadioMark(isOn: isChosen).padding(.top, 1)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(theme.title).font(.system(size: 13, weight: .semibold))
+                        Text(theme.summary)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(isChosen ? Theme.accentText : Theme.hairline, lineWidth: 2))
+            .contentShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(theme.title)
+        .accessibilityHint(theme.summary)
+        .accessibilityAddTraits(isChosen ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// A small window in one appearance: a sidebar, then a heading, two lines and an accent button.
+/// Its colours are the palette's values for that appearance, whatever the app shows, so each
+/// card looks the same in light and in dark (Appearance.dc.html, DarkAppearance.dc.html).
+private struct ThemeDrawing: View {
+    let appearance: Appearance
+
+    /// The palette colour's value in this drawing's appearance.
+    private func palette(_ colour: PaletteColour) -> Color {
+        Color(rgba: colour.value(in: appearance))
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            HStack(spacing: 0) {
+                palette(.sidebar).frame(width: proxy.size.width * 0.26)
+                Rectangle().fill(palette(.sidebarBorder)).frame(width: 1)
+                VStack(alignment: .leading, spacing: 6) {
+                    Bar(fraction: 0.6, height: 5, cornerRadius: 3, color: palette(.secondary))
+                    Bar(fraction: 1, color: palette(.sketchSoft))
+                    Bar(fraction: 0.8, color: palette(.sketchSoft))
+                    Spacer(minLength: 0)
+                    Bar(fraction: 0.36, height: 10, cornerRadius: 3, color: palette(.accent))
+                }
+                .padding(.vertical, 12)
+                .padding(.horizontal, 10)
+            }
+        }
+        .background(palette(.content))
+        .accessibilityHidden(true)
     }
 }
 
@@ -222,15 +340,16 @@ private struct LayoutDrawing: View {
     }
 }
 
-/// A rounded bar a fraction of its container's width.
+/// A rounded bar a fraction of its container's width, round-ended unless given a corner radius.
 private struct Bar: View {
     let fraction: CGFloat
     var height: CGFloat = 4
+    var cornerRadius: CGFloat?
     let color: Color
 
     var body: some View {
         GeometryReader { proxy in
-            RoundedRectangle(cornerRadius: height / 2).fill(color).frame(width: proxy.size.width * fraction, height: height)
+            RoundedRectangle(cornerRadius: cornerRadius ?? height / 2).fill(color).frame(width: proxy.size.width * fraction, height: height)
         }
         .frame(height: height)
     }

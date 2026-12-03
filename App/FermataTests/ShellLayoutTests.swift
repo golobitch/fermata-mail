@@ -68,6 +68,18 @@ struct ShellLayoutTests {
         #expect(widths == [330, screenWidth - 330 - 2 - Theme.railWidth, Theme.railWidth])
     }
 
+    /// Settings › Appearance (Appearance.dc.html, spec section 13): the Theme's three cards, with
+    /// the mock's names and lines and the note under them, above the Mail layout. SwiftUI builds no
+    /// accessibility tree in a headless test, so the order is read from the sections the pane draws
+    /// in turn, and the snapshots show it drawn.
+    @Test func themeCardsAboveMailLayout() {
+        #expect(AppearanceSettings.PaneSection.allCases.map(\.title) == ["Theme", "Mail layout"])
+        #expect(AppTheme.allCases.map(\.title) == ["System", "Light", "Dark"])
+        #expect(AppTheme.allCases.map(\.summary) == ["Follows your Mac, and changes with it.", "Always light.", "Always dark."])
+        #expect(AppTheme.settingsNote == "In dark, emails that set no colours of their own are darkened, and designed emails keep "
+            + "theirs. Any email can be switched to its original colours from the message.")
+    }
+
     /// The height a view settles at when offered the window's minimum height.
     private func height(of view: some View, width: CGFloat) -> CGFloat {
         NSHostingController(rootView: view).sizeThatFits(in: CGSize(width: width, height: minimumHeight)).height
