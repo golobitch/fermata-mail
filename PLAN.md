@@ -30,6 +30,7 @@ Work outside the phases is done only at the owner's request and noted here. So f
 - Secrets only in Keychain. Never in SQLite, UserDefaults, logs or fixtures.
 - Every outbox action is idempotent and safe to replay.
 - Message bodies render with JavaScript disabled and remote content blocked unless the sender is on the allow list.
+- No colour literal outside the palette (spec section 13). Views, AppKit cells and the stylesheet for message bodies name a palette colour; `scripts/check.sh` fails on a colour written anywhere else in an app folder or in `FermataScreens`. Colours that are data, such as an account's or a calendar's, are the exception.
 - No analytics, no telemetry, no Fermata server.
 - Tests run headless with `swift test` in each package. No test hits a live account; live checks are manual and listed per phase.
 - Commits: commitizen (conventional commit) style, grouped by functionality. No AI co-author or attribution lines.

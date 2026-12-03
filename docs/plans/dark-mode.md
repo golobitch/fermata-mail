@@ -722,4 +722,30 @@ public var alwaysLabel: String?                // "Always for <name>" / "Undo"
 
 ## Execution notes
 
-Not started.
+### DM2, 2026-12-03: every colour from the palette, with the app still light
+
+The "before" set was taken from the DM1 commit with the step 1 tooling (`bc9d643`), built in a separate worktree; "after" is this task's tree. Both at 1440 × 940 points, on the 2× display. `scripts/compare-snapshots.swift build/snapshots/before build/snapshots/after`:
+
+```
+accounts-0.png: 0 pixels differ
+accounts-1.png: 0 pixels differ
+agents-0.png: 0 pixels differ
+agents-1.png: 0 pixels differ
+appearance-0.png: 0 pixels differ
+appearance-1.png: 0 pixels differ
+approvals-0.png: 0 pixels differ
+calendar-day-0.png: 0 pixels differ
+calendar-month-0.png: 0 pixels differ
+calendar-week-0.png: 0 pixels differ
+compose-0.png: 0 pixels differ
+compose-1.png: 0 pixels differ
+mail-list-0.png: 0 pixels differ
+mail-split-0.png: 0 pixels differ
+subscriptions-0.png: 0 pixels differ
+15 of 15 images identical
+```
+
+- No Q2 value was changed, so no pixel was expected to move. The two colours whose alpha the table rounds, `weekend` (`#ECECEE73` for 0.45) and `segmentShadow` (`#0000001F` for 0.12), moved no pixel either: the weekend columns are in `calendar-week`, the selected segment in every main window.
+- Two "before" sets taken in a row from the same build were identical, 15 of 15. One earlier run differed in `calendar-week` only: the notes field in the inspector drew 3 pt taller (4,091 pixels, by at most 47/255). The eight runs of that build since, and the "after" set, all drew it the shorter way. It was not pinned; a field that has had focus may keep a taller height after `DebugSnapshot` takes focus away. If a later comparison shows it, take that screen again.
+- Not in the set, for want of a `-screen` route: Mail with an HTML email open (the fixture set has none; DM7 adds one), Settings › Shortcuts, About, Acknowledgements, and the Add iCloud account sheet with an error. Their views name only palette colours, the same names the routed screens prove.
+- `-calendarMode day|month` (Debug only) was added so the set includes Calendar's day and month views.
