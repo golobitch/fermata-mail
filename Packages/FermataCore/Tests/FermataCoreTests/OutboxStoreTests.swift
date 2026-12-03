@@ -78,6 +78,7 @@ struct OutboxStoreTests {
         try store.requeueInterrupted(account: account.id)
 
         #expect(try store.outbox(account: account.id).first?.state == .queued)
+        #expect(try store.outbox(account: account.id).first?.attempts == 1, "an interrupted run counts as a try")
     }
 
     @Test func failuresKeepTheirReasonAndAttemptsAreCounted() throws {

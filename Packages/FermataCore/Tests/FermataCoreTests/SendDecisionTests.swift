@@ -78,6 +78,19 @@ struct SendDecisionTests {
         #expect(try stored(id)?.notBefore == Self.due.addingTimeInterval(30))
     }
 
+    /// A claim the app stopped in the middle of counts as a try: the send may have reached the
+    /// server, so once the relaunch puts it back in the queue it can't be withdrawn or hurried.
+    @Test func interruptedClaimHasStarted() throws {
+        let id = try send(try draft())
+        _ = try claim()
+        try store.requeueInterrupted(account: account.id)
+
+        #expect(try stored(id)?.state == .queued)
+        #expect(try stored(id)?.attempts == 1)
+        #expect(try store.withdrawSend(id) == .started)
+        #expect(try !store.sendNow(id, at: Self.due))
+    }
+
     @Test func withdrawTwice() throws {
         let draft = try draft()
         let id = try send(draft)

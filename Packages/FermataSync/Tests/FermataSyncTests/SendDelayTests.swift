@@ -1,6 +1,7 @@
 import FermataCore
 import Foundation
 import SQLite3
+import Synchronization
 import Testing
 @testable import FermataSync
 
@@ -218,6 +219,38 @@ struct SendDelayTests {
         await runner.stop()
     }
 
+    /// A send cut off by an error that is neither transient nor permanent (here the server
+    /// asks to sign in again; a stop mid-send is another) may have reached the server. It goes
+    /// back in the queue counted as tried, so Undo can't take it back.
+    @Test func sendCutOffByAnyErrorHasStarted() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        await backend.scriptSend(.failure(.needsSignIn))
+        let (_, send) = try queueSend()
+        clock.advance(by: Self.delay)
+        let runner = runner(backend)
+
+        await #expect(throws: (any Error).self) { try await runner.runNext() }
+
+        let cutOff = try #require(try store.outbox(account: account.id).first { $0.id == send })
+        #expect(cutOff.state == .queued)
+        #expect(cutOff.attempts >= 1)
+        #expect(try store.withdrawSend(send) == .started)
+    }
+
+    /// The send falls due after the runner found nothing to claim but before it waits. It goes
+    /// at once: the clock never moves and nothing wakes the runner.
+    @Test func sendFallingDueBeforeTheWaitGoes() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        _ = try queueSend()
+        let readings = Readings([Self.start, Self.start.addingTimeInterval(TimeInterval(Policy.defaultSendDelay))])
+        let runner = OutboxRunner(accountID: account.id, store: store, backend: backend, clock: clock, now: { readings.next() })
+        await runner.start()
+
+        #expect(try await eventually("sent") { await backend.sent.count == 1 })
+        #expect(clock.now.offset == .zero)
+        await runner.stop()
+    }
+
     @Test func undoAfterTheWindowIsRefused() async throws {
         let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
         let (_, send) = try queueSend()
@@ -332,6 +365,20 @@ struct SendDelayTests {
 
         #expect(await backend.sent.count == 1)
         #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+}
+
+/// A wall clock read in turns: each reading once, in order, then the last one from then on.
+/// The runner's first reading is its claim, the second the wait after it.
+final class Readings: Sendable {
+    private let left: Mutex<[Date]>
+
+    init(_ readings: [Date]) {
+        left = Mutex(readings)
+    }
+
+    func next() -> Date {
+        left.withLock { left in left.count > 1 ? left.removeFirst() : left[0] }
     }
 }
 

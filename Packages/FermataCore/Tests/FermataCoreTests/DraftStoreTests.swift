@@ -44,7 +44,10 @@ struct DraftStoreTests {
         }
         try store.enqueue(held(30))
         try store.enqueue(held(10))
-        #expect(try store.nextDue(account: account.id, after: Self.now) == Self.now.addingTimeInterval(10))
-        #expect(try store.nextDue(account: account.id, after: Self.now.addingTimeInterval(30)) == nil)
+        #expect(try store.nextDue(account: account.id) == Self.now.addingTimeInterval(10))
+        _ = try store.claimNext(account: account.id, now: Self.now.addingTimeInterval(10))
+        #expect(try store.nextDue(account: account.id) == Self.now.addingTimeInterval(30), "a claimed action no longer waits")
+        _ = try store.claimNext(account: account.id, now: Self.now.addingTimeInterval(30))
+        #expect(try store.nextDue(account: account.id) == nil)
     }
 }

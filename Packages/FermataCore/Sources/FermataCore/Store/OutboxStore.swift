@@ -132,9 +132,13 @@ extension MailStore {
         }
     }
 
-    /// Back in the queue after a transient error, to run again after the wait.
-    public func markQueued(_ id: OutboxAction.ID) throws {
-        try update(id) { $0.state = "queued" }
+    /// Back in the queue after an error, to run again after the wait. `tried` counts the try in
+    /// the same write, so a send that began to go is never back in the queue with no tries.
+    public func markQueued(_ id: OutboxAction.ID, tried: Bool) throws {
+        try update(id) {
+            $0.state = "queued"
+            if tried { $0.attempts += 1 }
+        }
     }
 
     /// The person dismissed a failure notice (task 2.2).
@@ -162,11 +166,13 @@ extension MailStore {
         try update(id) { $0.attempts += 1 }
     }
 
-    /// The earliest time after `now` that a held action falls due (undo send, task 2.4).
-    public func nextDue(account: Account.ID, after now: Date) throws -> Date? {
+    /// When the account's next held action falls due (task 2.4): the earliest time among the
+    /// queued actions that can run once due. It may have passed already, when an action fell due
+    /// after the runner last looked; the runner then claims it instead of waiting.
+    public func nextDue(account: Account.ID) throws -> Date? {
         try writer.read { db in
             try Date.fetchOne(db, OutboxRecord
-                .filter(Column("account_id") == account && Column("state") == "queued" && Column("not_before") > now)
+                .filter(Column("account_id") == account && Column("state") == "queued")
                 .filter(Column("needs_approval") == false || Column("approved_at") != nil)
                 .select(min(Column("not_before"))))
         }
@@ -180,10 +186,12 @@ extension MailStore {
     }
 
     /// At start: an action left running was interrupted, and runs again (it is safe to replay).
+    /// The interrupted run counts as a try: a send may have reached the server before the stop.
     public func requeueInterrupted(account: Account.ID) throws {
         _ = try writer.write { db in
             try OutboxRecord.filter(Column("account_id") == account && Column("state") == "running")
-                .updateAll(db, Column("state").set(to: "queued"), Column("modified_at").set(to: Date()))
+                .updateAll(db, Column("state").set(to: "queued"), Column("attempts").set(to: Column("attempts") + 1),
+                           Column("modified_at").set(to: Date()))
         }
     }
 

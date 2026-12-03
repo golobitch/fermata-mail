@@ -96,8 +96,10 @@ actor OutboxRunner {
             try store.retryLater(action.id, at: now().addingTimeInterval(Self.sendRetryDelay(afterAttempts: action.attempts + 1)))
             return true
         } catch {
-            try store.markQueued(action.id)
-            if case BackendError.transient = error { try store.recordAttempt(action.id) }
+            // A send cut off by any error may have reached the server, so it goes back counted as
+            // tried, and can't be withdrawn (send delay). Other actions count transient errors.
+            let transient = if case BackendError.transient = error { true } else { false }
+            try store.markQueued(action.id, tried: Self.isSend(action) || transient)
             throw error
         }
         try store.markDone(action.id)
@@ -158,14 +160,17 @@ actor OutboxRunner {
         woken = false
     }
 
-    /// Until `wake()`, or until the next held action falls due.
+    /// Until `wake()`, or until the next held action falls due. One that fell due after the
+    /// claim found nothing isn't waited for: the loop claims it at once.
     private func waitForWork() async {
         guard !woken, !Task.isCancelled else {
             woken = false
             return
         }
-        if let due = try? store.nextDue(account: accountID, after: now()) {
-            let delay = Duration.milliseconds(Int64((max(0, due.timeIntervalSince(now())) * 1000).rounded()))
+        if let due = try? store.nextDue(account: accountID) {
+            let wait = due.timeIntervalSince(now())
+            guard wait > 0 else { return }
+            let delay = Duration.milliseconds(Int64((wait * 1000).rounded()))
             let clock = self.clock
             dueTimer = Task { [weak self] in
                 guard (try? await clock.sleep(for: delay)) != nil else { return }
