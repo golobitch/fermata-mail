@@ -21,9 +21,10 @@ enum Theme {
     /// The initials circle in a message's header: "Me" in the Outbox's pane (Outbox.dc.html).
     static let avatar = Color(hex: "#E4E4EA")
     static let accent = Color(hex: "#0A7C86")
-    /// The palette's `accentTint` (spec section 13: #E4F2F3 in light): accent at 10% over white
-    /// gives #E6F2F3. The quit question's icon square (SendQuit.dc.html, R21).
-    static let accentTint = accent.opacity(0.1)
+    /// The palette's `accentTint`, a tinted accent background (spec section 13): the quit
+    /// question's icon square (SendQuit.dc.html, R21). The light value; its dark value, #12393D,
+    /// comes with the dark palette.
+    static let accentTint = Color(hex: "#E4F2F3")
     static let warningBackground = Color(hex: "#FFF4E0")
     static let warningText = Color(hex: "#5C3A00")
     static let goodBackground = Color(hex: "#E6F4EA")

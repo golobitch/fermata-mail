@@ -20,6 +20,9 @@ final class SendQuitAlert: QuitAsking {
 
     func ask(_ question: QuitQuestion) -> QuitAnswer {
         let alert = Self.alert(for: question)
+        // A quit from the Dock or by AppleScript can come while Fermata is in the background:
+        // bring it forward, so the alert is key and Return and Esc reach it.
+        NSApp.activate()
         let response = alert.runModal()
         questionFrame = alert.window.frame
         return Self.answer(for: response)
