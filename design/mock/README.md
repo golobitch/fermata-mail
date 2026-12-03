@@ -1,15 +1,17 @@
 # UI mock sources
 
-Snapshot of the design mock taken on 2026-11-30; Sweep and Find added, and the Sweep button and search link added to the sidebars, on 2026-12-02. The live, clickable version is at https://claude.ai/artifact/Rk2YXbLNoH1Vn3dYNvkJQp (private to the owner).
+Snapshot of the design mock taken on 2026-11-30; Sweep and Find added, and the Sweep button and search link added to the sidebars, on 2026-12-02. The list-only mail layout and the Appearance settings pane added, and "Appearance" added to the two settings sidebars, on 2026-12-03. The live, clickable version is at https://claude.ai/artifact/Rk2YXbLNoH1Vn3dYNvkJQp (private to the owner).
 
 These `.dc.html` files do not render on their own: they need the design canvas they were made in. They are here as a reference to read, not to open. Every size, colour, spacing value and piece of sample data is inline in the markup, and the script block at the bottom of each file holds the fixture data and the interactions.
 
 | File | Screen | Frame |
 | --- | --- | --- |
 | `Main.dc.html` | Mail: sidebar, message list, reading pane with invite card, Today rail | 1440 x 940 |
+| `MainCompact.dc.html` | Mail, list-only layout: no reading pane, one line per message (sender, subject, start of the body, chips, account, date) | 1440 x 940 |
 | `Calendar.dc.html` | Calendar: week view, calendars sidebar, event inspector | 1440 x 940 |
 | `Compose.dc.html` | Compose window with the free-times block | 760 x 700 |
 | `Accounts.dc.html` | Settings: accounts and providers | 1000 x 740 |
+| `Appearance.dc.html` | Settings: appearance, the choice between the Split and List only mail layouts | 1000 x 740 |
 | `Subscriptions.dc.html` | Subscriptions: unsubscribe that sticks | 1440 x 940 |
 | `Sweep.dc.html` | Sweep: one message at a time, four actions (spec section 11) | 1440 x 940 |
 | `Find.dc.html` | Find: search results (spec section 12) | 1440 x 940 |

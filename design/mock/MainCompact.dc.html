@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mail — list only</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;color:#1D1D1F;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+a:hover{color:inherit}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 940px; background: #FFFFFF; font-size: 13px; line-height: 1.35">
+
+<nav aria-label="Mailboxes" style="flex: 0 0 220px; box-sizing: border-box; background: #ECECEE; border-right: 1px solid #D9D9DE; display: flex; flex-direction: column; padding: 0 10px 12px">
+  <div aria-hidden="true" style="height: 52px; display: flex; align-items: center; gap: 8px; padding-left: 6px">
+    <span style="width: 12px; height: 12px; border-radius: 50%; background: #FF5F57"></span>
+    <span style="width: 12px; height: 12px; border-radius: 50%; background: #FEBC2E"></span>
+    <span style="width: 12px; height: 12px; border-radius: 50%; background: #28C840"></span>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 2px; background: #DCDCE1; border-radius: 8px">
+    <a href="Main.dc.html" aria-current="page" style="display: flex; align-items: center; justify-content: center; height: 26px; border-radius: 6px; background: #FFFFFF; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.12)">Mail</a>
+    <a href="Calendar.dc.html" style="display: flex; align-items: center; justify-content: center; height: 26px; border-radius: 6px">Calendar</a>
+  </div>
+  <a href="Compose.dc.html" style="margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 6px; height: 32px; border-radius: 8px; background: {{accent}}; color: #FFFFFF; font-weight: 600">
+    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M5 19h4L19 9l-4-4L5 15v4zM14 6l4 4"></path></svg>
+    New message
+  </a>
+  <a href="Sweep.dc.html" style="margin-top: 6px; display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border: 1px solid #D0D0D6; border-radius: 8px; background: #FFFFFF; font-weight: 600">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: {{accent}}; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="M5 10h14v10H5zM7.5 7h9M10 4h4"></path></svg>
+    <span style="flex: 1">Sweep</span>
+    <span style="font-size: 12px; font-weight: 400; color: #5E5E63">14</span>
+  </a>
+
+  <div style="margin: 18px 8px 4px; font-size: 11px; font-weight: 600; color: #5E5E63">Favourites</div>
+  <sc-for list="{{favs}}" as="f" hint-placeholder-count="6">
+    <button type="button" style="display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: {{f.bg}}; font-weight: {{f.weight}}; text-align: left; cursor: pointer">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: {{accent}}; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="{{f.icon}}"></path></svg>
+      <span style="flex: 1">{{f.label}}</span>
+      <span style="font-size: 12px; color: {{f.countColor}}">{{f.count}}</span>
+    </button>
+  </sc-for>
+
+  <div style="margin: 18px 8px 4px; font-size: 11px; font-weight: 600; color: #5E5E63">Agents</div>
+  <a href="Approvals.dc.html" style="display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 6px">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: {{accent}}; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3zM9 12l2 2 4-4"></path></svg>
+    <span style="flex: 1">Needs approval</span>
+    <span style="min-width: 18px; height: 18px; line-height: 18px; text-align: center; border-radius: 9px; background: {{accent}}; color: #FFFFFF; font-size: 11px; font-weight: 700">3</span>
+  </a>
+
+  <div style="margin: 18px 8px 4px; font-size: 11px; font-weight: 600; color: #5E5E63">Accounts</div>
+  <sc-for list="{{accounts}}" as="a" hint-placeholder-count="3">
+    <button type="button" style="display: flex; align-items: center; gap: 9px; width: 100%; height: 40px; padding: 0 8px 0 11px; border: 0; border-radius: 6px; background: transparent; text-align: left; cursor: pointer">
+      <span aria-hidden="true" style="flex: none; width: 10px; height: 10px; border-radius: 3px; background: {{a.color}}"></span>
+      <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+        <span>{{a.label}}</span>
+        <span style="font-size: 11px; color: #5E5E63">{{a.provider}}</span>
+      </span>
+      <span style="font-size: 12px; color: #5E5E63">{{a.count}}</span>
+    </button>
+  </sc-for>
+
+  <div style="margin: 18px 8px 4px; font-size: 11px; font-weight: 600; color: #5E5E63">Smart mailboxes</div>
+  <a href="Subscriptions.dc.html" style="display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 6px">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: #5E5E63; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="M4 6h16v12H4zM4 7l8 6 8-6M15 15l4 4M19 15l-4 4"></path></svg>
+    <span style="flex: 1">Subscriptions</span>
+    <span style="font-size: 12px; color: #5E5E63">47</span>
+  </a>
+  <sc-for list="{{smart}}" as="f" hint-placeholder-count="3">
+    <button type="button" style="display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; text-align: left; cursor: pointer">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: #5E5E63; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="{{f.icon}}"></path></svg>
+      <span style="flex: 1">{{f.label}}</span>
+      <span style="font-size: 12px; color: #5E5E63">{{f.count}}</span>
+    </button>
+  </sc-for>
+
+  <div style="margin-top: auto; padding-top: 16px; display: flex; flex-direction: column; gap: 8px">
+    <a href="Accounts.dc.html" style="display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 6px">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" style="fill: none; stroke: #5E5E63; stroke-width: 1.8; stroke-linecap: round"><path d="M12 5v14M5 12h14"></path></svg>
+      Add account
+    </a>
+    <div style="padding: 0 8px; font-size: 11px; color: #5E5E63">3 accounts synced just now</div>
+  </div>
+</nav>
+
+<main aria-label="Messages" style="flex: 999 1 520px; min-width: 0; display: flex; flex-direction: column">
+  <div style="height: 52px; flex: none; display: flex; align-items: center; gap: 4px; padding: 0 14px 0 18px">
+    <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+      <h2 style="margin: 0; font-size: 15px; font-weight: 700">All Inboxes</h2>
+      <span style="font-size: 11px; color: #5E5E63">12 unread across 3 accounts</span>
+    </div>
+    <sc-for list="{{tools}}" as="t" hint-placeholder-count="6">
+      <button type="button" aria-label="{{t.label}}" title="{{t.label}}" style="width: 32px; height: 28px; margin-left: {{t.gap}}; border: 0; border-radius: 6px; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" style="fill: none; stroke: #3A3A3F; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round"><path d="{{t.icon}}"></path></svg>
+      </button>
+    </sc-for>
+    <a href="Find.dc.html" aria-label="Search mail and events" style="flex: 0 1 260px; min-width: 0; margin-left: 12px; display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 7px; background: #F0F0F3">
+      <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: #5E5E63; stroke-width: 2; stroke-linecap: round"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"></path></svg>
+      <span style="flex: 1; min-width: 0; color: #5E5E63">Search mail and events</span>
+      <span aria-hidden="true" style="font-size: 11px; color: #5E5E63">⌘K</span>
+    </a>
+    <button type="button" aria-label="Sort and filter" style="width: 28px; height: 28px; margin-left: 4px; border: 0; border-radius: 6px; background: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer">
+      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" style="fill: none; stroke: #3A3A3F; stroke-width: 1.8; stroke-linecap: round"><path d="M4 6h16M7 12h10M10 18h4"></path></svg>
+    </button>
+  </div>
+  <div style="flex: none; padding: 0 18px 10px; display: flex; gap: 6px">
+    <button type="button" aria-pressed="true" style="height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: #1D1D1F; color: #FFFFFF; font-size: 12px; font-weight: 600; cursor: pointer">All</button>
+    <button type="button" style="height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: #F0F0F3; font-size: 12px; cursor: pointer">Unread</button>
+    <button type="button" style="height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: #F0F0F3; font-size: 12px; cursor: pointer">Has a date</button>
+    <button type="button" style="height: 24px; padding: 0 10px; border: 0; border-radius: 12px; background: #F0F0F3; font-size: 12px; cursor: pointer">Attachments</button>
+  </div>
+  <div aria-hidden="true" style="flex: none; margin: 0 8px; padding: 0 12px 6px 10px; display: grid; grid-template-columns: 8px 190px minmax(0, 1fr) 118px 62px; column-gap: 12px; align-items: center; border-bottom: 1px solid #E3E3E7; font-size: 11px; font-weight: 600; color: #5E5E63">
+    <span></span>
+    <span>From</span>
+    <span>Subject</span>
+    <span>Account</span>
+    <span style="text-align: right">Date</span>
+  </div>
+  <div style="flex: 1; padding: 2px 8px 12px; display: flex; flex-direction: column">
+    <sc-for list="{{msgs}}" as="m" hint-placeholder-count="20">
+      <sc-if value="{{m.group}}" hint-placeholder-val="{{ false }}">
+        <div style="padding: 9px 10px 3px; font-size: 11px; font-weight: 600; color: #5E5E63">{{m.group}}</div>
+      </sc-if>
+      <button type="button" aria-pressed="{{m.pressed}}" onClick="{{m.pick}}" style="display: grid; grid-template-columns: 8px 190px minmax(0, 1fr) 118px 62px; column-gap: 12px; align-items: center; width: 100%; height: 32px; padding: 0 12px 0 10px; border: 0; border-radius: 7px; background: {{m.bg}}; color: {{m.fg}}; text-align: left; cursor: pointer">
+        <span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: {{m.dot}}"></span>
+        <span style="font-weight: {{m.weight}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{m.from}}</span>
+        <span style="min-width: 0; display: flex; align-items: center; gap: 8px">
+          <span style="flex: 0 1 auto; min-width: 0; max-width: 60%; font-weight: {{m.subjectWeight}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{m.subject}}</span>
+          <span style="flex: 1 1 0; min-width: 0; color: {{m.sub}}; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{m.snippet}}</span>
+          <sc-if value="{{m.chip}}" hint-placeholder-val="{{ false }}">
+            <span style="flex: none; display: flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 5px; background: {{m.chipBg}}; color: #1D1D1F; font-size: 11px; font-weight: 600">
+              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM4 10h16M8 4v4M16 4v4"></path></svg>
+              {{m.chip}}
+            </span>
+          </sc-if>
+          <sc-if value="{{m.file}}" hint-placeholder-val="{{ false }}">
+            <span style="flex: none; display: flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 5px; background: {{m.chipBg}}; color: #1D1D1F; font-size: 11px">
+              <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" style="fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M8 12.5l5.5-5.5a2.5 2.5 0 0 1 3.5 3.5L10 17.5a4 4 0 0 1-5.7-5.7L11 5"></path></svg>
+              {{m.file}}
+            </span>
+          </sc-if>
+        </span>
+        <span style="display: flex; align-items: center; gap: 5px; font-size: 11px; color: {{m.sub}}; white-space: nowrap; overflow: hidden"><span aria-hidden="true" style="flex: none; width: 7px; height: 7px; border-radius: 2px; background: {{m.acctColor}}"></span>{{m.acct}}</span>
+        <span style="text-align: right; font-size: 11px; color: {{m.sub}}; font-variant-numeric: tabular-nums; white-space: nowrap">{{m.time}}</span>
+      </button>
+    </sc-for>
+  </div>
+</main>
+
+<aside aria-label="Today" style="flex: 0 0 256px; box-sizing: border-box; background: #F7F7F9; border-left: 1px solid #E3E3E7; display: flex; flex-direction: column; padding: 0 14px 14px">
+  <div style="height: 52px; flex: none; display: flex; align-items: center; gap: 8px">
+    <h2 style="flex: 1; margin: 0; font-size: 15px; font-weight: 700">Today</h2>
+    <span style="font-size: 12px; color: #5E5E63">Mon 30 Nov</span>
+  </div>
+  <div style="padding: 9px 11px; border-radius: 9px; background: #FFFFFF; border: 1px solid #E3E3E7; display: flex; flex-direction: column; gap: 1px">
+    <span style="font-size: 11px; color: #5E5E63">Next up in 1 h 10 min</span>
+    <span style="font-weight: 600">Design review</span>
+    <span style="font-size: 12px; color: #5E5E63">11:00 – 12:00 · Room Soča</span>
+  </div>
+  <div style="margin-top: 14px; display: flex; flex-direction: column; gap: 2px">
+    <sc-for list="{{events}}" as="e" hint-placeholder-count="5">
+      <div style="display: flex; gap: 9px; padding: 6px 2px">
+        <span style="flex: 0 0 38px; font-size: 12px; color: #5E5E63; font-variant-numeric: tabular-nums">{{e.time}}</span>
+        <span aria-hidden="true" style="flex: none; width: 3px; border-radius: 2px; background: {{e.color}}"></span>
+        <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+          <span>{{e.title}}</span>
+          <span style="font-size: 11px; color: #5E5E63">{{e.meta}}</span>
+        </span>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="margin: 18px 0 6px; font-size: 11px; font-weight: 600; color: #5E5E63">Found in your mail</div>
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <sc-for list="{{found}}" as="s" hint-placeholder-count="3">
+      <div style="display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 9px; border: 1px dashed #B9B9C0; background: #FFFFFF">
+        <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+          <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{s.title}}</span>
+          <span style="font-size: 11px; color: #5E5E63">{{s.meta}}</span>
+        </span>
+        <button type="button" aria-label="{{s.aria}}" style="height: 24px; padding: 0 9px; border: 0; border-radius: 6px; background: #F0F0F3; color: {{accent}}; font-size: 12px; font-weight: 600; cursor: pointer">Add</button>
+      </div>
+    </sc-for>
+  </div>
+
+  <a href="Calendar.dc.html" style="margin-top: auto; display: flex; align-items: center; justify-content: center; height: 30px; border-radius: 8px; border: 1px solid #D0D0D6; background: #FFFFFF; font-weight: 600">Open calendar</a>
+</aside>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#0A7C86","options":["#0A7C86","#2F5BD0","#B4441C","#6B4FBB"]},"$preview":{"width":1440,"height":940}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { sel: 0 };
+  }
+  renderVals() {
+    const sel = this.state.sel;
+    const accent = this.props.accent ?? '#0A7C86';
+    const I = {
+      inbox: 'M4 13l2.5-7h11L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5zm0 0h4.5a3.5 3.5 0 0 0 7 0H20',
+      cal: 'M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM4 10h16M8 4v4M16 4v4',
+      flag: 'M6 21V4m0 1h11l-2.5 4L17 13H6',
+      clock: 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
+      doc: 'M7 3h7l4 4v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v4h4',
+      send: 'M4 12l16-8-6 16-3-6.5L4 12z',
+      archive: 'M4 5h16v4H4zM6 9v10h12V9M10 13h4',
+      trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+      reply: 'M10 8L5 12l5 4M5 12h9a5 5 0 0 1 5 5v1',
+      forward: 'M14 8l5 4-5 4M19 12h-9a5 5 0 0 0-5 5v1',
+      more: 'M6 12h.01M12 12h.01M18 12h.01',
+      news: 'M5 5h14v14H5zM8 9h8M8 13h8M8 17h5',
+      tag: 'M4 12V5h7l9 9-7 7-9-9zM8 9h.01'
+    };
+    const favs = [
+      { label: 'All Inboxes', count: '12', icon: I.inbox, on: true },
+      { label: 'Today', count: '4', icon: I.cal },
+      { label: 'Flagged', count: '3', icon: I.flag },
+      { label: 'Snoozed', count: '', icon: I.clock },
+      { label: 'Drafts', count: '2', icon: I.doc },
+      { label: 'Sent', count: '', icon: I.send }
+    ].map((f) => ({ ...f, bg: f.on ? '#D3D3D9' : 'transparent', weight: f.on ? 600 : 400, countColor: f.on ? '#1D1D1F' : '#5E5E63' }));
+    const accounts = [
+      { label: 'Work', provider: 'Google Workspace', count: '7', color: '#3B6FE0' },
+      { label: 'Personal', provider: 'iCloud', count: '4', color: '#F09A1A' },
+      { label: 'Side project', provider: 'Fastmail · IMAP', count: '1', color: '#5B2A86' }
+    ];
+    const smart = [
+      { label: 'Waiting on reply', count: '5', icon: I.clock },
+      { label: 'Newsletters', count: '9', icon: I.news },
+      { label: 'Receipts', count: '', icon: I.tag }
+    ];
+    const W = '#3B6FE0', P = '#F09A1A', S = '#5B2A86';
+    const msgs = [
+      { group: 'Today', from: 'Ana Novak', acct: 'Work', acctColor: W, time: '09:42', subject: 'Q1 roadmap review', snippet: 'I’d like an hour on Thursday to lock the Q1 priorities before the planning doc goes out.', chip: 'Thu 3 Dec, 14:00' },
+      { from: 'Luka Zupan', acct: 'Work', acctColor: W, time: '09:15', subject: 'Re: Pricing page copy', snippet: 'Went through the second draft. Two sections still read like a spec sheet.', unread: true },
+      { from: 'Hana Kos', acct: 'Work', acctColor: W, time: '08:51', subject: 'Contract draft v3', snippet: 'Attached, with the changes from legal marked in the margin.', file: 'contract-v3.pdf', unread: true },
+      { from: 'Marko Horvat', acct: 'Personal', acctColor: P, time: '08:20', subject: 'Saturday hike?', snippet: 'Weather looks good. Meet at the lower car park at eight?', chip: 'Sat 5 Dec, 08:00', unread: true },
+      { from: 'GitHub', acct: 'Work', acctColor: W, time: '08:11', subject: 'Pull request 41 was merged', snippet: 'fix(sync): run one IMAP command sequence at a time. Merged into main.' },
+      { group: 'Yesterday', from: 'Nik Vidmar', acct: 'Work', acctColor: W, time: 'Sun', subject: 'Re: Server migration window', snippet: 'Tuesday 22:00 works on our side. We’ll have two people on call.', chip: 'Tue 1 Dec, 22:00' },
+      { from: 'Travel desk', acct: 'Personal', acctColor: P, time: 'Sun', subject: 'Itinerary: Ljubljana → Vienna', snippet: 'Your train tickets and hotel confirmation are attached.', chip: 'Sat 12 Dec', file: 'tickets.pdf' },
+      { from: 'Design Weekly', acct: 'Side project', acctColor: S, time: 'Sun', subject: 'Issue 212: Quiet interfaces', snippet: 'Why the best toolbars are the ones you stop noticing.' },
+      { from: 'Eva Petek', acct: 'Side project', acctColor: S, time: 'Sun', subject: 'Invoice 2026-118', snippet: 'Invoice for November attached. Payment terms as usual.', file: 'invoice-2026-118.pdf' },
+      { from: 'Nik Vidmar', acct: 'Work', acctColor: W, time: 'Sun', subject: 'Accepted: Server migration window', snippet: 'Nik accepted Tuesday 22:00.' },
+      { group: 'Last week', from: 'Trail Gear Shop', acct: 'Personal', acctColor: P, time: '28 Nov', subject: 'Black Friday, extended until Sunday', snippet: 'Up to 40 percent off jackets, boots and packs. Free returns this week.' },
+      { from: 'Maja Kralj', acct: 'Personal', acctColor: P, time: '27 Nov', subject: 'Lunch on Monday?', snippet: 'Are you free around one? There’s a new place by the river.', chip: 'Mon 30 Nov, 13:00' },
+      { from: 'Luka Zupan', acct: 'Work', acctColor: W, time: '27 Nov', subject: 'Pricing page copy, second draft', snippet: 'Shorter headline, and the plan table is now two columns.', file: 'pricing-v2.docx' },
+      { from: 'Ana Novak', acct: 'Work', acctColor: W, time: '26 Nov', subject: 'Planning doc outline', snippet: 'Rough structure for Friday. Tell me what’s missing.' },
+      { from: 'Product Digest', acct: 'Side project', acctColor: S, time: '26 Nov', subject: 'What shipped in November', snippet: 'A round-up of this month’s releases and what is coming next.' },
+      { from: 'Eva Petek', acct: 'Side project', acctColor: S, time: '25 Nov', subject: 'Invoice 2026-104', snippet: 'Invoice for October attached. Payment terms as usual.', file: 'invoice-2026-104.pdf' },
+      { from: 'City Events', acct: 'Personal', acctColor: P, time: '25 Nov', subject: 'This weekend in Ljubljana', snippet: 'Markets, two concerts and a film night by the river.' },
+      { from: 'Hana Kos', acct: 'Work', acctColor: W, time: '24 Nov', subject: 'Contract draft v2', snippet: 'Second pass at the contract. Clause 4 now has the notice period.', file: 'contract-v2.pdf' },
+      { from: 'Nik Vidmar', acct: 'Work', acctColor: W, time: '24 Nov', subject: 'Server migration checklist', snippet: 'The steps for Tuesday night, with who does what.', file: 'checklist.pdf' },
+      { from: 'Marko Horvat', acct: 'Personal', acctColor: P, time: '23 Nov', subject: 'Photos from the ridge', snippet: 'The best ones from Sunday. The light at the top was something.', file: 'photos.zip' },
+      { from: 'Conference News', acct: 'Side project', acctColor: S, time: '23 Nov', subject: 'Call for talks closes Friday', snippet: 'Last chance to send a proposal for the spring conference.', chip: 'Fri 4 Dec' },
+      { from: 'Luka Zupan', acct: 'Work', acctColor: W, time: '23 Nov', subject: '1:1 notes', snippet: 'Notes from today, with the two things we agreed to follow up on.' }
+    ].map((m, i) => {
+      const on = i === sel;
+      return {
+        ...m,
+        pressed: on ? 'true' : 'false',
+        pick: () => this.setState({ sel: i }),
+        bg: on ? accent : 'transparent',
+        fg: on ? '#FFFFFF' : '#1D1D1F',
+        sub: on ? '#FFFFFF' : '#5E5E63',
+        chipBg: on ? '#FFFFFF' : '#F0F0F3',
+        dot: m.unread ? (on ? '#FFFFFF' : accent) : 'transparent',
+        weight: m.unread ? 700 : 500,
+        subjectWeight: m.unread ? 600 : 400
+      };
+    });
+    const tools = [
+      { label: 'Archive', icon: I.archive, gap: '0' },
+      { label: 'Delete', icon: I.trash, gap: '0' },
+      { label: 'Snooze', icon: I.clock, gap: '0' },
+      { label: 'Flag', icon: I.flag, gap: '0' },
+      { label: 'Reply', icon: I.reply, gap: '10px' },
+      { label: 'Forward', icon: I.forward, gap: '0' }
+    ];
+    const events = [
+      { time: '09:30', title: 'Standup', meta: '15 min · Work', color: W },
+      { time: '11:00', title: 'Design review', meta: 'Room Soča · Work', color: W },
+      { time: '13:00', title: 'Lunch with Maja', meta: 'Personal', color: P },
+      { time: '16:00', title: 'Pricing sync', meta: 'Video · Work', color: W },
+      { time: '18:30', title: 'Climbing gym', meta: 'Personal', color: P }
+    ];
+    const found = [
+      { title: 'Saturday hike?', meta: 'Sat 5 Dec, 08:00 · Marko Horvat', aria: 'Add Saturday hike to calendar' },
+      { title: 'Server migration window', meta: 'Tue 1 Dec, 22:00 · Nik Vidmar', aria: 'Add server migration window to calendar' },
+      { title: 'Ljubljana → Vienna', meta: 'Sat 12 Dec · Travel desk', aria: 'Add Vienna trip to calendar' }
+    ];
+    return { accent, favs, accounts, smart, msgs, tools, events, found };
+  }
+}
+</script>
+</body>
+</html>
