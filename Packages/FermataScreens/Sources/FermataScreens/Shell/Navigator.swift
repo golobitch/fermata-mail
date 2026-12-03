@@ -38,7 +38,15 @@ public nonisolated enum WindowEffect: Equatable, Sendable { case openCompose, op
         }
     }
     public var settingsPane: SettingsPane = .accounts
-    public var selectedMessageID: Message.ID?
+    /// The selected messages, in list order. Split selects one at a time; List only may select
+    /// several, and its header's actions act on all of them (spec section 6).
+    public var selectedMessageIDs: [Message.ID] = []
+    /// The selected message when exactly one is: the one the reading pane shows and Reply answers.
+    /// Setting it selects that message alone.
+    public var selectedMessageID: Message.ID? {
+        get { selectedMessageIDs.count == 1 ? selectedMessageIDs[0] : nil }
+        set { selectedMessageIDs = newValue.map { [$0] } ?? [] }
+    }
     /// List only (spec section 6): the selected message is shown in place of the list. Split
     /// always shows the selection in its reading pane and ignores this.
     public private(set) var isMessageOpen = false
@@ -84,7 +92,7 @@ public nonisolated enum WindowEffect: Equatable, Sendable { case openCompose, op
         return nil
     }
 
-    /// Double-click or Return on a row in List only.
+    /// Double-click or Return on a row in List only: that message alone becomes the selection.
     public func openMessage(_ id: Message.ID) {
         selectedMessageID = id
         isMessageOpen = true
@@ -93,6 +101,11 @@ public nonisolated enum WindowEffect: Equatable, Sendable { case openCompose, op
     /// The back button or Esc: the list again, with its selection kept.
     public func closeMessage() {
         isMessageOpen = false
+    }
+
+    /// Split selects one message: a selection of several keeps its first.
+    func keepOneSelected() {
+        if selectedMessageIDs.count > 1 { selectedMessageIDs = [selectedMessageIDs[0]] }
     }
 
     /// Applies `-screen <name>` from the command line.

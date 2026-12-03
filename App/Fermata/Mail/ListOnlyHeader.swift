@@ -2,9 +2,9 @@ import FermataCore
 import FermataScreens
 import SwiftUI
 
-/// List only's header actions (MainCompact.dc.html): Archive, Delete, Snooze, Flag, then Reply
-/// and Forward, on the selected row. Only actions the app has; their own view, so only they
-/// redraw when the selection changes, not the list.
+/// List only's header actions (MainCompact.dc.html): Archive, Delete, Snooze and Flag act on
+/// every selected row; Reply and Forward need exactly one. Only actions the app has; their own
+/// view, so only they redraw when the selection changes, not the list.
 struct SelectionActions: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
@@ -16,9 +16,12 @@ struct SelectionActions: View {
             ToolbarIcon(label: "Delete", systemImage: "trash") { actions.deleteSelection() }
             SnoozeMenu().frame(width: 32, height: 28)
             ToolbarIcon(label: "Flag", systemImage: "flag") { actions.toggleFlag() }
-            ToolbarIcon(label: "Reply", systemImage: "arrowshape.turn.up.left") { compose(actions.startReply(all: false)) }
-                .padding(.leading, 10)
-            ToolbarIcon(label: "Forward", systemImage: "arrowshape.turn.up.right") { compose(actions.startForward()) }
+            Group {
+                ToolbarIcon(label: "Reply", systemImage: "arrowshape.turn.up.left") { compose(actions.startReply(all: false)) }
+                    .padding(.leading, 10)
+                ToolbarIcon(label: "Forward", systemImage: "arrowshape.turn.up.right") { compose(actions.startForward()) }
+            }
+            .disabled(actions.single == nil)
         }
         .disabled(actions.selection.isEmpty)
     }

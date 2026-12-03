@@ -11,7 +11,11 @@ public struct MailActions {
         self.model = model
     }
 
-    public var selection: [Message.ID] { model.navigator.selectedMessageID.map { [$0] } ?? [] }
+    /// The selected messages, in list order: one in Split, one or more in List only.
+    public var selection: [Message.ID] { model.navigator.selectedMessageIDs }
+
+    /// The message Reply and Forward answer: the selection when it is a single message.
+    public var single: Message.ID? { model.navigator.selectedMessageID }
 
     func archive(_ ids: [Message.ID]) { perform(ids) { .archive(messageIDs: $0) } }
     func delete(_ ids: [Message.ID]) { perform(ids) { .delete(messageIDs: $0) } }

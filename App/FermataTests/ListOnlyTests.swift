@@ -52,9 +52,7 @@ struct ListOnlyTests {
         list.contentView.scroll(to: NSPoint(x: 0, y: 2_000))
         list.reflectScrolledClipView(list.contentView)
         let visible = table.rows(in: list.contentView.bounds)
-        let row = try #require((visible.location + 2 ..< visible.location + visible.length).first {
-            table.delegate?.tableView?(table, shouldSelectRow: $0) == true
-        })
+        let row = try #require((visible.location + 2 ..< visible.location + visible.length).first { isMessageRow($0, in: table) })
         table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
         let selected = try #require(model.navigator.selectedMessageID)
         let scrolled = list.contentView.bounds.origin
@@ -114,7 +112,109 @@ struct ListOnlyTests {
         #expect(model.navigator.selectedMessageID == FixtureIDs.lukaMessage)
     }
 
+    // MARK: - Several rows selected
+
+    /// List only selects several rows, in list order; switching to Split keeps the first.
+    @Test func severalRowsInListOnlyOneInSplit() async throws {
+        let model = try fixtureModel()
+        model.mailLayout = .list
+        let host = hosted(MailScreen().environment(model))
+        let table = try #require(try messageList(in: host).documentView as? NSTableView)
+        #expect(table.allowsMultipleSelection)
+
+        let rows = messageRows(in: table).prefix(3)
+        table.selectRowIndexes(IndexSet(rows), byExtendingSelection: false)
+        let ids = model.navigator.selectedMessageIDs
+        #expect(ids.count == 3)
+        #expect(model.navigator.selectedMessageID == nil)
+
+        model.mailLayout = .split
+        try await settle(host)
+        let split = try #require(try messageList(in: host).documentView as? NSTableView)
+        #expect(!split.allowsMultipleSelection)
+        #expect(model.navigator.selectedMessageIDs == [ids[0]])
+        #expect(split.selectedRowIndexes.count == 1)
+    }
+
+    /// A ⇧-click or ⌘A across a day heading selects the messages, never the heading.
+    @Test func dayHeadingsAreNeverSelected() throws {
+        let model = try fixtureModel()
+        model.mailLayout = .list
+        let host = hosted(MailScreen().environment(model))
+        let table = try #require(try messageList(in: host).documentView as? NSTableView)
+
+        let all = IndexSet(0..<table.numberOfRows)
+        let chosen = try #require(table.delegate?.tableView?(table, selectionIndexesForProposedSelection: all))
+        #expect(chosen == IndexSet(messageRows(in: table)))
+        #expect(chosen.count < all.count, "the fixtures have day headings")
+    }
+
+    /// The header acts on what is selected on screen: a message that leaves the list leaves the selection.
+    @Test func aMessageThatLeavesTheListLeavesTheSelection() async throws {
+        let model = try fixtureModel()
+        model.mailLayout = .list
+        let host = hosted(MailScreen().environment(model))
+        let table = try #require(try messageList(in: host).documentView as? NSTableView)
+        table.selectRowIndexes(IndexSet(messageRows(in: table).prefix(2)), byExtendingSelection: false)
+        #expect(model.navigator.selectedMessageIDs.count == 2)
+
+        _ = model.navigator.follow(.mailbox(.sent))
+        try await settle(host)
+        #expect(model.navigator.selectedMessageIDs.isEmpty)
+    }
+
+    /// Return with several selected opens the row the selection last moved to, and selects only it.
+    @Test func returnWithSeveralSelectedOpensOne() async throws {
+        let model = try fixtureModel()
+        model.mailLayout = .list
+        let host = hosted(MailScreen().environment(model))
+        let table = try #require(try messageList(in: host).documentView as? MessageTableView)
+        let rows = messageRows(in: table)
+        table.selectRowIndexes(IndexSet(integer: rows[0]), byExtendingSelection: false)
+        table.selectRowIndexes(IndexSet(integer: rows[1]), byExtendingSelection: true)
+        let chosen = model.navigator.selectedMessageIDs
+        #expect(chosen.count == 2)
+
+        let window = try #require(host.window)
+        let enter = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                  windowNumber: window.windowNumber, context: nil, characters: "\r",
+                                                  charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+        table.keyDown(with: enter)
+        #expect(model.navigator.isMessageOpen)
+        #expect(model.navigator.selectedMessageIDs == [chosen[1]])
+    }
+
+    /// Selected rows that touch draw as one block: square corners where they meet.
+    @Test func touchingSelectedRowsDrawAsOneBlock() throws {
+        func corners(previous: Bool, next: Bool) throws -> (top: CGFloat, bottom: CGFloat) {
+            let row = MessageRowView(frame: NSRect(x: 0, y: 0, width: 200, height: 32))
+            row.cornerRadius = 7
+            row.isSelected = true
+            row.isPreviousRowSelected = previous
+            row.isNextRowSelected = next
+            let image = try #require(row.bitmapImageRepForCachingDisplay(in: row.bounds))
+            row.cacheDisplay(in: row.bounds, to: image)
+            // The image's first pixel row is the top of the view, the last the bottom.
+            let alpha = { (y: Int) in image.colorAt(x: 0, y: y)?.alphaComponent ?? 0 }
+            return (alpha(0), alpha(image.pixelsHigh - 1))
+        }
+        let alone = try corners(previous: false, next: false)
+        #expect(alone.top < 0.5 && alone.bottom < 0.5, "a lone selected row is rounded")
+        let middle = try corners(previous: true, next: true)
+        #expect(middle.top > 0.9 && middle.bottom > 0.9, "a row inside a run is square")
+        let first = try corners(previous: false, next: true)
+        #expect(first.top < 0.5 && first.bottom > 0.9)
+    }
+
     // MARK: - Helpers
+
+    private func isMessageRow(_ row: Int, in table: NSTableView) -> Bool {
+        table.delegate?.tableView?(table, selectionIndexesForProposedSelection: IndexSet(integer: row)).isEmpty == false
+    }
+
+    private func messageRows(in table: NSTableView) -> [Int] {
+        (0..<table.numberOfRows).filter { isMessageRow($0, in: table) }
+    }
 
     /// Windows the tests lay screens out in, kept until the test ends (a view doesn't keep its window).
     private let windows = WindowKeeper()

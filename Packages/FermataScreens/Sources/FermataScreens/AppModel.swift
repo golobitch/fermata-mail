@@ -78,12 +78,13 @@ import Observation
     public let preferences: AppPreferences
 
     /// The Mail layout (spec section 6). Changing it closes an open message, so the new layout
-    /// starts at its list with the selection kept.
+    /// starts at its list with the selection kept; Split keeps only the first of several.
     public var mailLayout: MailLayout {
         get { preferences.mailLayout }
         set {
             preferences.mailLayout = newValue
             navigator.closeMessage()
+            if newValue == .split { navigator.keepOneSelected() }
         }
     }
 
