@@ -56,9 +56,16 @@ struct OutboxModelTests {
         #expect(counting.status(at: Self.t0.addingTimeInterval(28)) == "Waiting to send", "its time is up")
         #expect(try Self.row(Self.send(.due)).status(at: Self.t0) == "Waiting to send", "with the delay Off too")
         #expect(try Self.row(Self.send(.sending)).status(at: Self.t0) == "Sending…")
-        #expect(try Self.row(Self.send(.stalled, tried: true)).status(at: Self.t0) == "Couldn't send yet. Trying again")
+        #expect(try Self.row(Self.send(.stalled, tried: true)).status(at: Self.t0) == "Couldn’t send yet. Trying again")
         #expect(try Self.row(Self.send(.failed(reason: "The server refused the change."), tried: true)).status(at: Self.t0)
                     == "The server refused the change.")
+
+        // The pane header's narrow form (Outbox.dc.html at the minimum window): the clock alone
+        // while it counts, the whole stage text otherwise.
+        #expect(counting.shortStatus(at: Self.t0) == "0:28")
+        #expect(counting.shortStatus(at: Self.t0.addingTimeInterval(28)) == "Waiting to send")
+        #expect(try Self.row(Self.send(.sending)).shortStatus(at: Self.t0) == "Sending…")
+        #expect(try Self.row(Self.send(.stalled, tried: true)).shortStatus(at: Self.t0) == "Couldn’t send yet. Trying again")
 
         #expect(try Self.row(Self.send(.stalled, tried: true)).tone(at: Self.t0) == .warning, "warningBackground")
         #expect(counting.tone(at: Self.t0) == .plain)
@@ -95,7 +102,7 @@ struct OutboxModelTests {
         #expect(outbox.rows.map(\.subject) == ["Re: Q1 roadmap review", "Re: Invoice 2026-118"])
         #expect(outbox.rows.map(\.firstLine) == ["Thursday at 14:00 clashes with my 1:1 with Luka. Any of these would work…",
                                                  "Paid today. Thanks for sending it early."])
-        #expect(outbox.rows.map { $0.status(at: model.now) } == ["Sends in 0:28", "Couldn't send yet. Trying again"])
+        #expect(outbox.rows.map { $0.status(at: model.now) } == ["Sends in 0:28", "Couldn’t send yet. Trying again"])
         #expect(OutboxModel.footer
                     == "Mail waits here, on this Mac, until its delay ends. Until then nothing has gone to the server.")
 

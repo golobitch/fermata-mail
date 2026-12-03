@@ -140,7 +140,9 @@ struct MessageCommands: Commands {
             Divider()
             Button("Search") { model.searchFocusRequests += 1 }.keyboardShortcut(for: "Search")
             }
-            .disabled(mailWindowFocused != true)
+            // Off unless a mailbox's messages are on screen: the Outbox and the other screens keep
+            // the last selection out of sight.
+            .disabled(mailWindowFocused != true || !model.navigator.showsMessages)
         }
     }
 

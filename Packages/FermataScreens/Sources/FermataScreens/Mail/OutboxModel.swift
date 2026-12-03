@@ -50,16 +50,23 @@ public struct OutboxRow: Identifiable, Equatable {
         firstLine = OutboxDraft.firstLine(of: send.draftID, model: model)
     }
 
-    /// "Sends in 0:28", "Waiting to send" once its time is up (answer 3), "Sending…", "Couldn't
+    /// "Sends in 0:28", "Waiting to send" once its time is up (answer 3), "Sending…", "Couldn’t
     /// send yet. Trying again" once tried (answer 4), or why it failed.
     public func status(at now: Date) -> String {
         switch send.stage(at: now) {
         case .counting(let until): "Sends in \(SendDesk.clock(until.timeIntervalSince(now)))"
         case .due: "Waiting to send"
         case .sending: "Sending…"
-        case .stalled: "Couldn't send yet. Trying again"
+        case .stalled: "Couldn’t send yet. Trying again"
         case .failed(let reason): reason
         }
+    }
+
+    /// The pane header's narrow form, for when the status and "from Work" don't fit beside the
+    /// buttons: the clock alone ("0:28") while it counts, the whole stage text otherwise.
+    public func shortStatus(at now: Date) -> String {
+        if case .counting(let until) = send.stage(at: now) { return SendDesk.clock(until.timeIntervalSince(now)) }
+        return status(at: now)
     }
 
     /// Undo and Edit until the send begins to go, and Send now while it counts down (answer 3).

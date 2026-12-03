@@ -58,6 +58,13 @@ public nonisolated enum WindowEffect: Equatable, Sendable { case openCompose, op
     public var selectedSendID: OutboxAction.ID?
     /// While the Outbox is open the banner hides: the same controls are on screen (spec section 14).
     public var isOutboxOpen: Bool { screen == .mail(.outbox) }
+    /// Whether a mailbox's messages are on screen, which the Message menu needs: it acts on the
+    /// selection. The Outbox, Calendar, Subscriptions and Needs approval keep the last selection
+    /// but don't show it.
+    public var showsMessages: Bool {
+        if case .mail(let selection) = screen { return selection != .outbox }
+        return false
+    }
     /// The mailbox to return to when the user comes back to Mail.
     private(set) var lastMailbox: MailboxSelection = .allInboxes
 

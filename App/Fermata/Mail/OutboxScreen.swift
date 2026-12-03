@@ -184,16 +184,19 @@ private struct OutboxPaneView: View {
     private func header(at now: Date) -> some View {
         HStack(spacing: 6) {
             // The buttons stay. In a narrow pane, or after a long failure reason, "from Work" goes
-            // first, then the status truncates.
-            let status = Text(pane.row.status(at: now)).fontWeight(.semibold).monospacedDigit()
+            // first, then "Sends in" leaves the clock alone. A word is never cut: when even that
+            // doesn't fit, the row in the list still says it.
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 4) {
-                    status
+                    Text(pane.row.status(at: now)).fontWeight(.semibold)
                     Text(pane.from).foregroundStyle(Theme.secondary)
                 }
-                status
+                Text(pane.row.status(at: now)).fontWeight(.semibold)
+                Text(pane.row.shortStatus(at: now)).fontWeight(.semibold)
+                Color.clear.frame(width: 0, height: 0)
             }
             .lineLimit(1)
+            .monospacedDigit()
             .frame(maxWidth: .infinity, alignment: .leading)
             ForEach(pane.row.actions(at: now), id: \.self) { action in
                 button(action)
