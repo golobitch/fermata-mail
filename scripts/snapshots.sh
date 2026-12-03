@@ -24,12 +24,17 @@ esac
 
 # Each screen: its name, then its launch options. Every launch has -screen, so none opens your
 # store. The Mail layout is pinned, since the saved choice is yours. mail-darkened and
-# mail-own-colours open the fixture set's plain email and its newsletter with -message.
+# mail-own-colours open the fixture set's plain email and its newsletter with -message. Ana's
+# email, selected in mail-split, has the invite card. mail-original shows the plain email in its
+# original colours (-showOriginal), and mail-original-plain Ana's plain text so; in light, nothing
+# is darkened, so they show as mail-darkened and mail-split.
 SCREENS=(
   "mail-split|-screen mail -mailLayout split"
   "mail-list|-screen mail -mailLayout list"
   "mail-darkened|-screen mail -mailLayout split -message 00000004-0000-0000-0000-000000000011"
   "mail-own-colours|-screen mail -mailLayout split -message 00000004-0000-0000-0000-000000000012"
+  "mail-original|-screen mail -mailLayout split -message 00000004-0000-0000-0000-000000000011 -showOriginal YES"
+  "mail-original-plain|-screen mail -mailLayout split -showOriginal YES"
   "calendar-week|-screen calendar -mailLayout split"
   "calendar-day|-screen calendar -calendarMode day -mailLayout split"
   "calendar-month|-screen calendar -calendarMode month -mailLayout split"
