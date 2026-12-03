@@ -9,9 +9,18 @@ public enum StoreLauncher {
         public let information: String
     }
 
-    public static func open(at url: URL, keychain: Keychain) throws -> SyncController {
-        SyncController(database: try AppDatabase.open(at: url), keychain: keychain,
-                       backend: SyncController.backends(keychain: keychain))
+    /// `googleClientID` is Info.plist's `FermataGoogleClientID`, empty in a build without one;
+    /// without it, Google accounts can't be added and don't sync.
+    public static func open(at url: URL, keychain: Keychain, googleClientID: String? = nil) throws -> SyncController {
+        let google = googleClient(clientID: googleClientID)
+        return SyncController(database: try AppDatabase.open(at: url), keychain: keychain,
+                              backend: SyncController.backends(keychain: keychain, google: google), google: google)
+    }
+
+    /// Plan call 11: the client ID is not a secret, and a build without one has no Google sign-in.
+    static func googleClient(clientID: String?) -> GoogleOAuthClient? {
+        guard let clientID = clientID?.trimmingCharacters(in: .whitespacesAndNewlines), !clientID.isEmpty else { return nil }
+        return GoogleOAuthClient(clientID: clientID)
     }
 
     /// Plain words for the person, never the error's own text.

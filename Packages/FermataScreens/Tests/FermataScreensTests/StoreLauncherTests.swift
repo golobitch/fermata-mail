@@ -32,7 +32,7 @@ struct StoreLauncherTests {
         let file = try CorruptFile()
         defer { file.remove() }
 
-        #expect(throws: (any Error).self) { _ = try StoreLauncher.open(at: file.url, keychain: Self.keychain()) }
+        #expect(throws: (any Error).self) { _ = try StoreLauncher.open(at: file.url, keychain: Self.keychain(), googleClientID: nil) }
         #expect(try Data(contentsOf: file.url) == file.bytes, "the file is left as it was")
     }
 
@@ -40,7 +40,7 @@ struct StoreLauncherTests {
         let file = try CorruptFile()
         defer { file.remove() }
         do {
-            _ = try StoreLauncher.open(at: file.url, keychain: Self.keychain())
+            _ = try StoreLauncher.open(at: file.url, keychain: Self.keychain(), googleClientID: nil)
             Issue.record("expected the open to fail")
         } catch {
             let alert = StoreLauncher.alert(for: error)
@@ -48,6 +48,15 @@ struct StoreLauncherTests {
             let description = String(describing: error)
             #expect(!alert.message.contains(description) && !alert.information.contains(description))
         }
+    }
+
+    /// Plan call 11: a build without a client ID offers no Google sign-in.
+    @Test func noClientIDMeansNoGoogleClient() {
+        for missing in [nil, "", " "] as [String?] {
+            #expect(StoreLauncher.googleClient(clientID: missing) == nil)
+        }
+        let client = StoreLauncher.googleClient(clientID: "test-client.apps.googleusercontent.com")
+        #expect(client?.callbackScheme == "com.googleusercontent.apps.test-client")
     }
 
     @Test func newerSchemaKeepsItsAlert() {

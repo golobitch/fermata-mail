@@ -98,16 +98,11 @@ import Observation
         address.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Colours for new accounts, in the order they are handed out: the mock's three, then three
-    /// more that stay apart from them and from the accent.
-    static let accountPalette = ["#3B6FE0", "#F09A1A", "#5B2A86", "#2E8B57", "#C2410C", "#B03A78"]
-
     /// Mail only until CalDAV arrives (phase 4); agent access off (spec section 8).
     private func newAccount(_ address: String, among accounts: [Account]) -> Account {
-        let used = Set(accounts.map { $0.colorHex.uppercased() })
-        let colour = Self.accountPalette.first { !used.contains($0.uppercased()) } ?? Self.accountPalette[accounts.count % Self.accountPalette.count]
-        return Account(
+        Account(
             id: accountID, provider: .iCloud, serviceName: "iCloud", displayName: "iCloud", address: address,
-            colorHex: colour, syncsMail: true, syncsCalendar: false, agentRead: false, agentQueue: false)
+            colorHex: AccountsSettingsModel.newAccountColour(among: accounts), syncsMail: true, syncsCalendar: false,
+            agentRead: false, agentQueue: false)
     }
 }

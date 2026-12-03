@@ -33,6 +33,11 @@ nonisolated func iCloudAccount(_ address: String = "ana@icloud.test", colour: St
             colorHex: colour, syncsMail: true, syncsCalendar: false)
 }
 
+nonisolated func googleAccount(_ address: String = "ana@example.test", status: Account.SyncStatus = .ok) -> Account {
+    Account(id: UUID(), provider: .google, serviceName: "Google Workspace", displayName: "Example", address: address,
+            colorHex: "#3B6FE0", syncsMail: true, syncsCalendar: false, syncStatus: status)
+}
+
 /// Waits, in real time, until `condition` holds.
 func eventually(_ timeout: Duration = .seconds(5), _ condition: () async throws -> Bool) async rethrows -> Bool {
     let deadline = ContinuousClock.now + timeout
