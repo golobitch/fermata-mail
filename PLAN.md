@@ -16,7 +16,7 @@ This is the master plan: phases, tasks, the interfaces between them, and the che
 
 Do not start a phase until the one before passes its "Done when". The one exception so far: phase 3 started before phase 2's sign-off, at the owner's request (2026-12-03).
 
-Work outside the phases is done only at the owner's request and noted here. So far: the List only mail layout, with several rows selectable, and the Appearance settings pane that chooses it (spec sections 6 and 9), a small feature asked for on 2026-12-03 during phase 3. It has no step plan; its check is `scripts/check.sh` and snapshots of both layouts and the pane against `design/mock/MainCompact.dc.html` and `design/mock/Appearance.dc.html`.
+Work outside the phases is done only at the owner's request and noted here. So far: the List only mail layout, with several rows selectable, and the Appearance settings pane that chooses it (spec sections 6 and 9), a small feature asked for on 2026-12-03 during phase 3. It has no step plan; its check is `scripts/check.sh` and snapshots of both layouts and the pane against `design/mock/MainCompact.dc.html` and `design/mock/Appearance.dc.html`. Dark mode (spec section 13, GitHub issue 2), asked for on 2026-12-03 and built on the List only work, has its own step plan: [`docs/plans/dark-mode.md`](docs/plans/dark-mode.md).
 
 ## Global Constraints
 
