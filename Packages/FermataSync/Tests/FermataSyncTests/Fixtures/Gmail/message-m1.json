@@ -1,0 +1,29 @@
+{
+  "id": "m1",
+  "threadId": "t1",
+  "labelIds": ["IMPORTANT", "CATEGORY_PERSONAL", "INBOX", "STARRED"],
+  "snippet": "Ana&#39;s notes &amp; the &quot;draft&quot; agenda for Thursday",
+  "sizeEstimate": 6214,
+  "historyId": "990",
+  "internalDate": "1796000000000",
+  "payload": {
+    "partId": "",
+    "mimeType": "multipart/alternative",
+    "filename": "",
+    "headers": [
+      {"name": "Authentication-Results", "value": "mx.google.com; dkim=pass header.i=@example.test header.s=s1 header.b=AbCd; spf=pass (google.com: domain of ana@example.test designates 192.0.2.10 as permitted sender) smtp.mailfrom=ana@example.test; dmarc=pass (p=NONE sp=NONE dis=NONE) header.from=example.test"},
+      {"name": "From", "value": "Ana Novak <ana@example.test>"},
+      {"name": "To", "value": "Bo Kranjc <bo@example.test>, team@example.test"},
+      {"name": "Cc", "value": "\"Cene, Dora\" <dora@example.test>"},
+      {"name": "Reply-To", "value": "Team news <news@example.test>"},
+      {"name": "Subject", "value": "=?UTF-8?Q?Agenda_f=C3=BCr_Donnerstag?="},
+      {"name": "Date", "value": "Thu, 26 Nov 2026 08:00:00 +0100"},
+      {"name": "Message-ID", "value": "<m1@example.test>"},
+      {"name": "In-Reply-To", "value": "<m0@example.test>"},
+      {"name": "References", "value": "<root@example.test> <m0@example.test>"},
+      {"name": "List-Unsubscribe", "value": "<https://example.test/unsubscribe/1>, <mailto:leave@example.test>"},
+      {"name": "List-Unsubscribe-Post", "value": "List-Unsubscribe=One-Click"},
+      {"name": "List-Id", "value": "Team news <news.example.test>"}
+    ]
+  }
+}
