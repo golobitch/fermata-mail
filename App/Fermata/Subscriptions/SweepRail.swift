@@ -43,7 +43,7 @@ struct SweepRail: View {
         HStack(alignment: .top, spacing: 10) {
             Text("\(number)")
                 .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.onAccent)
                 .frame(width: 22, height: 22)
                 .background(Theme.accent, in: Circle())
             VStack(alignment: .leading, spacing: 0) {
@@ -61,7 +61,7 @@ struct SweepRail: View {
         .padding(.vertical, 8)
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white, in: RoundedRectangle(cornerRadius: 9))
+        .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 9))
         .overlay(RoundedRectangle(cornerRadius: 9).stroke(Theme.hairline))
     }
 }

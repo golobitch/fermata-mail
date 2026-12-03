@@ -64,7 +64,7 @@ struct CalendarScreen: View {
                             .padding(.horizontal, 12)
                             .frame(height: 24)
                             .background {
-                                if isOn { RoundedRectangle(cornerRadius: 6).fill(.white).shadow(color: .black.opacity(0.12), radius: 1, y: 1) }
+                                if isOn { RoundedRectangle(cornerRadius: 6).fill(Theme.segmentPill).shadow(color: Theme.segmentShadow, radius: 1, y: 1) }
                             }
                     }
                     .buttonStyle(.plain)

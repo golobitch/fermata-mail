@@ -66,8 +66,8 @@ final class MessageCellView: NSTableCellView {
 
     private func applyColours() {
         let selected = backgroundStyle == .emphasized
-        let primary: NSColor = selected ? .white : NSColor(hex: "#1D1D1F")
-        let secondary: NSColor = selected ? .white : NSColor(hex: "#5E5E63")
+        let primary: NSColor = selected ? .palette(.onAccent) : .palette(.text)
+        let secondary: NSColor = selected ? .palette(.onAccent) : .palette(.secondary)
         sender.textColor = primary
         subject.textColor = primary
         account.textColor = secondary
@@ -87,7 +87,7 @@ final class MessageCellView: NSTableCellView {
         // List only lines its dates up at the right edge, in tabular figures.
         time.alignment = mailLayout == .list ? .right : .natural
         time.font = mailLayout == .list ? .monospacedDigitSystemFont(ofSize: 11, weight: .regular) : .systemFont(ofSize: 11)
-        dot.layer?.backgroundColor = (item?.isUnread == true ? (selected ? NSColor.white : NSColor(hex: "#0A7C86")) : .clear).cgColor
+        dot.layer?.backgroundColor = (item?.isUnread == true ? NSColor.palette(selected ? .onAccent : .accentText) : .clear).cgColor
         dateChip.isSelectedRow = selected
         fileChip.isSelectedRow = selected
     }
@@ -176,7 +176,7 @@ final class ChipView: NSView {
         didSet { label.stringValue = text ?? "" }
     }
     var isSelectedRow = false {
-        didSet { layer?.backgroundColor = (isSelectedRow ? NSColor.white : NSColor(hex: "#F0F0F3")).cgColor }
+        didSet { layer?.backgroundColor = NSColor.palette(isSelectedRow ? .chipOnSelection : .field).cgColor }
     }
 
     var fittingWidth: CGFloat { 7 + 12 + 4 + MessageCellView.textWidth(label) + 7 }
@@ -188,12 +188,12 @@ final class ChipView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = 5
-        layer?.backgroundColor = NSColor(hex: "#F0F0F3").cgColor
+        layer?.backgroundColor = NSColor.palette(.field).cgColor
         // A palette colour, not a template tint: a selected row's emphasised style would turn a template white.
         let configuration = NSImage.SymbolConfiguration(pointSize: 10, weight: .semibold)
-            .applying(.init(paletteColors: [NSColor(hex: "#1D1D1F")]))
+            .applying(.init(paletteColors: [.palette(.text)]))
         icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(configuration)
-        label.textColor = NSColor(hex: "#1D1D1F")
+        label.textColor = .palette(.text)
         addSubview(icon)
         addSubview(label)
     }
@@ -217,7 +217,7 @@ final class GroupCellView: NSTableCellView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         identifier = Self.identifier
-        title.textColor = NSColor(hex: "#5E5E63")
+        title.textColor = .palette(.secondary)
         addSubview(title)
     }
 

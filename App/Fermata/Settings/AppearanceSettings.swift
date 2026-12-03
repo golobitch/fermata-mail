@@ -42,7 +42,7 @@ private struct LayoutCard: View {
             VStack(alignment: .leading, spacing: 12) {
                 LayoutDrawing(layout: layout)
                     .frame(height: 168)
-                    .background(.white)
+                    .background(Theme.content)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.sidebarBorder))
                 HStack(alignment: .top, spacing: 10) {
@@ -58,8 +58,8 @@ private struct LayoutCard: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(isChosen ? Theme.accent : Theme.hairline, lineWidth: 2))
+            .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(isChosen ? Theme.accentText : Theme.hairline, lineWidth: 2))
             .contentShape(RoundedRectangle(cornerRadius: 12))
         }
         .buttonStyle(.plain)
@@ -76,8 +76,8 @@ private struct RadioMark: View {
 
     var body: some View {
         Circle()
-            .fill(.white)
-            .overlay(Circle().strokeBorder(isOn ? Theme.accent : Color(hex: "#8E8E96"), lineWidth: isOn ? 5 : 1.5))
+            .fill(Theme.elevated)
+            .overlay(Circle().strokeBorder(isOn ? Theme.accentText : Theme.ring, lineWidth: isOn ? 5 : 1.5))
             .frame(width: 16, height: 16)
     }
 }
@@ -87,10 +87,10 @@ private struct RadioMark: View {
 private struct LayoutDrawing: View {
     let layout: MailLayout
 
-    private static let strong = Color(hex: "#5E5E63")
-    private static let mid = Color(hex: "#B9B9C0")
-    private static let faint = Color(hex: "#C9C9D0")
-    private static let soft = Color(hex: "#DCDCE1")
+    private static let strong = Theme.secondary
+    private static let mid = Theme.sketchMid
+    private static let faint = Theme.sketchFaint
+    private static let soft = Theme.sketchSoft
     private static let subjects: [CGFloat] = [0.22, 0.26, 0.18, 0.24, 0.30, 0.20, 0.27, 0.16, 0.23, 0.25]
 
     var body: some View {
@@ -132,9 +132,9 @@ private struct LayoutDrawing: View {
             ForEach(0..<4, id: \.self) { index in
                 let on = index == 0
                 VStack(alignment: .leading, spacing: 4) {
-                    Bar(fraction: 0.45, color: on ? .white : Self.strong)
-                    Bar(fraction: 0.8, color: on ? .white : Self.mid)
-                    Bar(fraction: 0.95, color: on ? .white : Self.soft)
+                    Bar(fraction: 0.45, color: on ? Theme.onAccent : Self.strong)
+                    Bar(fraction: 0.8, color: on ? Theme.onAccent : Self.mid)
+                    Bar(fraction: 0.95, color: on ? Theme.onAccent : Self.soft)
                 }
                 .padding(.top, 6)
                 .padding(.horizontal, 6)
@@ -152,7 +152,7 @@ private struct LayoutDrawing: View {
             Bar(fraction: 0.5, height: 6, color: Self.strong)
             Bar(fraction: 0.3, color: Self.faint)
             RoundedRectangle(cornerRadius: 5)
-                .fill(Color(hex: "#E4F2F3"))
+                .fill(Theme.accentTint)
                 .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.sidebarBorder))
                 .frame(height: 34)
                 .padding(.vertical, 4)
@@ -182,7 +182,7 @@ private struct LayoutDrawing: View {
         VStack(alignment: .leading, spacing: 6) {
             Bar(fraction: 0.55, color: Self.mid)
             RoundedRectangle(cornerRadius: 4)
-                .fill(.white)
+                .fill(Theme.elevated)
                 .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.hairline))
                 .frame(height: 16)
             Bar(fraction: 0.8, color: Self.soft)
@@ -204,10 +204,10 @@ private struct LayoutDrawing: View {
             GeometryReader { proxy in
                 let inner = max(0, proxy.size.width - 12)
                 HStack(spacing: 6) {
-                    capsule(isOn ? .white : LayoutDrawing.strong).frame(width: inner * 0.15)
-                    capsule(isOn ? .white : LayoutDrawing.mid).frame(width: inner * subject)
-                    capsule(isOn ? .white : LayoutDrawing.soft)
-                    capsule(isOn ? .white : LayoutDrawing.soft).frame(width: inner * 0.08)
+                    capsule(isOn ? Theme.onAccent : LayoutDrawing.strong).frame(width: inner * 0.15)
+                    capsule(isOn ? Theme.onAccent : LayoutDrawing.mid).frame(width: inner * subject)
+                    capsule(isOn ? Theme.onAccent : LayoutDrawing.soft)
+                    capsule(isOn ? Theme.onAccent : LayoutDrawing.soft).frame(width: inner * 0.08)
                 }
                 .padding(.horizontal, 6)
                 .frame(height: 13)

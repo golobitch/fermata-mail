@@ -56,7 +56,7 @@ struct AccountsSettings: View {
                     }
                     Rectangle().fill(Theme.hairline).frame(height: 1)
                     let local = AccountsSettingsModel.localRow
-                    row(colorHex: "#5E5E63", label: local.label, meta: local.meta, status: local.status) {
+                    row(colorHex: AccountColours.unknown, label: local.label, meta: local.meta, status: local.status) {
                         Toggle("Calendar", isOn: .constant(true)).toggleStyle(.checkbox).disabled(true)
                     }
                 }
@@ -90,7 +90,7 @@ struct AccountsSettings: View {
                             .padding(.vertical, 8)
                             .padding(.horizontal, 12)
                             .frame(minHeight: 60)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 10))
+                            .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 10))
                             .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.hairline))
                         }
                         .buttonStyle(.plain)
@@ -100,7 +100,7 @@ struct AccountsSettings: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 12) {
-                Image(systemName: "checkmark.shield").font(.system(size: 15)).foregroundStyle(Theme.accent)
+                Image(systemName: "checkmark.shield").font(.system(size: 15)).foregroundStyle(Theme.accentText)
                 Text("Mail and events sync straight between your provider and this Mac. Sign-in tokens live in the macOS Keychain, and nothing passes through a Fermata server.")
                     .font(.system(size: 12)).foregroundStyle(Theme.toolbarIcon)
                     .fixedSize(horizontal: false, vertical: true)

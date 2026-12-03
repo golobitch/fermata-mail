@@ -46,7 +46,7 @@ struct InviteCard: View {
                     Button(propose) {}
                         .buttonStyle(.plain)
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Theme.accent)
+                        .foregroundStyle(Theme.accentText)
                         .padding(.horizontal, 8)
                         .frame(height: 28)
                 }
@@ -112,8 +112,8 @@ private struct TimelineBlockView: View {
                 .background(tint.background, in: RoundedRectangle(cornerRadius: 6))
         case .invite:
             label("This invite", weight: .semibold, colour: Theme.text)
-                .background(.white, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.accent, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+                .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.accentText, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
         case .free(let text):
             label(text, weight: .regular, colour: Theme.secondary)
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.dashed, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
@@ -158,7 +158,7 @@ struct AccentButton: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Theme.onAccent)
                 .padding(.horizontal, 14)
                 .frame(height: height)
                 .background(Theme.accent, in: RoundedRectangle(cornerRadius: 7))
@@ -181,7 +181,7 @@ struct OutlineButton: View {
                 .foregroundStyle(Theme.text)
                 .padding(.horizontal, 12)
                 .frame(height: height)
-                .background(.white, in: RoundedRectangle(cornerRadius: 7))
+                .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 7))
                 .overlay(RoundedRectangle(cornerRadius: 7).stroke(Theme.control))
         }
         .buttonStyle(.plain)

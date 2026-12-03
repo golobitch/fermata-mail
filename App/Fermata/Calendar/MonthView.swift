@@ -28,7 +28,7 @@ struct MonthView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(AppFormat.format(day.date, "d", calendar))
                             .font(.system(size: 13, weight: day.isToday ? .bold : .regular))
-                            .foregroundStyle(day.isToday ? Theme.accent : month.contains(day.date) ? Theme.text : Theme.secondary)
+                            .foregroundStyle(day.isToday ? Theme.accentText : month.contains(day.date) ? Theme.text : Theme.secondary)
                         ForEach(titles.prefix(2), id: \.self) { title in
                             Text(title).font(.system(size: 11)).lineLimit(1)
                         }
@@ -39,7 +39,7 @@ struct MonthView: View {
                     }
                     .padding(6)
                     .frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
-                    .border(Color(hex: "#E9E9ED"), width: 0.5)
+                    .border(Theme.hourLine, width: 0.5)
                 }
             }
             Spacer(minLength: 0)

@@ -97,7 +97,7 @@ struct ComposeEditor: NSViewRepresentable {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineHeightMultiple = 1.2
         paragraph.paragraphSpacing = 12
-        return [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor(hex: "#1D1D1F"), .paragraphStyle: paragraph]
+        return [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.palette(.text), .paragraphStyle: paragraph]
     }
 
     /// The paragraphs before the block, the free-times block, then the rest; a store draft

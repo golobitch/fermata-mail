@@ -9,7 +9,6 @@ struct TimeGrid: View {
     let columns: [DayColumn]
 
     private static let gutter: CGFloat = 52
-    private static let hourLine = Color(hex: "#E9E9ED")
 
     var body: some View {
         VStack(spacing: 0) {
@@ -39,7 +38,7 @@ struct TimeGrid: View {
                         Text(AppFormat.weekday(column.date, model.calendar)).font(.system(size: 12)).foregroundStyle(Theme.secondary)
                         Text(AppFormat.format(column.date, "d", model.calendar))
                             .font(.system(size: 15, weight: .semibold))
-                            .foregroundStyle(column.isToday ? .white : Theme.text)
+                            .foregroundStyle(column.isToday ? Theme.onAccent : Theme.text)
                             .frame(minWidth: 26, minHeight: 26)
                             .background(column.isToday ? Theme.accent : .clear, in: Capsule())
                     }
@@ -58,7 +57,7 @@ struct TimeGrid: View {
                 .padding(.horizontal, 8)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
                 .frame(height: 84, alignment: .top)
-                .overlay(alignment: .leading) { Rectangle().fill(Self.hourLine).frame(width: 1) }
+                .overlay(alignment: .leading) { Rectangle().fill(Theme.hourLine).frame(width: 1) }
             }
         }
     }
@@ -82,9 +81,9 @@ struct TimeGrid: View {
     private func dayColumn(_ column: DayColumn) -> some View {
         GeometryReader { proxy in
             ZStack(alignment: .topLeading) {
-                (column.isWeekend ? Color(.sRGB, red: 236 / 255, green: 236 / 255, blue: 238 / 255, opacity: 0.45) : .clear)
+                (column.isWeekend ? Theme.weekend : .clear)
                 ForEach(0..<24, id: \.self) { hour in
-                    Rectangle().fill(Self.hourLine).frame(height: 1).offset(y: CGFloat(hour * 60))
+                    Rectangle().fill(Theme.hourLine).frame(height: 1).offset(y: CGFloat(hour * 60))
                 }
                 ForEach(column.events) { event in
                     let usable = proxy.size.width - 8
@@ -102,7 +101,7 @@ struct TimeGrid: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .overlay(alignment: .leading) { Rectangle().fill(Self.hourLine).frame(width: 1) }
+        .overlay(alignment: .leading) { Rectangle().fill(Theme.hourLine).frame(width: 1) }
     }
 }
 
@@ -131,8 +130,8 @@ private struct EventBlock: View {
             .overlay { border }
             .overlay {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: 6).inset(by: -2).stroke(.white, lineWidth: 2)
-                    RoundedRectangle(cornerRadius: 8).inset(by: -4).stroke(Theme.accent, lineWidth: 2)
+                    RoundedRectangle(cornerRadius: 6).inset(by: -2).stroke(Theme.content, lineWidth: 2)
+                    RoundedRectangle(cornerRadius: 8).inset(by: -4).stroke(Theme.accentText, lineWidth: 2)
                 }
             }
             .contentShape(Rectangle())
@@ -143,16 +142,16 @@ private struct EventBlock: View {
     private var colours: (background: Color, text: Color) {
         switch event.style {
         case .calendar(let hex): Theme.eventTint(hex)
-        case .invite, .suggestion: (.white, Theme.text)
+        case .invite, .suggestion: (Theme.elevated, Theme.text)
         }
     }
 
     @ViewBuilder private var border: some View {
         switch event.style {
         case .invite:
-            RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.accent, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+            RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.accentText, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
         case .suggestion:
-            RoundedRectangle(cornerRadius: 6).strokeBorder(Color(hex: "#8E8E96"), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.ring, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
         case .calendar:
             EmptyView()
         }

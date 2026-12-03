@@ -131,7 +131,7 @@ struct ReadingPane: View {
                 Text(pane.initials)
                     .font(.system(size: 12, weight: .semibold))
                     .frame(width: 36, height: 36)
-                    .background(Color(hex: "#E4E4EA"), in: Circle())
+                    .background(Theme.avatar, in: Circle())
                 VStack(alignment: .leading, spacing: 0) {
                     Text(pane.senderName).font(.system(size: 13, weight: .semibold))
                     Text(pane.recipientsLine).font(.system(size: 12)).foregroundStyle(Theme.secondary)
@@ -154,7 +154,7 @@ struct ReadingPane: View {
                         .font(.system(size: 12))
                         .padding(.horizontal, 10)
                         .frame(height: 26)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 6))
+                        .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 6))
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.control))
                 }
                 .buttonStyle(.plain)

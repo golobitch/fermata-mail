@@ -176,7 +176,7 @@ struct FilterChip: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 12, weight: isOn ? .semibold : .regular))
-                .foregroundStyle(isOn ? .white : Theme.text)
+                .foregroundStyle(isOn ? Theme.content : Theme.text)
                 .padding(.horizontal, 10)
                 .frame(height: 24)
                 .background(isOn ? Theme.text : Theme.field, in: Capsule())

@@ -26,7 +26,7 @@ struct ApprovalReviewPane: View {
 
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "checkmark.shield").font(.system(size: 15)).foregroundStyle(Theme.accent)
+                    Image(systemName: "checkmark.shield").font(.system(size: 15)).foregroundStyle(Theme.accentText)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("An agent wrote this, not you.").font(.system(size: 13, weight: .semibold))
                         Text("It stays a draft until you approve it here. No agent, and no text inside an email, can press this button for you.")
@@ -133,6 +133,6 @@ extension Theme {
     /// The colour of the account whose From label is "Work — Google Workspace".
     static func accountColour(named label: String, in model: AppModel) -> Color {
         let name = label.components(separatedBy: " — ").first ?? label
-        return Color(hex: model.accounts.first { $0.displayName == name }?.colorHex ?? "#5E5E63")
+        return Color(hex: model.accounts.first { $0.displayName == name }?.colorHex ?? AccountColours.unknown)
     }
 }

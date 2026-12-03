@@ -16,7 +16,7 @@ struct ComposeWindow: View {
             if let compose {
                 content(compose)
             } else {
-                Color.white
+                Theme.content
             }
         }
         .onAppear {
@@ -44,7 +44,7 @@ struct ComposeWindow: View {
                     } label: { discardLabel }
                     .buttonStyle(.plain)
                     if let problem = compose.sendProblem {
-                        Text(problem).font(Theme.label).foregroundStyle(Color(hex: "#B3261E"))
+                        Text(problem).font(Theme.label).foregroundStyle(Theme.errorText)
                     }
                     Button {
                         if compose.send() { dismiss() }
@@ -81,7 +81,7 @@ struct ComposeWindow: View {
             .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         }
         .foregroundStyle(Theme.text)
-        .background(.white)
+        .background(Theme.content)
         .dropDestination(for: URL.self) { urls, _ in
             guard compose.isStoreDraft else { return false }
             for url in urls where url.isFileURL { try? compose.attach(url) }
@@ -113,7 +113,7 @@ struct ComposeWindow: View {
                 }
             }
             if let warning = compose.sizeWarning {
-                Text(warning).font(Theme.label).foregroundStyle(Color(hex: "#B3261E"))
+                Text(warning).font(Theme.label).foregroundStyle(Theme.errorText)
             }
         }
         .padding(.horizontal, 20)
@@ -137,7 +137,7 @@ struct ComposeWindow: View {
     private var sendLabel: some View {
         Label("Send", systemImage: "paperplane")
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.onAccent)
             .padding(.horizontal, 14)
             .frame(height: 28)
             .background(Theme.accent, in: RoundedRectangle(cornerRadius: 7))
@@ -150,7 +150,7 @@ struct ComposeWindow: View {
                 .foregroundStyle(Theme.text)
                 .padding(.horizontal, 10)
                 .frame(height: 28)
-                .background(isOn ? Color(hex: "#E4E4EA") : .white, in: RoundedRectangle(cornerRadius: 7))
+                .background(isOn ? Theme.pressed : Theme.elevated, in: RoundedRectangle(cornerRadius: 7))
                 .overlay(RoundedRectangle(cornerRadius: 7).stroke(isOn ? Theme.dashed : Theme.control))
         }
         .buttonStyle(.plain)

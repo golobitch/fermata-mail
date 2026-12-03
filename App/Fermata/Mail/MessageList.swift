@@ -47,7 +47,7 @@ struct MessageList: NSViewRepresentable {
         table.doubleAction = #selector(Coordinator.openClickedRow(_:))
         table.headerView = nil
         table.style = .plain
-        table.backgroundColor = .white
+        table.backgroundColor = .palette(.content)
         table.intercellSpacing = .zero
         table.floatsGroupRows = false
         table.allowsEmptySelection = true
@@ -171,7 +171,7 @@ struct MessageList: NSViewRepresentable {
         func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
             if case .group = rows[row] {
                 let view = NSTableRowView()
-                view.backgroundColor = .white
+                view.backgroundColor = .palette(.content)
                 return view
             }
             let view = MessageRowView()

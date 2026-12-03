@@ -77,7 +77,7 @@ struct AttachmentChips: View {
                         }
                     }
                 }
-                if let problem { Text(problem).font(Theme.label).foregroundStyle(Color(hex: "#B3261E")) }
+                if let problem { Text(problem).font(Theme.label).foregroundStyle(Theme.errorText) }
             }
         }
     }
