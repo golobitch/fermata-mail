@@ -50,7 +50,7 @@ struct OutboxStoreTests {
         try store.markFailed(failed.id, reason: Self.refused)
 
         #expect(try store.nextRunnable(account: account.id, now: Self.now)?.id == ready.id)
-        try store.approve(waiting.id, at: Self.now)
+        try store.approve(waiting.id, at: Self.now, sendDelay: Policy.defaultSendDelay)
         #expect(try store.nextRunnable(account: account.id, now: Self.now)?.id == waiting.id)
         try store.markDone(waiting.id)
         #expect(try store.nextRunnable(account: account.id, now: Self.now.addingTimeInterval(60))?.id == later.id)

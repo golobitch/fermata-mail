@@ -20,11 +20,14 @@ public struct MailSnapshot: Sendable, Equatable {
     /// Sends still queued after `stalledAfterAttempts` failed tries (final review I3).
     public var stalledSends: [OutboxAction]
     public static let stalledAfterAttempts = 3
+    /// Send delay: every send not yet done or failed, the person's own or approved, with its
+    /// draft, in the order they fall due, then queue order.
+    public var waitingSends: [WaitingSendRecord]
 
     public init(
         accounts: [Account], mailboxes: [Mailbox], threads: [MailThread], messages: [Message],
         bodiedMessageIDs: Set<Message.ID>, attachments: [Attachment], snoozes: [Snooze], failedActions: [OutboxAction] = [],
-        remoteContentSenders: Set<String> = [], stalledSends: [OutboxAction] = []
+        remoteContentSenders: Set<String> = [], stalledSends: [OutboxAction] = [], waitingSends: [WaitingSendRecord] = []
     ) {
         self.accounts = accounts
         self.mailboxes = mailboxes
@@ -36,6 +39,18 @@ public struct MailSnapshot: Sendable, Equatable {
         self.failedActions = failedActions
         self.remoteContentSenders = remoteContentSenders
         self.stalledSends = stalledSends
+        self.waitingSends = waitingSends
+    }
+}
+
+/// A send queued or running, with its draft: `nil` when the draft is gone, which fails the send.
+public struct WaitingSendRecord: Sendable, Equatable {
+    public let action: OutboxAction
+    public let draft: Draft?
+
+    public init(action: OutboxAction, draft: Draft?) {
+        self.action = action
+        self.draft = draft
     }
 }
 
@@ -483,6 +498,20 @@ public struct MailStore: Sendable {
             stalledSends: try OutboxRecord
                 .filter(Column("state") == "queued" && Column("attempts") >= MailSnapshot.stalledAfterAttempts)
                 .order(Column("position")).fetchAll(db).map(\.model)
-                .filter { if case .send = $0.kind { true } else { false } })
+                .filter { if case .send = $0.kind { true } else { false } },
+            waitingSends: try waitingSends(db))
+    }
+
+    private static func waitingSends(_ db: Database) throws -> [WaitingSendRecord] {
+        // A send with no time is due at once: SQLite puts NULL first.
+        try OutboxRecord
+            .filter(Column("state") == "queued" || Column("state") == "running")
+            .filter(Column("needs_approval") == false || Column("approved_at") != nil)
+            .order(Column("not_before"), Column("position"))
+            .fetchAll(db)
+            .compactMap { record in
+                guard case .send(let draftID) = record.kind else { return nil }
+                return WaitingSendRecord(action: record.model, draft: try DraftRecord.fetchOne(db, key: draftID)?.model)
+            }
     }
 }
