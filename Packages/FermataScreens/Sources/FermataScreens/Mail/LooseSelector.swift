@@ -23,7 +23,11 @@ nonisolated struct LooseSelector {
         /// `classes` and `id` are the attributes' values, decoded.
         init(name: String, classes: String?, id: String?) {
             self.name = LooseSelector.lowercased(name)
-            self.classes = (classes ?? "").split(whereSeparator: { " \t\n\r\u{0C}".contains($0) }).map { LooseSelector.lowercased(String($0)) }
+            // Split at HTML's whitespace by code point: CR LF is whitespace twice over, and a space
+            // with a combining mark after it is still a space (DM5 fix round 3).
+            self.classes = (classes ?? "").unicodeScalars.split(whereSeparator: LooseSelector.isSpace).map {
+                LooseSelector.lowercased(String(String.UnicodeScalarView($0)))
+            }
             self.id = id.map(LooseSelector.lowercased)
         }
     }
@@ -35,9 +39,12 @@ nonisolated struct LooseSelector {
         /// Holds something CSS can't read as a selector, so it may be any element.
         var anything = false
 
+        /// Names compared by code point, as the browser compares them, not by Swift's canonical
+        /// equivalence.
         func matches(_ element: Element) -> Bool {
-            anything || ((type.map { $0 == element.name } ?? true)
-                && classes.allSatisfy(element.classes.contains) && ids.allSatisfy { $0 == element.id })
+            anything || ((type.map { CSSText.same($0, element.name) } ?? true)
+                && classes.allSatisfy { name in element.classes.contains { CSSText.same($0, name) } }
+                && ids.allSatisfy { id in element.id.map { CSSText.same($0, id) } ?? false })
         }
     }
 
@@ -227,10 +234,11 @@ nonisolated struct LooseSelector {
         if character.isEscape { return true }
         guard character.delimits else { return false }
         let scalar = character.scalar
-        return scalar.isASCII ? (scalar.properties.isAlphabetic || ("0"..."9").contains(scalar) || scalar == "-" || scalar == "_") : true
+        return scalar.isASCII ? (("a"..."z").contains(scalar) || ("A"..."Z").contains(scalar) || ("0"..."9").contains(scalar) || scalar == "-"
+            || scalar == "_") : true
     }
 
-    private static func isSpace(_ scalar: Unicode.Scalar) -> Bool { " \t\n\r\u{0C}".unicodeScalars.contains(scalar) }
+    fileprivate static func isSpace(_ scalar: Unicode.Scalar) -> Bool { " \t\n\r\u{0C}".unicodeScalars.contains(scalar) }
 
     private static func starts(_ characters: ArraySlice<CSSText.Character>, with text: String) -> Bool {
         let scalars = Array(text.unicodeScalars)

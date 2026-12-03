@@ -161,7 +161,15 @@ struct BodyDarkeningTests {
         let bodies = try darkened.map { ($0, try BodyFixtures.stored($0)) } + (Self.hostileColours + Self.hostileHighlights).map { ($0, $0) }
         for (name, html) in bodies {
             #expect(BodyLookRule.look(ofSanitisedHTML: html) == .darkened, "\(name)")
-            let check = TextContrastCheck(darkenedBody: try #require(BodyDarkening.darkened(html), "\(name)"))
+            guard let darkenedBody = BodyDarkening.darkened(html) else {
+                // Round 3: only a body whose colours darkening can't read by CSS's rules is shown in
+                // its own colours, on the light page.
+                #expect(Self.hostileColoursShownInOwnColours.contains(html), "\(name) gave no darkened document")
+                #expect(BodyDrawing(ofSanitisedHTML: html, in: .dark) == .ownColours, "\(name)")
+                continue
+            }
+            #expect(!Self.hostileColoursShownInOwnColours.contains(html), "\(name) was darkened")
+            let check = TextContrastCheck(darkenedBody: darkenedBody)
             #expect(!check.runs.isEmpty, "\(name) has text")
             for run in check.runs where run.ratio < 4.5 {
                 Issue.record("\(name): “\(run.text)” in \(run.colour.cssHex) on \(run.backdrop.cssHex), \(run.ratio)")
@@ -194,6 +202,23 @@ struct BodyDarkeningTests {
         #"<p style="-webkit-text-fill-color:#111;-webkit-text-fill-color:junk">Minutes attached.</p>"#,
         #"<p>Due <span style="background-color:#FCE8B2;background:junk">on <b>Friday</b></span>.</p>"#,
         #"<style>p.note{color:#000;color:junk}</style><p class="note">Minutes attached.</p>"#,
+        // Round 3: CSS reads CR LF, CR and FF as LF and as whitespace, and nothing else: not VT,
+        // not a no-break space.
+        #"<div style="background:#ffffff&#13;&#10;none">Minutes attached.</div>"#,
+        #"<div style="background:#ffffff&#12;none">Minutes attached.</div>"#,
+        #"<p style="color:#000;color:light-dark(#fff&#11;,#fff)">Minutes attached.</p>"#,
+        "<div style=\"\u{A0}color:#000;background:#fff\">Minutes attached.</div>",
+    ] + hostileColoursShownInOwnColours
+
+    /// Round 3: colours and backgrounds that hold a character outside ASCII, which CSS reads by
+    /// ASCII rules where Swift's strings don't: a fullwidth digit is no hex digit and the Kelvin
+    /// sign no "k". Darkening can't be sure what the browser keeps, so each is shown in its own
+    /// colours.
+    static let hostileColoursShownInOwnColours = [
+        #"<p style="color:#000;color:#ＦＦＦ">Minutes attached.</p>"#,
+        "<p style=\"color:#000;color:pin\u{212A}\">Minutes attached.</p>",
+        #"<style>p{color:#000;color:#ＦＦＦ}</style><p>Minutes attached.</p>"#,
+        #"<div style="background:#fff;background:#０００">Minutes attached.</div>"#,
     ]
 
     /// I1: invented bodies with a highlight a sender's rule paints, and text inside it that sets
@@ -213,6 +238,8 @@ struct BodyDarkeningTests {
         ##"<style>span.hl{background:#FCE8B2}</style><p>See <span class="hl"><font color="#555">the agenda</font></span>.</p>"##,
         #"<style>mark.x{background:#14213D}</style><p><mark class="x">Due <a href="https://example.test/">today</a></mark>.</p>"#,
         #"<style>span.a{background:#14213D} span.b{background:#FCE8B2}</style><p><span class="a">Due <span class="b">on <a href="https://example.test/">Friday</a></span></span>.</p>"#,
+        // Round 3: HTML splits a class list at CR and LF too.
+        "<style>span.hl{background:#FCE8B2}</style><p>Please <span class=\"x\r\nhl\">see <i style=\"color:#555\">this</i></span>.</p>",
     ]
 
     /// I1: a sender's selector is read loosely, and never says no where the browser could pick the
@@ -590,6 +617,62 @@ struct BodyDarkeningTests {
         }
     }
 
+    /// Round 3: a colour or background is judged by CSS's own rules, which go by code points and
+    /// ASCII: ASCII case, ASCII hex digits, and CR LF, CR and FF read as LF. A value holding
+    /// anything outside ASCII is one darkening can't be sure of.
+    @Test func cssValuesAreReadByASCIIRules() {
+        func validity(_ attribute: String) -> [CSSValidity] {
+            CSS.declarations(attribute: attribute).map(CSSValues.validity)
+        }
+        #expect(validity("color:#ＦＦＦ") == [.unknown])
+        #expect(validity("color:pin\u{212A}") == [.unknown])
+        #expect(validity("background:#０００") == [.unknown])
+        #expect(validity("background:#fff\u{A0}") == [.unknown])
+        #expect(validity("color:#FFF;color:PINK") == [.valid, .valid])
+        #expect(validity("background:#ffffff&#13;&#10;none;background:#ffffff&#13;none;background:#ffffff&#12;none")
+            == [.valid, .valid, .valid])
+        #expect(validity("color:light-dark(#fff&#11;,#fff)") == [.invalid])
+        #expect(validity("color:rgb(0,0,0&#11;)") != [.valid])
+        #expect(validity("background:url(a&#11;b)") != [.valid])
+
+        // The same rules wherever darkening reads or writes a value.
+        // (Held apart from `#expect`, whose expansion can't quote a quote with a combining mark.)
+        let lessThan = "color:#fff<\u{338}"
+        let quote = "color:#fff\"\u{301}"
+        #expect(!BodyDarkening.isInert(lessThan))
+        #expect(!BodyDarkening.isInert(quote))
+        #expect(SanitisedHTML.editing("<p>", [("style", quote)]) == nil)
+        #expect(Painted.browserLegacyColour("blac\u{212A}")?.cssHex == "#B0AC00")
+        #expect(Painted.browserLegacyColour("#ＦＦＦ")?.cssHex == "#000000")
+        #expect(LooseSelector.Element(name: "span", classes: "x\r\nhl", id: nil).classes == ["x", "hl"])
+        #expect(LooseSelector.Element(name: "span", classes: "hl \u{301}x", id: nil).classes == ["hl", "\u{301}x"])
+        // A sheet's rule whose prelude starts with a no-break space is a style rule the browser
+        // drops, not an `@media` rule.
+        #expect(CSS.outline(of: "\u{A0}@media all{p{color:red}}") == ["rule \u{A0}@media all"])
+        // A style's leading no-break space is part of its first property's name, and stays.
+        let nbsp = "<div style=\"\u{A0}color:#000;background:#fff\">a</div>"
+        #expect(BodyDarkening.darkened(nbsp).map { Array($0.utf8) } == Array("<div style=\"\u{A0}color:#000\">a</div>".utf8))
+        // "<ſvg" is text to the browser, not foreign content.
+        #expect(BodyDarkening.darkened("<p style=\"color:#000\">a <\u{17F}vg b</p>") != nil)
+    }
+
+    /// Round 3: the check that reads what darkening wrote compares code points, as HTML does, not
+    /// Swift's canonical equivalence: "é" is not "e" and a combining acute, nor U+037E ";".
+    @Test func theCheckComparesCodePoints() {
+        #expect(!HTMLTokens.keepsMarkup("<p>caf\u{E9}</p>", "<p>cafe\u{301}</p>"))
+        #expect(!HTMLTokens.keepsMarkup(#"<p title="a;b">x</p>"#, "<p title=\"a\u{37E}b\">x</p>"))
+        #expect(!HTMLTokens.keepsMarkup("<p \u{E9}=1 e\u{301}=2>x</p>", "<p \u{E9}=1>x</p>"))
+        #expect(HTMLTokens.keepsMarkup("<p \u{E9}=1 \u{E9}=2>x</p>", "<p \u{E9}=1>x</p>"))
+    }
+
+    /// Round 3: an end tag closes an element of the same name in code points. `</xe\u{301}>`
+    /// doesn't close `<xé>`, so the text after it is still on the highlight a rule paints `xé`.
+    @Test func anEndTagClosesOnlyTheElementItNames() throws {
+        let html = "<style>x\u{E9}{background:#ffff00}</style><p><x\u{E9}>a</xe\u{301}><b style=\"color:#000\">b</b></x\u{E9}></p>"
+        let darkened = try #require(BodyDarkening.darkened(html))
+        #expect(darkened.contains(#"<b style="color:inherit !important">b</b>"#), "\(darkened)")
+    }
+
     /// Every colour written in `html`'s style attributes and colour attributes, in order.
     static func colours(in html: String) -> [RGBA] {
         html.matches(of: /(?:color:|color=")(#[0-9A-Fa-f]{6})/).compactMap { RGBA(css: String($0.1)) }
@@ -663,7 +746,7 @@ struct TextContrastCheck {
                                   fill: fill?.value, fillImportant: fill?.important ?? false, background: Self.background(declarations)))
                 if let background = Self.background(declarations) {
                     let backdrop = background.flattened(onto: Self.page)
-                    let painted = [fill, colour].compactMap { $0 }.first { $0.value.lowercased() != "currentcolor" }
+                    let painted = [fill, colour].compactMap { $0 }.first { Self.ascii($0.value) != "currentcolor" }
                     let shown = painted.flatMap { Self.value($0.value) }.flatMap { value -> RGBA? in
                         if case .colour(let colour) = value { return colour }
                         return nil
@@ -686,9 +769,9 @@ struct TextContrastCheck {
             }
             record(rest[..<tag.range.lowerBound], in: open.last!)
             rest = rest[tag.range.upperBound...]
-            let name = tag.2.lowercased()
+            let name = Self.ascii(String(tag.2))
             if !tag.1.isEmpty {
-                if let index = open.lastIndex(where: { $0.name == name }), index > 0 { open.removeSubrange(index...) }
+                if let index = open.lastIndex(where: { $0.name.utf8.elementsEqual(name.utf8) }), index > 0 { open.removeSubrange(index...) }
                 continue
             }
             let element = Self.element(name, attributes: Self.attributes(String(tag.3)), in: open, rules: rules)
@@ -706,8 +789,8 @@ struct TextContrastCheck {
 
     private static func element(_ name: String, attributes: [String: String], in open: [Element], rules: [Rule]) -> Element {
         let parent = open.last!
-        let style = declarations(attributes["style"] ?? "")
-        let classes = Set((attributes["class"] ?? "").split(whereSeparator: \.isWhitespace).map(String.init))
+        let style = declarations(attributes["style"] ?? "", attribute: true)
+        let classes = Set(Self.parts(Self.decoded(attributes["class"] ?? ""), at: Self.whitespace))
         let id = attributes["id"]
 
         let ancestors = Array(open.dropFirst())
@@ -757,7 +840,7 @@ struct TextContrastCheck {
         // set; else any a rule may set, or the parent's where the rule does not apply; else the
         // parent's. currentColor draws the text in its colour again.
         func fill(_ text: String) -> [RGBA?] {
-            let text = text.lowercased().trimmingCharacters(in: .whitespaces)
+            let text = ascii(trimmed(text))
             if text == "currentcolor" { return [nil] }
             guard case .colour(let colour)? = value(text) else { return parent.fills }
             return [colour]
@@ -805,7 +888,7 @@ struct TextContrastCheck {
 
     private static func matches(_ compound: String, name: String, classes: Set<String>, id: String?) -> Bool {
         let simple = compound.replacing(/\[[^\]]*\]/, with: "").replacing(/:[\w-]+(\([^)]*\))?/, with: "")
-        let type = simple.prefix { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "*" }.lowercased()
+        let type = ascii(String(simple.prefix { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "*" }))
         if !type.isEmpty, type != "*", type != name { return false }
         for part in simple.dropFirst(type.count).matches(of: /([.#])([\w-]+)/) {
             if part.1 == "." ? !classes.contains(String(part.2)) : id != String(part.2) { return false }
@@ -819,15 +902,18 @@ struct TextContrastCheck {
         let important: Bool
     }
 
-    /// A style's declarations, its comments gone; "!important" may have space after the "!".
-    private static func declarations(_ text: String) -> [Declaration] {
-        text.replacing("&quot;", with: "\"").replacing(/\/\*[\s\S]*?(\*\/|$)/, with: " ").split(separator: ";").compactMap { part in
-            guard let colon = part.firstIndex(of: ":") else { return nil }
-            var value = part[part.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines)
-            let important = value.firstMatch(of: /(?i)!\s*important\s*$/)
-            if let important { value = String(value[..<important.range.lowerBound]).trimmingCharacters(in: .whitespaces) }
-            return Declaration(property: part[..<colon].trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), value: value,
-                               important: important != nil)
+    /// A style's declarations, its comments gone; "!important" may have space after the "!". A
+    /// style attribute's character references are decoded first, as the browser decodes them.
+    /// Read by CSS's rules: split at ";" and trimmed of CSS's whitespace alone, by code point.
+    private static func declarations(_ text: String, attribute: Bool = false) -> [Declaration] {
+        let text = (attribute ? decoded(text) : text.replacing("&quot;", with: "\"")).replacing(/\/\*[\s\S]*?(\*\/|$)/, with: " ")
+        return parts(text, at: [";"]).compactMap { part in
+            let scalars = part.unicodeScalars
+            guard let colon = scalars.firstIndex(of: ":") else { return nil }
+            var value = trimmed(String(scalars[scalars.index(after: colon)...]))
+            let important = value.firstMatch(of: /![ \t\n\r\f]*[iI][mM][pP][oO][rR][tT][aA][nN][tT]$/)
+            if let important { value = trimmed(String(value[..<important.range.lowerBound])) }
+            return Declaration(property: ascii(trimmed(String(scalars[..<colon]))), value: value, important: important != nil)
         }
     }
 
@@ -838,10 +924,12 @@ struct TextContrastCheck {
         return all.last(where: \.important) ?? all.last
     }
 
-    /// A colour as CSS reads it. `light-dark()` draws its first colour on a page with no dark
-    /// colour scheme, as a darkened page is.
+    /// A colour as CSS reads it, by ASCII rules: a character outside printable ASCII, but for the
+    /// whitespace between a function's arguments, makes it none. `light-dark()` draws its first
+    /// colour on a page with no dark colour scheme, as a darkened page is.
     private static func value(_ text: String) -> Value? {
-        let text = text.lowercased().trimmingCharacters(in: .whitespaces)
+        let text = ascii(trimmed(text))
+        guard text.unicodeScalars.allSatisfy({ (0x20...0x7E).contains($0.value) || whitespace.contains($0) }) else { return nil }
         if text == "inherit" || text == "currentcolor" { return .inherit }
         if text == "initial" { return .colour(RGBA(css: "black")!) }
         if let pair = text.firstMatch(of: /^light-dark\((.*),(.*)\)$/) { return value(String(pair.1)) }
@@ -859,7 +947,7 @@ struct TextContrastCheck {
         let colours = ordered.compactMap { declaration -> RGBA?? in
             switch declaration.property {
             case "background-color" where value(declaration.value) != nil: .some(colour(declaration.value))
-            case "background" where isBackground(declaration.value): .some(CSS.tokens(declaration.value).lazy.compactMap(colour).first)
+            case "background" where isBackground(declaration.value): .some(tokens(declaration.value).lazy.compactMap(colour).first)
             default: nil
             }
         }
@@ -874,7 +962,7 @@ struct TextContrastCheck {
             "none", "repeat", "no-repeat", "repeat-x", "repeat-y", "space", "round", "scroll", "fixed", "local", "top", "bottom",
             "left", "right", "center", "auto", "cover", "contain", "border-box", "padding-box", "content-box", "text",
         ]
-        let parts = CSS.tokens(text.lowercased())
+        let parts = tokens(ascii(text))
         let colours = parts.filter { value($0) != nil }
         return colours.count <= 1 && parts.allSatisfy { part in
             value(part) != nil || keywords.contains(part) || part.hasPrefix("url(") || part.contains("gradient(") || part.contains("image-set(")
@@ -884,10 +972,82 @@ struct TextContrastCheck {
 
     private static func attributes(_ text: String) -> [String: String] {
         var attributes: [String: String] = [:]
-        for match in text.matches(of: /([^\s=>]+)(?:="([^"]*)")?/) where attributes[match.1.lowercased()] == nil {
-            attributes[match.1.lowercased()] = match.2.map(String.init) ?? ""
+        for match in text.matches(of: /([^\s=>]+)(?:="([^"]*)")?/) where attributes[ascii(String(match.1))] == nil {
+            attributes[ascii(String(match.1))] = match.2.map(String.init) ?? ""
         }
         return attributes
+    }
+
+    // Round 3: strings read as HTML and CSS read them, by code point and ASCII, not by Swift's
+    // characters, case mapping or whitespace.
+
+    /// HTML's and CSS's whitespace; CSS reads CR LF, CR and FF as LF.
+    private static let whitespace: Set<Unicode.Scalar> = [" ", "\t", "\n", "\r", "\u{0C}"]
+
+    /// ASCII letters lower-cased, and nothing else.
+    private static func ascii(_ text: String) -> String {
+        var result = ""
+        result.unicodeScalars.append(contentsOf: text.unicodeScalars.map { ("A"..."Z").contains($0) ? Unicode.Scalar($0.value + 32)! : $0 })
+        return result
+    }
+
+    /// Without CSS's whitespace at either end.
+    private static func trimmed(_ text: String) -> String {
+        var scalars = text.unicodeScalars[...]
+        while let first = scalars.first, whitespace.contains(first) { scalars = scalars.dropFirst() }
+        while let last = scalars.last, whitespace.contains(last) { scalars = scalars.dropLast() }
+        return String(String.UnicodeScalarView(scalars))
+    }
+
+    /// `text` cut at each of `separators`, the empty pieces left out.
+    private static func parts(_ text: String, at separators: Set<Unicode.Scalar>) -> [String] {
+        var parts: [String] = []
+        var current = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            if separators.contains(scalar) {
+                if !current.isEmpty { parts.append(String(current)) }
+                current = String.UnicodeScalarView()
+            } else {
+                current.append(scalar)
+            }
+        }
+        if !current.isEmpty { parts.append(String(current)) }
+        return parts
+    }
+
+    /// A value's parts: cut at whitespace, "," and "/" outside brackets and quotes.
+    private static func tokens(_ text: String) -> [String] {
+        var parts: [String] = []
+        var current = String.UnicodeScalarView()
+        var depth = 0
+        var quote: Unicode.Scalar?
+        for scalar in text.unicodeScalars {
+            if let open = quote {
+                if scalar == open { quote = nil }
+            } else if scalar == "\"" || scalar == "'" {
+                quote = scalar
+            } else if scalar == "(" {
+                depth += 1
+            } else if scalar == ")" {
+                depth = max(0, depth - 1)
+            } else if depth == 0, whitespace.contains(scalar) || scalar == "," || scalar == "/" {
+                if !current.isEmpty { parts.append(String(current)) }
+                current = String.UnicodeScalarView()
+                continue
+            }
+            current.append(scalar)
+        }
+        if !current.isEmpty { parts.append(String(current)) }
+        return parts
+    }
+
+    /// An attribute's value with `&quot;` and its numeric character references decoded.
+    private static func decoded(_ text: String) -> String {
+        text.replacing("&quot;", with: "\"").replacing(/&#([xX][0-9a-fA-F]+|[0-9]+);?/) { match in
+            let digits = match.1
+            let value = digits.first == "x" || digits.first == "X" ? UInt32(digits.dropFirst(), radix: 16) : UInt32(digits)
+            return String(Character(value.flatMap { Unicode.Scalar($0) } ?? "\u{FFFD}"))
+        }
     }
 }
 

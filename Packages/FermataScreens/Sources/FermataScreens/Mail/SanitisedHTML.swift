@@ -31,8 +31,10 @@ nonisolated enum SanitisedHTML {
         /// The declarations of its `style`, as the browser reads them.
         var style: [CSS.Declaration] { CSS.declarations(attribute: written["style"] ?? "") }
 
-        /// The names in the `class` attribute.
-        var classes: [Substring] { attributes["class"]?.split(whereSeparator: \.isWhitespace) ?? [] }
+        /// The names in the `class` attribute, split at HTML's whitespace alone, by code point.
+        var classes: [Substring] {
+            attributes["class"]?.unicodeScalars.split(whereSeparator: { [" ", "\t", "\n", "\r", "\u{0C}"].contains($0) }).map { Substring($0) } ?? []
+        }
     }
 
     /// Each start tag and style sheet, in order. Whether the walk followed the whole document as
@@ -116,7 +118,7 @@ nonisolated enum SanitisedHTML {
                 }
                 continue
             }
-            guard !value.contains("\"") else { return nil }
+            guard !value.utf8.contains(ascii("\"")) else { return nil }
             let written = Array(("=\"" + value + "\"").utf8)
             if let first = spans.first {
                 changes.append((first.afterName, written))
@@ -368,14 +370,14 @@ nonisolated enum CSS {
 
     /// The declaration of `property` CSS applies: the last important one, else the last.
     static func winning(_ property: String, in declarations: [Declaration]) -> Declaration? {
-        let all = declarations.filter { $0.property == property }
+        let all = declarations.filter { CSSText.same($0.property, property) }
         return all.last(where: \.important) ?? all.last
     }
 
-    /// A value's parts, split at spaces, commas and slashes outside brackets: "url(a b) #FFF" is
-    /// two parts.
+    /// A value's parts, split at CSS's whitespace, commas and slashes outside brackets: "url(a b)
+    /// #FFF" is two parts.
     static func tokens(_ value: String) -> [String] {
-        split(value, at: [" ", "\t", "\n", "\r", "\r\n", ",", "/"]).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        split(value, at: [" ", "\t", "\n", "\r", "\u{0C}", ",", "/"]).map(CSSText.trimmed).filter { !$0.isEmpty }
     }
 
     /// A sheet's rules as CSS reads them: each at-rule's prelude and each style rule's selectors,
@@ -409,13 +411,14 @@ nonisolated enum CSS {
         return String(decoding: result, as: UTF8.self)
     }
 
-    /// `text` cut at each separator that is outside brackets and quotes.
-    static func split(_ text: String, at separators: Set<Character>) -> [String] {
+    /// `text` cut at each separator that is outside brackets and quotes, by code point: CR LF is two
+    /// separators, and U+037E is not ";".
+    static func split(_ text: String, at separators: Set<Unicode.Scalar>) -> [String] {
         var parts: [String] = []
-        var current = ""
+        var current = String.UnicodeScalarView()
         var depth = 0
-        var quote: Character?
-        for character in text {
+        var quote: Unicode.Scalar?
+        for character in text.unicodeScalars {
             if let open = quote {
                 if character == open { quote = nil }
             } else if character == "\"" || character == "'" {
@@ -425,13 +428,13 @@ nonisolated enum CSS {
             } else if character == ")" {
                 depth = max(0, depth - 1)
             } else if depth == 0, separators.contains(character) {
-                parts.append(current)
-                current = ""
+                parts.append(String(current))
+                current = String.UnicodeScalarView()
                 continue
             }
             current.append(character)
         }
-        parts.append(current)
+        parts.append(String(current))
         return parts
     }
 }

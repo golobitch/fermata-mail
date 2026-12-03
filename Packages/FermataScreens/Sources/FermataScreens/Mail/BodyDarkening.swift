@@ -63,8 +63,8 @@ public nonisolated enum BodyDarkening {
     /// The rewrite, unchecked; nil where the walk can't read the email as the browser does.
     private static func rewrite(_ html: String) -> String? {
         // In SVG or MathML, CDATA and a style element's content are markup the tokenizer reads
-        // otherwise.
-        guard html.range(of: "<svg", options: .caseInsensitive) == nil, html.range(of: "<math", options: .caseInsensitive) == nil else {
+        // otherwise. Found in ASCII case, as the tokenizer reads a tag's name: "<ſvg" is text.
+        guard !containsIgnoringASCIICase(html, "<svg"), !containsIgnoringASCIICase(html, "<math") else {
             return nil
         }
         // What the walk needs to know of the sheets before it starts: whether they set a text fill
@@ -110,10 +110,24 @@ public nonisolated enum BodyDarkening {
     }
 
     /// Whether `text` can be written into a document without being read as anything but what it
-    /// says: no markup, no reference, no quote, no comment and no escape, in HTML or CSS.
+    /// says: no markup, no reference, no quote, no comment and no escape, in HTML or CSS. Read by
+    /// code point, as the browser reads it: "<" with a combining mark after it is still "<".
     static func isInert(_ text: String) -> Bool {
-        !text.contains(where: { "<>\"'&\\".contains($0) }) && !["--", "/*", "*/"].contains(where: text.contains)
+        let bytes = Array(text.utf8)
+        let markup = Array("<>\"'&\\".utf8)
+        return !bytes.contains(where: markup.contains)
+            && !["--", "/*", "*/"].contains { mark in bytes.indices.contains { bytes[$0...].starts(with: mark.utf8) } }
     }
+
+    /// Whether `text` holds `word`, its ASCII letters in either case, byte for byte otherwise.
+    private static func containsIgnoringASCIICase(_ text: String, _ word: String) -> Bool {
+        let bytes = Array(text.utf8)
+        let wanted = Array(word.utf8).map(lowered)
+        guard wanted.count <= bytes.count else { return false }
+        return (0...(bytes.count - wanted.count)).contains { start in wanted.indices.allSatisfy { lowered(bytes[start + $0]) == wanted[$0] } }
+    }
+
+    private static func lowered(_ byte: UInt8) -> UInt8 { (65...90).contains(byte) ? byte + 32 : byte }
 
     static let page = PaletteColour.content.dark
 
@@ -191,7 +205,9 @@ public nonisolated enum BodyDarkening {
         if rewritten == sheet { return .keep }
         var read: [String] = []
         CSS.read(sheet: rewritten, rule: { _, block in read.append(block) }, condition: { _ in })
-        return read == blocks && CSS.outline(of: rewritten) == CSS.outline(of: sheet) ? .replace(rewritten) : .fail
+        // Byte for byte, not by Swift's canonical equivalence.
+        let same = { (first: [String], second: [String]) in first.count == second.count && zip(first, second).allSatisfy(CSSText.same) }
+        return same(read, blocks) && same(CSS.outline(of: rewritten), CSS.outline(of: sheet)) ? .replace(rewritten) : .fail
     }
 
     /// One rule of a sender's style sheet. A colour is made to read on the page; a text fill
@@ -401,7 +417,8 @@ public nonisolated enum BodyDarkening {
                     failed = true
                     return nil
                 }
-                let value = text.trimmingCharacters(in: .whitespaces)
+                // Trimmed of HTML's and CSS's whitespace alone: a no-break space is part of a name.
+                let value = CSSText.trimmed(text)
                 edits.append(("style", value.isEmpty ? nil : value))
             }
             guard !edits.isEmpty else { return nil }
@@ -436,9 +453,10 @@ public nonisolated enum BodyDarkening {
             "meta", "style",
         ]
 
-        /// An end tag closes the innermost open element of its name, and all inside it.
+        /// An end tag closes the innermost open element of its name, the same code points, and all
+        /// inside it.
         mutating func end(_ name: String) {
-            if let index = open.lastIndex(where: { $0.name == name }) { open.removeSubrange(index...) }
+            if let index = open.lastIndex(where: { CSSText.same($0.name, name) }) { open.removeSubrange(index...) }
         }
 
         /// Elements with no end tag and no content.
@@ -507,7 +525,7 @@ private nonisolated struct Declarations {
         let read = CSSText(text, references: attribute).declarations().map(\.declaration).filter(saysSomething)
         let made = parts.map(\.declaration).filter(saysSomething)
         let readsBack = read.count == made.count && zip(read, made).allSatisfy { read, made in
-            read.property == made.property && read.value == made.value && read.important == made.important
+            CSSText.same(read.property, made.property) && CSSText.same(read.value, made.value) && read.important == made.important
         }
         return readsBack && !wroteUnsafe ? .replace(text) : .fail
     }
@@ -520,7 +538,7 @@ private nonisolated struct Declarations {
     /// `inherit`, `currentColor` and what can't be read are no colour of its own.
     func colour(_ property: String) -> RGBA? {
         guard let value = CSS.winning(property, in: parsed)?.value else { return nil }
-        if value.lowercased() == "initial" { return property == "color" ? RGBA(css: "black") : nil }
+        if CSSText.asciiLowercased(value) == "initial" { return property == "color" ? RGBA(css: "black") : nil }
         return Painted.colour(value)
     }
 
@@ -536,15 +554,16 @@ private nonisolated struct Declarations {
         let text = property + ":" + value + (important ? " !important" : "")
         if !BodyDarkening.isInert(text) { wroteUnsafe = true }
         let declaration = CSS.Declaration(property: property, value: value, important: important)
-        let all = parts.indices.filter { parts[$0].declaration.property == property }
+        let all = parts.indices.filter { CSSText.same(parts[$0].declaration.property, property) }
         let kept = all.filter { parts[$0].isKept }
         if let applied = kept.last(where: { parts[$0].declaration.important }) ?? kept.last ?? all.last {
-            guard all.count > 1 || parts[applied].text.trimmingCharacters(in: .whitespacesAndNewlines) != text else { return }
-            parts[applied] = Part(declaration, text: String(parts[applied].text.prefix { $0.isWhitespace }) + text)
+            guard all.count > 1 || !CSSText.same(CSSText.trimmed(parts[applied].text), text) else { return }
+            let leading = String(String.UnicodeScalarView(parts[applied].text.unicodeScalars.prefix(while: CSSText.isWhitespace)))
+            parts[applied] = Part(declaration, text: leading + text)
             for index in all.reversed() where index != applied { parts.remove(at: index) }
         } else if !endsClean {
             parts.insert(Part(declaration, text: text), at: 0)
-        } else if let last = parts.last, last.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        } else if let last = parts.last, CSSText.trimmed(last.text).isEmpty {
             // Before the empty part a closing semicolon leaves.
             parts.insert(Part(declaration, text: text), at: parts.count - 1)
         } else {
@@ -572,7 +591,7 @@ private nonisolated struct Declarations {
             part.declaration.property == "background-color" || (part.declaration.property == "background" && !Painted.isImage(part.declaration.value))
         }
         if parts.count != count {
-            parts.removeAll { $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            parts.removeAll { CSSText.trimmed($0.text).isEmpty }
             isChanged = true
         }
     }

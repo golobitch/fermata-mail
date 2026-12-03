@@ -278,18 +278,22 @@ nonisolated struct Painted {
     /// `bgcolor`, `color` or `text` exactly as the browser reads it (HTML, "rules for parsing a
     /// legacy colour value"): a named colour, `#` and three hex digits, or else any text made
     /// into three hex components, whitespace alone black; nil for nothing or `transparent` (DM5
-    /// fix round 2).
+    /// fix round 2). Names in ASCII case and hex digits in ASCII alone (round 3): the Kelvin sign
+    /// is no "k" and a fullwidth digit no digit.
     static func browserLegacyColour(_ value: String) -> RGBA? {
         guard !value.isEmpty else { return nil }
         let whitespace: Set<Unicode.Scalar> = [" ", "\t", "\n", "\u{0C}", "\r"]
         var input = Array(value.unicodeScalars.drop { whitespace.contains($0) })
         while let last = input.last, whitespace.contains(last) { input.removeLast() }
-        let text = String(String.UnicodeScalarView(input)).lowercased()
+        let text = String(String.UnicodeScalarView(input.map { ("A"..."Z").contains($0) ? Unicode.Scalar($0.value + 32)! : $0 }))
         if text == "transparent" { return nil }
-        if let packed = CSSColourNames.values[text], !["canvas", "canvastext", "window", "windowtext"].contains(text) {
+        if input.allSatisfy(\.isASCII), let packed = CSSColourNames.values[text], !["canvas", "canvastext", "window", "windowtext"].contains(text) {
             return RGBA(packed: packed)
         }
-        if input.count == 4, input[0] == "#", let colour = RGBA(hexDigits: Substring(text.dropFirst())) { return colour }
+        if input.count == 4, input[0] == "#", input.dropFirst().allSatisfy(\.properties.isASCIIHexDigit),
+            let colour = RGBA(hexDigits: Substring(text.dropFirst())) {
+            return colour
+        }
         input = input.flatMap { $0.value > 0xFFFF ? ["0", "0"] : [$0] }
         if input.count > 128 { input = Array(input.prefix(128)) }
         if input.first == "#" { input.removeFirst() }

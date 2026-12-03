@@ -5,7 +5,9 @@ import Foundation
 /// sit in a comment, a string, a `url()` or an escape. A comment reads as a space and an escape as
 /// the character it stands for. Each character keeps the bytes it was written as, so a change can
 /// be made to the text as written and to nothing else. A style attribute is read after its
-/// character references are decoded, as the browser decodes them before CSS sees the value.
+/// character references are decoded, as the browser decodes them before CSS sees the value. As
+/// CSS does before it reads anything, CR LF, CR and FF are read as LF and NUL as U+FFFD; names and
+/// keywords are matched by code point and ASCII case alone (DM5 fix round 3).
 nonisolated struct CSSText {
     struct Character {
         let scalar: Unicode.Scalar
@@ -29,7 +31,7 @@ nonisolated struct CSSText {
     /// `text` as CSS reads it; a style attribute's value with `references` decoded first.
     init(_ text: String, references: Bool = false) {
         bytes = Array(text.utf8)
-        let input = references ? HTMLReferences.decode(text) : HTMLReferences.scalars(text)
+        let input = Self.preprocessed(references ? HTMLReferences.decode(text) : HTMLReferences.scalars(text))
         var reader = Reader(input)
         reader.read()
         characters = reader.output
@@ -43,6 +45,56 @@ nonisolated struct CSSText {
 
     /// The text of the bytes in `range`, as written.
     func written(_ range: Range<Int>) -> String { String(decoding: bytes[range], as: UTF8.self) }
+
+    /// CSS Syntax 3, section 3.3: CR LF, CR and FF as one LF each, written as they were; NUL as
+    /// U+FFFD.
+    private static func preprocessed(_ input: [(scalar: Unicode.Scalar, source: Range<Int>)]) -> [(scalar: Unicode.Scalar, source: Range<Int>)] {
+        var result: [(scalar: Unicode.Scalar, source: Range<Int>)] = []
+        result.reserveCapacity(input.count)
+        var index = 0
+        while index < input.count {
+            let (scalar, source) = input[index]
+            index += 1
+            switch scalar {
+            case "\r":
+                if index < input.count, input[index].scalar == "\n" {
+                    result.append(("\n", source.lowerBound..<input[index].source.upperBound))
+                    index += 1
+                } else {
+                    result.append(("\n", source))
+                }
+            case "\u{0C}": result.append(("\n", source))
+            case "\0": result.append(("\u{FFFD}", source))
+            default: result.append((scalar, source))
+            }
+        }
+        return result
+    }
+
+    /// CSS's whitespace: space, tab and LF, which CR and FF are read as.
+    static func isWhitespace(_ scalar: Unicode.Scalar) -> Bool { scalar == " " || scalar == "\t" || scalar == "\n" || scalar == "\r" || scalar == "\u{0C}" }
+
+    /// `text` without CSS's whitespace at either end; nothing else is whitespace to CSS, not a
+    /// no-break space or a vertical tab.
+    static func trimmed(_ text: some StringProtocol) -> String {
+        var scalars = text.unicodeScalars[...]
+        while let first = scalars.first, isWhitespace(first) { scalars = scalars.dropFirst() }
+        while let last = scalars.last, isWhitespace(last) { scalars = scalars.dropLast() }
+        return String(String.UnicodeScalarView(scalars))
+    }
+
+    /// ASCII letters lower-cased and nothing else, as CSS matches names and keywords.
+    static func asciiLowercased(_ text: some StringProtocol) -> String {
+        var result = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars { result.append(("A"..."Z").contains(scalar) ? Unicode.Scalar(scalar.value + 32)! : scalar) }
+        return String(result)
+    }
+
+    /// Whether two names or values are the same code points, as CSS and HTML compare them; Swift's
+    /// `==` takes "é" and "e" with a combining acute, or ";" and U+037E, as one.
+    static func same(_ first: some StringProtocol, _ second: some StringProtocol) -> Bool {
+        first.utf8.elementsEqual(second.utf8)
+    }
 
     // MARK: Declarations
 
@@ -102,7 +154,7 @@ nonisolated struct CSSText {
                                hasEscape: value.contains(where: \.isEscape))
     }
 
-    private static func isSpace(_ scalar: Unicode.Scalar) -> Bool { [" ", "\t", "\n", "\r", "\u{0C}"].contains(scalar) }
+    private static func isSpace(_ scalar: Unicode.Scalar) -> Bool { isWhitespace(scalar) }
 
     private static func trimmed(_ characters: ArraySlice<Character>) -> ArraySlice<Character> {
         var slice = characters
@@ -148,17 +200,22 @@ nonisolated struct CSSText {
             while index < characters.count, !(characters[index].delimits && "{;}".unicodeScalars.contains(characters[index].scalar)) {
                 index += 1
             }
-            var prelude = Self.string(characters[start..<index].map(\.scalar))
-            for mark in ["&lt;!--", "<!--", "-->"] { prelude = prelude.replacing(mark, with: "") }
-            prelude = prelude.trimmingCharacters(in: .whitespacesAndNewlines)
+            var scalars = characters[start..<index].map(\.scalar)
+            for mark in ["&lt;!--", "<!--", "-->"].map({ Array($0.unicodeScalars) }) { scalars = Self.removing(mark, from: scalars) }
+            let prelude = Self.trimmed(Self.string(scalars))
             guard index < characters.count else { return }
             let delimiter = characters[index].scalar
             index += 1
             if delimiter == ";" { continue }
             if delimiter == "}" { return }
-            if prelude.hasPrefix("@") {
-                let name = prelude.dropFirst().prefix { $0.isLetter || $0 == "-" }.lowercased()
-                if Self.grouping.contains(name) {
+            if prelude.unicodeScalars.first == "@" {
+                // The at-rule's name, as CSS reads a name: ASCII letters and digits, "-", "_" and
+                // anything outside ASCII; matched in ASCII case.
+                let name = Self.asciiLowercased(String(String.UnicodeScalarView(prelude.unicodeScalars.dropFirst().prefix { scalar in
+                    !scalar.isASCII || ("a"..."z").contains(scalar) || ("A"..."Z").contains(scalar) || ("0"..."9").contains(scalar)
+                        || scalar == "-" || scalar == "_"
+                })))
+                if Self.grouping.contains(where: { Self.same($0, name) }) {
                     condition(prelude)
                     readRules(&index, rule, condition)
                 } else {
@@ -171,6 +228,21 @@ nonisolated struct CSSText {
                 rule(prelude, selectors, blockStart..<max(blockStart, blockEnd))
             }
         }
+    }
+
+    /// `scalars` with every run of `mark` taken out.
+    private static func removing(_ mark: [Unicode.Scalar], from scalars: [Unicode.Scalar]) -> [Unicode.Scalar] {
+        var result: [Unicode.Scalar] = []
+        var index = 0
+        while index < scalars.count {
+            if scalars[index...].starts(with: mark) {
+                index += mark.count
+            } else {
+                result.append(scalars[index])
+                index += 1
+            }
+        }
+        return result
     }
 
     /// Moves `index` past the "}" that closes the block it is in: whether there was one.
@@ -233,6 +305,10 @@ nonisolated struct CSSText {
         }
 
         private static func isNewline(_ scalar: Unicode.Scalar?) -> Bool { scalar == "\n" || scalar == "\r" || scalar == "\u{0C}" }
+        /// An ASCII letter lower-cased; any other character as it is.
+        private static func ascii(_ scalar: Unicode.Scalar) -> Unicode.Scalar {
+            ("A"..."Z").contains(scalar) ? Unicode.Scalar(scalar.value + 32)! : scalar
+        }
         private static func isHex(_ scalar: Unicode.Scalar?) -> Bool { scalar.map { $0.properties.isASCIIHexDigit } ?? false }
 
         /// An escape at `index`: the character it stands for, which never delimits. A backslash
@@ -291,9 +367,9 @@ nonisolated struct CSSText {
         /// "url(" as a word of its own, not followed by a quote: a URL token, which runs to ")".
         private func startsURL() -> Bool {
             guard index + 3 < input.count,
-                zip(input[index..<(index + 4)].map(\.scalar), "url(".unicodeScalars).allSatisfy({ $0.properties.lowercaseMapping == String($1) })
+                zip(input[index..<(index + 4)].map(\.scalar), "url(".unicodeScalars).allSatisfy({ Self.ascii($0) == $1 })
             else { return false }
-            if let previous = output.last?.scalar, previous.properties.isAlphabetic || ("0"..."9").contains(previous)
+            if let previous = output.last?.scalar, ("a"..."z").contains(previous) || ("A"..."Z").contains(previous) || ("0"..."9").contains(previous)
                 || previous == "-" || previous == "_" || previous.value >= 0x80 || output.last?.delimits == false {
                 return false
             }
@@ -334,7 +410,7 @@ nonisolated struct CSSText {
 nonisolated enum HTMLReferences {
     /// `text` decoded.
     static func decoded(_ text: String) -> String {
-        guard text.contains("&") else { return text }
+        guard text.utf8.contains(UInt8(ascii: "&")) else { return text }
         var result = ""
         result.unicodeScalars.append(contentsOf: decode(text).map(\.scalar))
         return result
@@ -375,7 +451,7 @@ nonisolated enum HTMLReferences {
     /// Each character of `text` with its references decoded, with the bytes it was written as.
     static func decode(_ text: String) -> [(scalar: Unicode.Scalar, source: Range<Int>)] {
         let input = scalars(text)
-        guard text.contains("&") else { return input }
+        guard text.utf8.contains(UInt8(ascii: "&")) else { return input }
         var result: [(scalar: Unicode.Scalar, source: Range<Int>)] = []
         var index = 0
         func isAlphanumeric(_ scalar: Unicode.Scalar) -> Bool {

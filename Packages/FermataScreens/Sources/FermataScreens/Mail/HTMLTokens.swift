@@ -4,7 +4,9 @@ import Foundation
 /// for darkening to check what it wrote against what it was given (DM5 fix round 2). It is written
 /// apart from `SanitisedHTML`'s walk and shares none of its code, so a mistake in one is caught by
 /// the other. Character references are left as written and text is kept whole, so two documents
-/// read the same only if the browser reads them the same.
+/// read the same only if the browser reads them the same. Tokens are compared by code point, as
+/// HTML compares names, not by Swift's canonical equivalence, which takes "é" and "e" with a
+/// combining acute, or ";" and U+037E, as one (DM5 fix round 3).
 nonisolated enum HTMLTokens {
     enum Token: Equatable {
         case doctype(String)
@@ -14,11 +16,32 @@ nonisolated enum HTMLTokens {
         case text(String)
         /// The text of a `style` element.
         case styleText(String)
+
+        static func == (first: Token, second: Token) -> Bool {
+            switch (first, second) {
+            case (.doctype(let a), .doctype(let b)), (.endTag(let a), .endTag(let b)), (.comment(let a), .comment(let b)),
+                 (.text(let a), .text(let b)), (.styleText(let a), .styleText(let b)):
+                return same(a, b)
+            case (.startTag(let a, let first), .startTag(let b, let second)):
+                return same(a, b) && first == second
+            default:
+                return false
+            }
+        }
     }
 
     struct Attribute: Equatable {
         let name: String
         var value: String
+
+        static func == (first: Attribute, second: Attribute) -> Bool {
+            same(first.name, second.name) && same(first.value, second.value)
+        }
+    }
+
+    /// The same code points. The walk has a helper of its own; this one is written apart.
+    private static func same(_ first: String, _ second: String) -> Bool {
+        first.unicodeScalars.elementsEqual(second.unicodeScalars)
     }
 
     /// The tokens of `html`, or nil if it holds an element after which how the browser reads the
@@ -342,9 +365,10 @@ nonisolated enum HTMLTokens {
             current = nil
         }
 
-        /// The name is read: a new attribute, unless the tag has one of that name already.
+        /// The name is read: a new attribute, unless the tag has one of that name already, the same
+        /// code points.
         private mutating func endAttributeName() {
-            if attributes.contains(where: { $0.name == attributeName }) {
+            if attributes.contains(where: { $0.name.unicodeScalars.elementsEqual(attributeName.unicodeScalars) }) {
                 current = nil
             } else {
                 attributes.append(Attribute(name: attributeName, value: ""))

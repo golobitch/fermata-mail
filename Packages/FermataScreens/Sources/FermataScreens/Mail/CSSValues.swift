@@ -6,6 +6,11 @@ import Foundation
 /// which. Where this can't be sure, as for `var()`, a colour function it doesn't read, a value the
 /// hashless colour quirk of a document with no doctype might read, or an escape, it says so, and
 /// darkening leaves the email in its own colours.
+///
+/// A value is read as CSS reads it, by code point and ASCII (DM5 fix round 3): CR LF, CR and FF
+/// are LF, whitespace is space, tab and LF alone, case is ASCII case, and a hex digit an ASCII one.
+/// Every name CSS gives a value is ASCII, so a value holding anything else is one this can't be
+/// sure of.
 nonisolated enum CSSValidity: Equatable {
     case valid
     case invalid
@@ -19,7 +24,7 @@ nonisolated enum CSSValues {
     /// Whether the browser keeps `declaration`; valid for a property darkening doesn't read.
     static func validity(of declaration: CSS.Declaration) -> CSSValidity {
         guard checked.contains(declaration.property) else { return .valid }
-        let value = declaration.value.lowercased()
+        guard let value = ascii(declaration.value) else { return .unknown }
         if declaration.hasEscape || ["var(", "env(", "attr("].contains(where: value.contains) { return .unknown }
         let parts = components(value)
         guard let parts else { return .unknown }
@@ -34,10 +39,10 @@ nonisolated enum CSSValues {
 
     /// Whether `text` is a colour the browser keeps, in a property that takes one.
     static func colour(_ text: String) -> CSSValidity {
-        let text = text.lowercased()
+        guard let text = ascii(text) else { return .unknown }
         if text.hasPrefix("#") {
-            let digits = text.dropFirst()
-            return [3, 4, 6, 8].contains(digits.count) && digits.allSatisfy(\.isHexDigit) ? .valid : .invalid
+            let digits = text.unicodeScalars.dropFirst()
+            return [3, 4, 6, 8].contains(digits.count) && digits.allSatisfy(isHexDigit) ? .valid : .invalid
         }
         if let open = text.firstIndex(of: "(") {
             guard text.hasSuffix(")") else { return .unknown }
@@ -47,7 +52,7 @@ nonisolated enum CSSValues {
             case "rgb", "rgba", "hsl", "hsla":
                 return isStrict(name, inside) && RGBA(css: text) != nil ? .valid : .unknown
             case "light-dark":
-                let arguments = CSS.split(inside, at: [","]).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                let arguments = CSS.split(inside, at: [","]).map(trimmed)
                 guard arguments.count == 2 else { return .invalid }
                 let both = arguments.map(colour)
                 if both.allSatisfy({ $0 == .valid }) { return .valid }
@@ -62,7 +67,7 @@ nonisolated enum CSSValues {
         if text.hasPrefix("-") || systemColours.contains(text) { return .unknown }
         // The hashless colour quirk reads a number, or a name of hex digits, as a hex colour.
         if let first = text.unicodeScalars.first, ("0"..."9").contains(first) || first == "." || first == "+" { return .unknown }
-        if !text.isEmpty, text.allSatisfy(\.isHexDigit) { return .unknown }
+        if !text.isEmpty, text.unicodeScalars.allSatisfy(isHexDigit) { return .unknown }
         return .invalid
     }
 
@@ -194,11 +199,14 @@ nonisolated enum CSSValues {
     private static func image(_ part: String) -> CSSValidity? {
         if part == "none" { return .valid }
         if part.hasPrefix("url("), part.hasSuffix(")") {
-            let inside = part.dropFirst(4).dropLast().trimmingCharacters(in: .whitespacesAndNewlines)
+            let inside = trimmed(String(part.dropFirst(4).dropLast())).unicodeScalars
             if let quote = inside.first, quote == "\"" || quote == "'" {
                 return inside.count >= 2 && inside.last == quote && !inside.dropFirst().dropLast().contains(quote) ? .valid : .unknown
             }
-            return inside.contains(where: { $0.isWhitespace || "\"'(".contains($0) }) ? .unknown : .valid
+            // An unquoted URL ends at whitespace, and a quote, a bracket or a character that
+            // doesn't print makes it a bad one.
+            return inside.contains(where: { whitespace.contains($0) || "\"'(".unicodeScalars.contains($0) || !isPrintable($0) })
+                ? .unknown : .valid
         }
         guard let open = part.firstIndex(of: "(") else { return nil }
         let name = part[..<open]
@@ -231,37 +239,37 @@ nonisolated enum CSSValues {
         var parts: [String] = []
         var current = ""
         var depth = 0
-        var quote: Character?
+        var quote: Unicode.Scalar?
         func end() {
             if !current.isEmpty { parts.append(current) }
             current = ""
         }
-        for character in value {
+        for character in value.unicodeScalars {
             if let open = quote {
-                current.append(character)
+                current.unicodeScalars.append(character)
                 if character == open { quote = nil }
                 continue
             }
             switch character {
             case "\"", "'":
                 quote = character
-                current.append(character)
+                current.unicodeScalars.append(character)
             case "(":
                 depth += 1
-                current.append(character)
+                current.unicodeScalars.append(character)
             case ")":
                 depth -= 1
                 guard depth >= 0 else { return nil }
-                current.append(character)
+                current.unicodeScalars.append(character)
             case _ where depth > 0:
-                current.append(character)
-            case " ", "\t", "\n", "\r", "\u{0C}":
+                current.unicodeScalars.append(character)
+            case _ where whitespace.contains(character):
                 end()
             case ",", "/":
                 end()
-                parts.append(String(character))
+                parts.append(String(Character(character)))
             default:
-                current.append(character)
+                current.unicodeScalars.append(character)
             }
         }
         guard depth == 0, quote == nil else { return nil }
@@ -281,7 +289,7 @@ nonisolated enum CSSValues {
         }
         let isRGB = name.hasPrefix("rgb")
         if inside.contains(",") {
-            let parts = inside.split(separator: ",", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            let parts = inside.split(separator: ",", omittingEmptySubsequences: false).map { trimmed(String($0)) }
             guard parts.count == 3 || parts.count == 4 else { return false }
             if parts.count == 4, !(isNumber(parts[3]) || isPercentage(parts[3])) { return false }
             if isRGB {
@@ -297,5 +305,48 @@ nonisolated enum CSSValues {
         }
         if isRGB { return channels.allSatisfy { isNumber($0) || isPercentage($0) } }
         return isHue(channels[0]) && channels.dropFirst().allSatisfy { isNumber($0) || isPercentage($0) }
+    }
+
+    // MARK: ASCII, as CSS reads it
+
+    /// CSS's whitespace, once CR LF, CR and FF are read as LF.
+    private static let whitespace: Set<Unicode.Scalar> = [" ", "\t", "\n"]
+
+    /// `text` as CSS reads it: CR LF, CR and FF as LF, ASCII letters lower-cased and nothing else;
+    /// nil if it holds a character outside ASCII, or NUL, which CSS reads as U+FFFD.
+    private static func ascii(_ text: String) -> String? {
+        var result = String.UnicodeScalarView()
+        var afterCR = false
+        for scalar in text.unicodeScalars {
+            guard scalar.isASCII, scalar != "\0" else { return nil }
+            if scalar == "\n", afterCR {
+                afterCR = false
+                continue
+            }
+            afterCR = scalar == "\r"
+            switch scalar {
+            case "\r", "\u{0C}": result.append("\n")
+            case "A"..."Z": result.append(Unicode.Scalar(scalar.value + 32)!)
+            default: result.append(scalar)
+            }
+        }
+        return String(result)
+    }
+
+    private static func isHexDigit(_ scalar: Unicode.Scalar) -> Bool {
+        ("0"..."9").contains(scalar) || ("a"..."f").contains(scalar) || ("A"..."F").contains(scalar)
+    }
+
+    /// Not a control character: what CSS calls a non-printable code point makes a URL a bad one.
+    private static func isPrintable(_ scalar: Unicode.Scalar) -> Bool {
+        !((0x00...0x08).contains(scalar.value) || scalar.value == 0x0B || (0x0E...0x1F).contains(scalar.value) || scalar.value == 0x7F)
+    }
+
+    /// Without CSS's whitespace at either end.
+    private static func trimmed(_ text: String) -> String {
+        var scalars = text.unicodeScalars[...]
+        while let first = scalars.first, whitespace.contains(first) { scalars = scalars.dropFirst() }
+        while let last = scalars.last, whitespace.contains(last) { scalars = scalars.dropLast() }
+        return String(String.UnicodeScalarView(scalars))
     }
 }
