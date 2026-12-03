@@ -26,9 +26,12 @@ struct SendBannerPill: View {
         .fixedSize()
         .padding(.leading, 18)
         .padding(.trailing, 8)
-        .frame(height: 44)
+        .frame(height: 42)
         .background(Theme.content, in: Capsule())
-        .overlay(Capsule().strokeBorder(Theme.control))
+        // The 1 pt border is a filled capsule behind, so the pill is 44 high in all. A stroked
+        // capsule left a stray vertical stroke at each end when snapshotted.
+        .padding(1)
+        .background(Theme.control, in: Capsule())
     }
 }
 
