@@ -6,6 +6,9 @@ import SwiftUI
 struct AccountsSettings: View {
     @Environment(AppModel.self) private var model
     @State private var sheet: AddICloudAccountModel?
+    @State private var googleSheet: AddGoogleAccountModel?
+    /// Google's sign-in page, presented from this window (task 3.5).
+    @State private var authenticator = GoogleWebAuthenticator()
     @State private var removing: Account?
 
     var body: some View {
@@ -30,7 +33,11 @@ struct AccountsSettings: View {
                                 if let controller = model.syncController {
                                     if AccountsSettingsModel.offersSignInAgain(account) {
                                         Button("Sign in again") {
-                                            sheet = AddICloudAccountModel(controller: controller, signingInAgain: account)
+                                            if account.provider == .google {
+                                                googleSheet = addGoogleAccount(controller, signingInAgain: account)
+                                            } else {
+                                                sheet = AddICloudAccountModel(controller: controller, signingInAgain: account)
+                                            }
                                         }
                                     }
                                     Button("Remove") { removing = account }
@@ -60,9 +67,12 @@ struct AccountsSettings: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
                     ForEach(AccountsSettingsModel.providers, id: \.name) { provider in
                         Button {
-                            // Phase 1 adds iCloud; the other providers arrive in later phases.
-                            if provider.name == "iCloud", let controller = model.syncController {
-                                sheet = AddICloudAccountModel(controller: controller)
+                            // Phase 1 adds iCloud and phase 3 Google; the other providers arrive in later phases.
+                            guard let controller = model.syncController else { return }
+                            switch provider.name {
+                            case "Google": googleSheet = addGoogleAccount(controller)
+                            case "iCloud": sheet = AddICloudAccountModel(controller: controller)
+                            default: break
                             }
                         } label: {
                             HStack(spacing: 11) {
@@ -84,6 +94,7 @@ struct AccountsSettings: View {
                             .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.hairline))
                         }
                         .buttonStyle(.plain)
+                        .help(["Google", "iCloud"].contains(provider.name) ? "Add \(provider.name) account…" : "")
                     }
                 }
             }
@@ -102,7 +113,9 @@ struct AccountsSettings: View {
         .padding(.vertical, 22)
         .padding(.horizontal, 28)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(WindowAccessor { authenticator.window = $0 })
         .sheet(item: $sheet) { AddICloudAccountSheet(model: $0) }
+        .sheet(item: $googleSheet) { AddGoogleAccountSheet(model: $0) }
         .confirmationDialog(
             "Remove \(removing?.address ?? "this account")?", isPresented: removalAsked, titleVisibility: .visible, presenting: removing
         ) { account in
@@ -111,6 +124,14 @@ struct AccountsSettings: View {
             }
         } message: { _ in
             Text("Its mail is deleted from this Mac, with its password in the Keychain. Nothing changes on the server.")
+        }
+    }
+
+    /// Task 3.5: Google's page opens from this window, sharing Safari's sign-ins.
+    private func addGoogleAccount(_ controller: SyncController, signingInAgain account: Account? = nil) -> AddGoogleAccountModel {
+        let authenticator = authenticator
+        return AddGoogleAccountModel(controller: controller, client: controller.googleClient, signingInAgain: account) { url, scheme in
+            try await authenticator.authorize(url, callbackScheme: scheme)
         }
     }
 
