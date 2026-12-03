@@ -749,3 +749,73 @@ subscriptions-0.png: 0 pixels differ
 - Two "before" sets taken in a row from the same build were identical, 15 of 15. One earlier run differed in `calendar-week` only: the notes field in the inspector drew 3 pt taller (4,091 pixels, by at most 47/255). The eight runs of that build since, and the "after" set, all drew it the shorter way. Pinned after review: the field was 51 pt tall instead of 48, because `lineLimit(3, reservesSpace: true)` now and then reserved 17 pt a line instead of 16 (2 runs in 45). The notes field and the quick reply in a message now take a fixed height of their lines (`Theme.lines`), and `DebugSnapshot` clears focus and lays the windows out before each take and writes them only once two takes 0.3 s apart match. Then 30 runs of `calendar-week` in a row were all identical, and the whole set again matched "before", 15 of 15.
 - Not in the set, for want of a `-screen` route: Mail with an HTML email open (the fixture set has none; DM7 adds one), Settings › Shortcuts, About, Acknowledgements, and the Add iCloud account sheet with an error. Their views name only palette colours, the same names the routed screens prove.
 - `-calendarMode day|month` (Debug only) was added so the set includes Calendar's day and month views.
+
+### Done-when result, 2026-12-03
+
+**`scripts/check.sh`: exit 0.**
+- The colour check passes: its self-test finds 22 hits, one in each fixture, and none in the allowed ones; then no colour is written outside the palette.
+- The contrast test (`ContrastTests`) and the palette's match with the table in section 13 (`PaletteTests`) pass in FermataScreens: 245 tests in 44 suites.
+- The other packages pass too: FermataCore 77 and 6 tests, FermataSync 214, FermataAgent 4. The four shared packages build for iOS, and the app's 139 tests pass.
+
+**The snapshot set.**
+- Taken with `scripts/snapshots.sh build/snapshots/final-light light` and `… final-dark dark`, at 1440 × 940 points on the 2× display. Each set has 19 images of 15 screens.
+- Two screens are new in DM7: `mail-original` (the plain email in its original colours, `-showOriginal YES`) and `mail-original-plain` (Ana's plain text shown that way).
+- Section 13's set is copied to `build/snapshots/final-send/` as `<light|dark>-<screen>.png`:
+  - Mail Split, List only, a darkened email, an email kept in its own colours, the invite card, Calendar week, Compose and the Appearance pane, in each appearance;
+  - `dark-mail-original` too, for 17 images.
+- The invite card is in Mail Split, on Ana's email, which is selected by default. So `*-invite-card.png` is the same image as `*-mail-split.png`.
+
+**Light against the earlier light sets** (`scripts/compare-snapshots.swift`):
+
+| Against | Identical | What differs |
+| --- | --- | --- |
+| `dm6-light` | 15 of 19 | `mail-darkened` 3,323 px, ≤16/255; `mail-own-colours` 30,402 px, ≤29/255 (see below). Two screens are only in `final-light`. |
+| `dm4-light` | 15 of 19 | Nothing: the other 4 screens are only in `final-light`. |
+| `dm3` | 14 of 19 | `appearance-1` (DM4's Theme section). 4 screens are only in `final-light`. |
+| DM2's `before` | 0 of 19 | Each image by the same count as DM3's table, for the same causes: Q2's light values for `secondary` and `accentText` (≤4/255), and the event blocks that Q3 and Q4 work out by rule (≤11/255). `appearance-1`: 620,598 px (DM4's Theme section). 4 screens are only in `final-light`. |
+
+- In light, `mail-original` matches `mail-darkened` and `mail-original-plain` matches `mail-split`: 0 pixels differ in each.
+- The two message bodies that differ from `dm6-light` do so because of how the snapshot takes a body (below), not because the app changed.
+  - A set taken from DM6's views with the new way of taking them matches `final-light` and `final-dark`, 19 of 19 each.
+  - The differences are the web view's colours rounded in another colour space, and the antialiased corners of the page and the "Read the issue" button.
+
+**Dark against DM6 and the boards.**
+- `final-dark` against `dm6-dark`: 15 of 19 identical. The differences:
+  - `mail-darkened`: 14,038 px, ≤2/255;
+  - `mail-own-colours`: 30,542 px, ≤52/255. Only about 170 px differ by more than 8/255, all at the antialiased corners;
+  - `mail-original` and `mail-original-plain` are new.
+
+  The causes are the same as in light.
+- **Shown in its original colours, the email doesn't reflow.** `mail-original` against `mail-darkened`: every line of the HTML email keeps its left and right ends, and sits 56 pt lower, under the bar (38 pt) and its gap (18 pt).
+- **Ana's plain text** sits on a light page of up to 660 pt: its 620 column, with 20 pt either side.
+  - At 1440 the reading column is 567 pt, so the page is 567 pt wide and the text 527 pt. The lines re-break, as the board's two states do at the same width.
+  - Where the pane has room, the column stays 620 pt in both drawings (`OriginalColoursLayoutTests`).
+- **The boards.** Each dark image was compared with its `Dark*.dc.html` board, rendered at 1440 × 940, by sampling every surface, text colour and edge.
+  - `DarkMain`, `DarkMainCompact`, `DarkCalendar`, `DarkCompose`, `DarkAppearance`, `DarkOriginal` and the bar in `DarkMain`'s original state all match, except:
+    - where the spec wins over the board, as DM3 and DM4 found: `selectedRow` `#3C3C40` (Q2); event blocks and account colours worked out by rule (Q3, Q4); the Appearance cards, their outline and `sketchFaint`; the "on" toggle in Compose;
+    - the three palette gaps below;
+    - things that are older than dark mode and not on the boards: Sweep, the smart mailboxes, the remote-content bar and the quick reply.
+  - `DarkPalette` differs from section 13's table only in the three values Q2 adjusted. The spec wins, and the app follows the table (`PaletteTests`).
+
+**Blank message bodies, found and fixed.**
+- At first every HTML body in every set came out blank, in light and dark alike.
+- The cause: on this Mac a snapshot window never shows, because other apps' full-screen windows cover both displays. A few seconds after load, WebKit stops painting a page whose window doesn't show, so `cacheDisplay` took only the page's background.
+- `DebugSnapshot` now covers each web view with WebKit's own picture of its page for the take (`WKWebView.takeSnapshot`), which WebKit draws whether the window shows or not. `DebugSnapshotTests` waits until WebKit has stopped painting, then checks that the body is in the image.
+- Since then, no body has come out blank in eight sets (three light, five dark).
+- Of three dark sets taken again in a row, two matched `final-dark` exactly. The third differed in `agents-0` only: the search field's prompt in the main window behind Settings was antialiased differently (1,946 px), with no message body involved.
+
+**Owner checks** (section 13, above):
+- With Theme set to System, switching the Mac's appearance changes every open window at once: Owner, not yet run.
+- Theme set to Dark on a light Mac, and Light on a dark Mac, holds, menus and sheets included: Owner, not yet run.
+- In dark, a plain email from a person is darkened, and a newsletter keeps its colours with its one line: Owner, not yet run.
+- "Show original", "Back to dark", "Always for" and "Undo", and the sender's choice after a relaunch: Owner, not yet run.
+- A message written in dark and sent to yourself reads dark on white in light, in Fermata and in another mail program: Owner, not yet run.
+
+**What I could not verify:**
+- **Switching the Mac's own appearance.** It is your Mac's setting, and I didn't change it. The tests use `NSApp.appearance` and window appearances, which go through the same path.
+- **How your real mail sorts.** I see only the DM1 report's counts and sender names.
+- **How mail sent from dark looks in other programs.**
+- **The Dock icon's dark and tinted variants.** macOS draws them from `AppIcon.icon`.
+- **The three palette gaps**, which are yours to decide: the mini-month's band, Compose's dividers, and the edge of an "on" toggle.
+- **Typing with an input method** (for example, Japanese composition) in Compose and in the quick reply, in both themes.
+- **The first manual run on your store** applies DM6's migration (Q6). After that, branches without the migration refuse the store until they carry it.
