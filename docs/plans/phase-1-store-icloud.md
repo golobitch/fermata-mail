@@ -913,6 +913,8 @@ Not code; it blocks phase 3. Ask the GateHub and Interledger admins whether an O
 
 **Not done at phase 1 sign-off:** no answer is recorded yet. It blocks phase 3, not phase 1, so it carries over.
 
+**Answered 2026-12-03:** the owner confirmed that both Workspaces allow Fermata's OAuth client (spec section 4).
+
 ---
 
 ## Done-when check

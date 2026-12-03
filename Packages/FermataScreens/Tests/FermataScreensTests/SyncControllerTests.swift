@@ -100,6 +100,28 @@ struct SyncControllerTests {
         try await test.controller.remove(personal.id)
     }
 
+    /// Task 3.5: a Google account syncs through Gmail with the refresh token in the Keychain; a
+    /// build without a client ID gives it no backend.
+    @Test func googleAccountGetsAGmailBackend() async throws {
+        let keychain = Keychain(service: "com.fermata-mail.tests.\(UUID())", store: .fileBased)
+        let client = GoogleOAuthClient(clientID: "test-client.apps.googleusercontent.com", transport: StubGoogle())
+        let account = googleAccount()
+        let backends = SyncController.backends(keychain: keychain, google: client)
+
+        let backend = try #require(backends(account) as? GmailBackend)
+        #expect(backend.accountID == account.id)
+        #expect(backends(iCloudAccount()) is IMAPBackend)
+        let withoutClientID = SyncController.backends(keychain: keychain, google: nil)
+        #expect(withoutClientID(account) == nil)
+
+        // No refresh token in the Keychain: Gmail asks for sign-in before any request.
+        let error = await #expect(throws: BackendError.self) { try await backend.listMailboxes() }
+        guard case .needsSignIn? = error else {
+            Issue.record("expected needsSignIn, got \(String(describing: error))")
+            return
+        }
+    }
+
     @Test func needsSignInShowsOnTheAccountRow() async throws {
         let test = try TestController(backend: { RefusingBackend(accountID: $0.id) })
         let account = iCloudAccount()

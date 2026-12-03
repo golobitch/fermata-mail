@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPhone — Calendar, day</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;color:#1D1D1F;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+a:hover{color:inherit}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; padding-top: 54px; display: flex; flex-direction: column; background: #FFFFFF; font-size: 17px; line-height: 1.3; overflow: hidden">
+
+  <header style="flex: none; padding: 2px 16px 6px; display: flex; align-items: center; gap: 8px">
+    <h1 style="flex: 1; margin: 0; font-size: 34px; font-weight: 700; letter-spacing: -0.02em">November</h1>
+    <button type="button" style="height: 44px; padding: 0 14px; border: 0; border-radius: 22px; background: #F0F0F3; font-size: 15px; cursor: pointer">Week</button>
+    <button type="button" aria-label="New event" style="width: 44px; height: 44px; border: 0; border-radius: 22px; background: {{accent}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>
+    </button>
+  </header>
+
+  <div role="group" aria-label="This week" style="flex: none; padding: 0 10px 8px; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-bottom: 1px solid #E3E3E7">
+    <sc-for list="{{ days }}" as="d" hint-placeholder-count="7">
+      <button type="button" aria-pressed="{{ d.pressed }}" aria-label="{{ d.aria }}" style="height: 60px; padding: 0; border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer">
+        <span style="font-size: 11px; font-weight: 600; color: #5E5E63">{{ d.wd }}</span>
+        <span style="width: 34px; height: 34px; border-radius: 50%; background: {{ d.bg }}; color: {{ d.color }}; font-weight: {{ d.weight }}; display: flex; align-items: center; justify-content: center">{{ d.n }}</span>
+        <span aria-hidden="true" style="width: 5px; height: 5px; border-radius: 50%; background: {{ d.dot }}"></span>
+      </button>
+    </sc-for>
+  </div>
+
+  <div style="flex: 1; min-height: 0; overflow: hidden; padding: 10px 16px 0; display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; align-items: baseline; gap: 8px">
+      <h2 style="flex: 1; margin: 0; font-size: 17px; font-weight: 700">Today, Mon 30 Nov</h2>
+      <span style="font-size: 13px; color: #5E5E63">Next up in 1 h 10 min</span>
+    </div>
+
+    <div style="display: flex; flex-direction: column">
+      <sc-for list="{{ events }}" as="e" hint-placeholder-count="5">
+        <div style="min-height: 48px; padding: 6px 0; display: flex; align-items: center; gap: 12px; border-top: 1px solid #E3E3E7">
+          <span style="flex: none; width: 46px; font-size: 15px; color: #5E5E63; font-variant-numeric: tabular-nums">{{ e.time }}</span>
+          <span aria-hidden="true" style="flex: none; width: 10px; height: 10px; border-radius: 3px; background: {{ e.color }}"></span>
+          <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+            <span style="font-weight: 600">{{ e.title }}</span>
+            <span style="font-size: 13px; color: #5E5E63">{{ e.meta }}</span>
+          </span>
+        </div>
+      </sc-for>
+    </div>
+
+    <a href="PhoneMessage.dc.html" style="padding: 12px; display: flex; align-items: center; gap: 12px; border-radius: 16px; background: #FFF1DD; color: #6B3A00">
+      <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+        <span style="font-size: 13px; font-weight: 600">Needs your answer</span>
+        <span style="font-weight: 600; color: #1D1D1F">Q1 roadmap review</span>
+        <span style="font-size: 13px">Thu 3 Dec, 14:00. Overlaps your 1:1 with Luka.</span>
+      </span>
+      <span style="flex: none; height: 44px; padding: 0 16px; display: flex; align-items: center; border-radius: 11px; background: #FFFFFF; color: #1D1D1F; font-weight: 600">Answer</span>
+    </a>
+
+    <section aria-label="Found in your mail" style="display: flex; flex-direction: column">
+      <h2 style="margin: 0 0 2px; font-size: 13px; font-weight: 600; color: #5E5E63">Found in your mail</h2>
+      <div style="min-height: 48px; padding: 4px 0; display: flex; align-items: center; gap: 10px; border-top: 1px solid #E3E3E7">
+        <span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 600">Saturday hike?</span><span style="font-size: 13px; color: #5E5E63">Sat 5 Dec, 08:00 · Marko Horvat</span></span>
+        <button type="button" aria-label="Add Saturday hike to calendar" style="flex: none; height: 44px; padding: 0 16px; border: 1px solid #D0D0D6; border-radius: 11px; background: #FFFFFF; color: {{accent}}; font-weight: 600; cursor: pointer">Add</button>
+      </div>
+      <div style="min-height: 48px; padding: 4px 0; display: flex; align-items: center; gap: 10px; border-top: 1px solid #E3E3E7">
+        <span style="flex: 1; min-width: 0; display: flex; flex-direction: column"><span style="font-weight: 600">Ljubljana → Vienna</span><span style="font-size: 13px; color: #5E5E63">Sat 12 Dec · Travel desk</span></span>
+        <button type="button" aria-label="Add Vienna trip to calendar" style="flex: none; height: 44px; padding: 0 16px; border: 1px solid #D0D0D6; border-radius: 11px; background: #FFFFFF; color: {{accent}}; font-weight: 600; cursor: pointer">Add</button>
+      </div>
+    </section>
+  </div>
+
+  <dc-import name="PhoneTabs" current="calendar" accent="{{accent}}" hint-size="390px,83px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#0A7C86","options":["#0A7C86","#2F5BD0","#B4441C","#6B4FBB"]},"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#0A7C86';
+    const W = '#3B6FE0', P = '#F09A1A';
+    const week = [
+      { wd: 'MON', n: 30, aria: 'Monday 30 November, today, 5 events', today: true, busy: true },
+      { wd: 'TUE', n: 1, aria: 'Tuesday 1 December, 2 events', busy: true },
+      { wd: 'WED', n: 2, aria: 'Wednesday 2 December, no events' },
+      { wd: 'THU', n: 3, aria: 'Thursday 3 December, 3 events, one invitation to answer', busy: true, ask: true },
+      { wd: 'FRI', n: 4, aria: 'Friday 4 December, 1 event', busy: true },
+      { wd: 'SAT', n: 5, aria: 'Saturday 5 December, no events' },
+      { wd: 'SUN', n: 6, aria: 'Sunday 6 December, no events' }
+    ];
+    return {
+      accent,
+      days: week.map((d) => ({
+        ...d,
+        pressed: d.today ? 'true' : 'false',
+        bg: d.today ? accent : 'transparent',
+        color: d.today ? '#FFFFFF' : '#1D1D1F',
+        weight: d.today ? 700 : 400,
+        dot: d.ask ? '#B4441C' : (d.busy ? '#8E8E96' : 'transparent')
+      })),
+      events: [
+        { time: '09:30', title: 'Standup', meta: '15 min · Work', color: W },
+        { time: '11:00', title: 'Design review', meta: 'Room Soča · Work', color: W },
+        { time: '13:00', title: 'Lunch with Maja', meta: 'Personal', color: P },
+        { time: '16:00', title: 'Pricing sync', meta: 'Video · Work', color: W },
+        { time: '18:30', title: 'Climbing gym', meta: 'On my devices', color: '#5E5E63' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

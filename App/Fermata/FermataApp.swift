@@ -41,7 +41,10 @@ struct FermataApp: App {
         model.apply(MailSnapshot(accounts: [], mailboxes: [], threads: [], messages: [], bodiedMessageIDs: [], attachments: [], snoozes: []))
         model.navigator.selectedMessageID = nil
         do {
-            let controller = try StoreLauncher.open(at: try databaseURL(), keychain: Keychain(store: .dataProtection))
+            // Plan call 11: the Google client ID is a build setting, carried in Info.plist.
+            let googleClientID = Bundle.main.object(forInfoDictionaryKey: "FermataGoogleClientID") as? String
+            let controller = try StoreLauncher.open(at: try databaseURL(), keychain: Keychain(store: .dataProtection),
+                                                    googleClientID: googleClientID)
             let store = controller.store
             model.apply(try store.snapshot())
             model.searcher = { text in (try? store.search(text)) ?? [] }

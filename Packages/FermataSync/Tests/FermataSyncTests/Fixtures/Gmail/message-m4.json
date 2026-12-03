@@ -1,0 +1,21 @@
+{
+  "id": "m4",
+  "threadId": "t4",
+  "labelIds": ["INBOX", "CATEGORY_PERSONAL"],
+  "snippet": "Message m4",
+  "sizeEstimate": 2048,
+  "historyId": "990",
+  "internalDate": "1795997000000",
+  "payload": {
+    "partId": "",
+    "mimeType": "text/plain",
+    "filename": "",
+    "headers": [
+      {"name": "From", "value": "Bo Kranjc <bo@example.test>"},
+      {"name": "To", "value": "ana@example.test"},
+      {"name": "Subject", "value": "Plans"},
+      {"name": "Date", "value": "Sun, 29 Nov 2026 12:00:00 +0000"},
+      {"name": "Message-ID", "value": "<m4@example.test>"}
+    ]
+  }
+}

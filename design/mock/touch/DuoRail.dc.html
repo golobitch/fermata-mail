@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPhone Duo — rail</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<nav aria-label="Fermata" style="width: 64px; height: 669px; box-sizing: border-box; padding: 20px 0; display: flex; flex-direction: column; align-items: center; gap: 2px; border-right: 1px solid #E3E3E7; background: #FAFAFB; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif; color: #5E5E63">
+  <sc-for list="{{ items }}" as="it" hint-placeholder-count="5">
+    <a href="{{ it.href }}" aria-current="{{ it.aria }}" style="width: 63px; height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: {{ it.color }}; text-decoration: none; font-size: 10.5px; font-weight: {{ it.weight }}">
+      <span style="position: relative; display: flex">
+        <svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="{{ it.d }}"></path></svg>
+        <sc-if value="{{ it.alert }}" hint-placeholder-val="{{ false }}">
+          <span style="position: absolute; left: 15px; top: -4px; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: #B4441C; color: #FFFFFF; font-size: 10.5px; font-weight: 700; line-height: 16px; text-align: center">{{ it.count }}</span>
+        </sc-if>
+      </span>
+      <span>{{ it.label }}</span>
+    </a>
+  </sc-for>
+  <a href="DuoCompose.dc.html" aria-label="New message" style="margin-top: auto; width: 44px; height: 44px; border-radius: 22px; background: {{ accent }}; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19h4L19 9l-4-4L5 15v4zM14 6l4 4"></path></svg></a>
+</nav>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"current":{"editor":"enum","default":"mail","options":["mail","calendar","sweep","find","agents"]},"accent":{"editor":"color","default":"#0A7C86","options":["#0A7C86","#2F5BD0","#B4441C","#6B4FBB"]},"$preview":{"width":64,"height":669}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const current = this.props.current ?? 'mail';
+    const accent = this.props.accent ?? '#0A7C86';
+    const defs = [
+      { id: 'mail', label: 'Mail', href: 'DuoMail.dc.html', d: 'M4 13l2.5-7h11L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5zm0 0h4.5a3.5 3.5 0 0 0 7 0H20', count: '12' },
+      { id: 'calendar', label: 'Calendar', href: 'DuoCalendar.dc.html', d: 'M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM4 10h16M8 4v4M16 4v4' },
+      { id: 'sweep', label: 'Sweep', href: 'DuoSweep.dc.html', d: 'M5 10h14v10H5zM7.5 7h9M10 4h4', count: '14' },
+      { id: 'find', label: 'Find', href: 'DuoFind.dc.html', d: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4' },
+      { id: 'agents', label: 'Agents', href: 'DuoApprovals.dc.html', d: 'M9 12l2 2 4-4M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', count: '2', alert: true }
+    ];
+    return {
+      accent,
+      items: defs.map((it) => ({
+        ...it,
+        color: it.id === current ? accent : '#5E5E63',
+        weight: it.id === current ? 600 : 500,
+        aria: it.id === current ? 'page' : 'false',
+        alert: !!it.alert
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -220,6 +220,63 @@ struct SyncEngineTests {
         #expect(await backend.bodyCalls == ["new", "old", "new", "mid"])
     }
 
+    /// Phase 3 final review I1: during a long full pass, a body asked for is fetched between
+    /// pages, so an opened message doesn't wait for every page (spec section 5). The pass
+    /// itself goes on as before.
+    @Test func requestedBodyIsFetchedBetweenPages() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["Archive", "INBOX"])
+        await backend.script("Archive", Self.batch([Self.mail("a1", header: "<a1>", daysAgo: 5)], cursor: "a-a"))
+        await backend.script("INBOX",
+            Self.batch([Self.mail("i1", header: "<i1>", daysAgo: 1)], cursor: "i-a", more: true),
+            Self.batch([Self.mail("i2", header: "<i2>", daysAgo: 2)], cursor: "i-b", more: true),
+            Self.batch([Self.mail("i3", header: "<i3>", daysAgo: 3)], cursor: "i-c"))
+        await backend.hold("INBOX")
+        let worker = worker(backend)
+        let pass = Task { try await worker.runPass() }
+        #expect(try await eventually("page 1 of the inbox is on its way") { await backend.heldCount == 1 })
+        let opened = try #require(try store.snapshot().messages.first { $0.messageIDHeader == "<a1>" })
+
+        await worker.prioritise(opened.id)
+        await backend.release()
+        try await pass.value
+
+        let calls = await backend.calls
+        #expect(calls == [
+            "fetch Archive -", "fetch INBOX -", "body a1", "fetch INBOX i-a", "fetch INBOX i-b", "body i1", "body i2", "body i3",
+        ])
+        #expect(try store.snapshot().bodiedMessageIDs.count == 4)
+        let inbox = try mailbox("INBOX")
+        #expect(try store.syncPosition(account: account.id, mailbox: inbox.id) == SyncPosition(cursor: "i-c", fullPassGeneration: nil))
+    }
+
+    /// A body asked for that fails between pages is tried again after the next page; the header
+    /// pass doesn't fail with it.
+    @Test func requestedBodyThatFailsBetweenPagesLeavesThePassAlone() async throws {
+        let backend = FakeMailBackend(accountID: account.id, mailboxes: ["Archive", "INBOX"])
+        await backend.script("Archive", Self.batch([Self.mail("a1", header: "<a1>", daysAgo: 5)], cursor: "a-a"))
+        await backend.script("INBOX",
+            Self.batch([Self.mail("i1", header: "<i1>", daysAgo: 1)], cursor: "i-a", more: true),
+            Self.batch([Self.mail("i2", header: "<i2>", daysAgo: 2)], cursor: "i-b", more: true),
+            Self.batch([Self.mail("i3", header: "<i3>", daysAgo: 3)], cursor: "i-c"))
+        await backend.scriptBody("a1", .failure(.transient(underlying: URLError(.timedOut))))
+        await backend.hold("INBOX")
+        let worker = worker(backend)
+        let pass = Task { try await worker.runPass() }
+        #expect(try await eventually("page 1 of the inbox is on its way") { await backend.heldCount == 1 })
+        let opened = try #require(try store.snapshot().messages.first { $0.messageIDHeader == "<a1>" })
+
+        await worker.prioritise(opened.id)
+        await backend.release()
+        try await pass.value
+
+        let calls = await backend.calls
+        #expect(calls == [
+            "fetch Archive -", "fetch INBOX -", "body a1", "fetch INBOX i-a", "body a1", "fetch INBOX i-b", "body i1", "body i2", "body i3",
+        ])
+        #expect(try store.snapshot().bodiedMessageIDs.count == 4)
+        #expect(try store.accounts().first?.syncStatus == .ok)
+    }
+
     @Test func aBodyThatFailsDoesNotStopTheRest() async throws {
         let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
         await backend.script("INBOX", Self.batch([
@@ -389,6 +446,22 @@ struct SyncEngineTests {
         await engine.stop()
     }
 
+    /// Task 3.3a: a backend that names its poll interval (Gmail: 60 s) is polled at it, not at the engine's.
+    @Test func pollsAtTheBackendsInterval() async throws {
+        let fake = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
+        let backend = PollingBackend(fake: fake, pollInterval: .seconds(60))
+        let clock = ManualClock()
+        let engine = SyncEngine(store: store, backend: { _ in backend }, parseBody: Self.parse, clock: clock)
+        await engine.start()
+
+        #expect(try await eventually("waiting 60 s after the first pass") { clock.hasSleeper(endingIn: .seconds(60)) })
+        #expect(await fake.listCalls == 1)
+        clock.advance(by: .seconds(60))
+
+        #expect(try await eventually("polled") { await fake.listCalls == 2 })
+        await engine.stop()
+    }
+
     /// A resync asked for while a pass is fetching that mailbox must not empty it (final review, C1).
     @Test func resyncDuringAFetchKeepsTheMail() async throws {
         let backend = FakeMailBackend(accountID: account.id, mailboxes: ["INBOX"])
@@ -432,4 +505,19 @@ struct SyncEngineTests {
         #expect(await backend.fetchCalls.map(\.cursor) == [nil, nil])
         await engine.stop()
     }
+}
+
+/// A scripted backend that names its own poll interval, as Gmail does (task 3.3a).
+private struct PollingBackend: MailBackend, MailPolling {
+    let fake: FakeMailBackend
+    let pollInterval: Duration
+
+    var accountID: Account.ID { fake.accountID }
+    func listMailboxes() async throws -> [RemoteMailbox] { try await fake.listMailboxes() }
+    func fetchChanges(in mailbox: RemoteMailbox.ID, since cursor: SyncCursor?) async throws -> MailChangeSet {
+        try await fake.fetchChanges(in: mailbox, since: cursor)
+    }
+    func fetchBody(of message: RemoteMessage.ID) async throws -> RawMessage { try await fake.fetchBody(of: message) }
+    func apply(_ action: MailAction) async throws { try await fake.apply(action) }
+    func send(_ message: OutgoingMessage) async throws -> RemoteMessage.ID { try await fake.send(message) }
 }

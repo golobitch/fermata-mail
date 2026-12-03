@@ -1,0 +1,23 @@
+{
+  "history": [
+    {
+      "id": "1002",
+      "messages": [{"id": "m1", "threadId": "t1"}],
+      "labelsRemoved": [
+        {"message": {"id": "m1", "threadId": "t1", "labelIds": ["IMPORTANT", "CATEGORY_PERSONAL", "STARRED"]}, "labelIds": ["INBOX"]}
+      ]
+    },
+    {
+      "id": "1003",
+      "messages": [{"id": "m4", "threadId": "t4"}],
+      "labelsAdded": [
+        {"message": {"id": "m4", "threadId": "t4", "labelIds": ["TRASH", "CATEGORY_PERSONAL"]}, "labelIds": ["TRASH"]}
+      ],
+      "labelsRemoved": [
+        {"message": {"id": "m4", "threadId": "t4", "labelIds": ["TRASH", "CATEGORY_PERSONAL"]}, "labelIds": ["INBOX"]}
+      ]
+    }
+  ],
+  "nextPageToken": "history-2",
+  "historyId": "1010"
+}

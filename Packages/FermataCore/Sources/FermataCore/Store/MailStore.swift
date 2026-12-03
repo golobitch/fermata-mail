@@ -144,29 +144,33 @@ public struct MailStore: Sendable {
     // MARK: Messages
 
     /// Writes one batch for one mailbox and its cursor, in one transaction (RF1-1):
+    /// - a removed UID leaves its mailbox first, so a copy that replaces it in the same batch
+    ///   finds its message (phase 3 final review C1);
     /// - a copy already known by its remote UID is updated in place;
     /// - otherwise a message the account already holds under the same Message-ID gains this
-    ///   mailbox (a copy elsewhere, a move, or the same message after a UIDVALIDITY change);
+    ///   mailbox (a copy elsewhere, a move, a copy that replaces one removed here, or the same
+    ///   message after a UIDVALIDITY change);
     /// - otherwise it is new, and joins a thread by its headers;
-    /// - a removed UID, and at the end of a full pass every membership the pass didn't see,
-    ///   leaves its mailbox. A message left in no mailbox stays until `removeOrphanedMessages`,
-    ///   so a move seen in two mailboxes keeps its row.
+    /// - at the end of a full pass every membership the pass didn't see leaves its mailbox.
+    ///   A message left in no mailbox stays until `removeOrphanedMessages`, so a move seen in
+    ///   two mailboxes keeps its row.
     public func apply(_ changes: MailboxChanges) throws {
         try writer.write { db in
             var touched = Set<UUID>()
+            var replaced = Set<UUID>()
+            for uid in changes.removedRemoteUIDs {
+                let copy = MessageMailboxRecord.filter(Column("mailbox_id") == changes.mailboxID && Column("remote_uid") == uid)
+                if let membership = try copy.fetchOne(db) { replaced.insert(membership.messageID) }
+                try copy.deleteAll(db)
+            }
             for incoming in changes.upserted {
-                try upsert(incoming, changes, db, &touched)
+                try upsert(incoming, changes, replaced: replaced, db, &touched)
             }
             for change in changes.flagChanges {
                 try db.execute(sql: """
                     UPDATE message SET is_read = ?, is_flagged = ?
                     WHERE id = (SELECT message_id FROM message_mailbox WHERE mailbox_id = ? AND remote_uid = ?)
                     """, arguments: [change.isRead, change.isFlagged, changes.mailboxID, change.remoteUID])
-            }
-            for uid in changes.removedRemoteUIDs {
-                try MessageMailboxRecord
-                    .filter(Column("mailbox_id") == changes.mailboxID && Column("remote_uid") == uid)
-                    .deleteAll(db)
             }
             if changes.finishesResync, let generation = changes.resyncGeneration {
                 try MessageMailboxRecord
@@ -184,7 +188,10 @@ public struct MailStore: Sendable {
         }
     }
 
-    private func upsert(_ incoming: IncomingMessage, _ changes: MailboxChanges, _ db: Database, _ touched: inout Set<UUID>) throws {
+    /// `replaced`: messages whose copy in this mailbox this batch removed.
+    private func upsert(
+        _ incoming: IncomingMessage, _ changes: MailboxChanges, replaced: Set<UUID>, _ db: Database, _ touched: inout Set<UUID>
+    ) throws {
         let sameCopy = MessageMailboxRecord.filter(Column("mailbox_id") == changes.mailboxID && Column("remote_uid") == incoming.remoteUID)
         if var membership = try sameCopy.fetchOne(db) {
             try updateFlags(of: membership.messageID, from: incoming, db)
@@ -195,14 +202,17 @@ public struct MailStore: Sendable {
             return
         }
         if let header = incoming.messageIDHeader, let existing = try sameMessage(header, as: changes, db) {
-            // Final review I4: a row known only from Drafts takes the headers of a copy found
-            // anywhere else (the sent message), and its old body goes, to be fetched again.
-            if try isOnlyInDrafts(existing, db), try !isDrafts(changes.mailboxID, db),
+            // The row takes the headers of a copy that replaces its copy here (a draft saved
+            // again, or a sent Gmail draft in All Mail: phase 3 final review C1), or, when it is
+            // known only from Drafts, of a copy found anywhere else (the sent message: final
+            // review I4). Its old body goes, to be fetched again; the row and its ID stay.
+            if try replaced.contains(existing) || (isOnlyInDrafts(existing, db) && !isDrafts(changes.mailboxID, db)),
                 let current = try MessageRecord.fetchOne(db, key: existing)
             {
                 try MessageRecord(id: existing, accountID: current.accountID, threadID: current.threadID, incoming: incoming).update(db)
                 try MessageBodyRecord.filter(Column("message_id") == existing).deleteAll(db)
                 try AttachmentRecord.filter(Column("message_id") == existing).deleteAll(db)
+                touched.insert(current.threadID)
             }
             try MessageMailboxRecord(
                 messageID: existing, mailboxID: changes.mailboxID, remoteUID: incoming.remoteUID,
@@ -238,10 +248,10 @@ public struct MailStore: Sendable {
     }
 
     /// The message an incoming copy with this Message-ID belongs to: one with no copy in this
-    /// mailbox yet (a move or a copy elsewhere), or, during a full pass, one whose copy here is
-    /// from an older pass (the same copy under a new UID). A message whose copy here is current
-    /// is a different message that shares the header, such as a list post that also reached you
-    /// directly, so it gets a row of its own.
+    /// mailbox (a move, a copy elsewhere, or one whose copy here the batch removed), or, during
+    /// a full pass, one whose copy here is from an older pass (the same copy under a new UID).
+    /// A message whose copy here is current is a different message that shares the header,
+    /// such as a list post that also reached you directly, so it gets a row of its own.
     private func sameMessage(_ header: String, as changes: MailboxChanges, _ db: Database) throws -> UUID? {
         try UUID.fetchOne(db, sql: """
             SELECT message.id FROM message

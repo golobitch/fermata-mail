@@ -136,6 +136,12 @@ public protocol MailPushing: Sendable {
     func changes() -> AsyncStream<RemoteMailbox.ID>
 }
 
+/// A backend that names how often the engine polls it (task 3.3a: Gmail, which has no push
+/// without a server, every 60 s). Others are polled at the engine's interval.
+public protocol MailPolling: Sendable {
+    var pollInterval: Duration { get }
+}
+
 /// A change made at the provider (task 2.2). Each one is safe to repeat: a flag set twice is
 /// set, and a copy already moved stays moved (RF2-2, RF2-4).
 public enum MailAction: Sendable, Hashable {

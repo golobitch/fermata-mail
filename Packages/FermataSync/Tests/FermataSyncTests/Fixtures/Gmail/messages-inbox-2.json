@@ -1,0 +1,8 @@
+{
+  "messages": [
+    {"id": "m4", "threadId": "t4"},
+    {"id": "m5", "threadId": "t4"},
+    {"id": "m6", "threadId": "t6"}
+  ],
+  "resultSizeEstimate": 6
+}

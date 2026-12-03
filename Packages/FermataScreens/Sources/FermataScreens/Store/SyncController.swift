@@ -10,28 +10,42 @@ public final class SyncController {
 
     public let store: MailStore
     let keychain: Keychain
+    /// Google sign-in for Add Google account; `nil` when this build has no client ID (plan call 11).
+    public let googleClient: GoogleOAuthClient?
     private let engine: SyncEngine
 
     /// Received attachments, fetched on first open, one folder per account (task 2.8).
     let attachmentsFolder: URL
 
-    init(database: AppDatabase, keychain: Keychain, backend: @escaping Backends, attachments: URL = SyncController.defaultAttachmentsFolder) {
+    init(database: AppDatabase, keychain: Keychain, backend: @escaping Backends, google: GoogleOAuthClient? = nil,
+         attachments: URL = SyncController.defaultAttachmentsFolder) {
         attachmentsFolder = attachments
         store = MailStore(database)
         self.keychain = keychain
+        googleClient = google
         engine = SyncEngine(store: store, backend: backend, parseBody: MIMEParser.parse)
     }
 
     /// iCloud accounts sync over IMAP, reading their app-specific password from the Keychain at
-    /// each sign-in. Other providers arrive in later phases.
-    nonisolated static func backends(keychain: Keychain) -> Backends {
+    /// each sign-in. Google accounts sync over the Gmail API, refreshing their access token from
+    /// the refresh token in the Keychain (task 3.5); without a client ID they don't sync. Other
+    /// providers arrive in later phases.
+    nonisolated static func backends(keychain: Keychain, google: GoogleOAuthClient?) -> Backends {
         { account in
-            guard account.provider == .iCloud else { return nil }
             let id = account.id
-            return IMAPBackend(accountID: id, server: .iCloud(address: account.address), password: {
-                guard let password = try keychain.get(account: id, kind: .appPassword) else { throw BackendError.needsSignIn }
-                return password
-            }, smtp: .iCloud(address: account.address))
+            switch account.provider {
+            case .iCloud:
+                return IMAPBackend(accountID: id, server: .iCloud(address: account.address), password: {
+                    guard let password = try keychain.get(account: id, kind: .appPassword) else { throw BackendError.needsSignIn }
+                    return password
+                }, smtp: .iCloud(address: account.address))
+            case .google:
+                guard let google else { return nil }
+                let tokens = GoogleTokens(client: google, refreshToken: { try keychain.get(account: id, kind: .refreshToken) })
+                return GmailBackend(accountID: id, tokens: tokens)
+            case .standards:
+                return nil
+            }
         }
     }
 
@@ -45,11 +59,21 @@ public final class SyncController {
 
     /// Saves the password, then the account, then starts syncing it.
     func add(_ account: Account, password: String) async throws {
-        try keychain.set(password, account: account.id, kind: .appPassword)
+        try await add(account, secret: password, kind: .appPassword)
+    }
+
+    /// Task 3.5: saves the refresh token, then the account (plan call 12), then starts syncing it.
+    func add(_ account: Account, refreshToken: String) async throws {
+        try await add(account, secret: refreshToken, kind: .refreshToken)
+    }
+
+    /// An account that can't be saved takes its secret with it, so no item is left orphaned.
+    private func add(_ account: Account, secret: String, kind: Keychain.Kind) async throws {
+        try keychain.set(secret, account: account.id, kind: kind)
         do {
             try store.save(account)
         } catch {
-            try? keychain.delete(account: account.id, kind: .appPassword)
+            try? keychain.delete(account: account.id, kind: kind)
             throw error
         }
         await engine.start()
@@ -62,7 +86,17 @@ public final class SyncController {
 
     /// Replaces the password of an account that needs signing in, and syncs it again.
     func signInAgain(_ id: Account.ID, password: String) async throws {
-        try keychain.set(password, account: id, kind: .appPassword)
+        try await signInAgain(id, secret: password, kind: .appPassword)
+    }
+
+    /// Task 3.5: replaces the refresh token of a Google account that needs signing in, and syncs
+    /// it again.
+    func signInAgain(_ id: Account.ID, refreshToken: String) async throws {
+        try await signInAgain(id, secret: refreshToken, kind: .refreshToken)
+    }
+
+    private func signInAgain(_ id: Account.ID, secret: String, kind: Keychain.Kind) async throws {
+        try keychain.set(secret, account: id, kind: kind)
         try store.setSyncStatus(.ok, for: id)
         await engine.stop(account: id)
         await engine.start()

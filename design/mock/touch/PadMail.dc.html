@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPad — Mail</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;color:#1D1D1F;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+a:hover{color:inherit}
+</style>
+</helmet>
+<div style="width: 1180px; height: 820px; display: flex; background: #FFFFFF; font-size: 17px; line-height: 1.3; overflow: hidden">
+  <div style="flex: none; width: 250px; height: 820px"><dc-import name="PadSidebar" current="mail" accent="{{accent}}" hint-size="250px,820px"></dc-import></div>
+  <div style="flex: none; width: 350px; min-height: 0; box-sizing: border-box; padding: 24px 0 20px; display: flex; flex-direction: column; background: #FFFFFF; overflow: hidden">
+    <header style="flex: none; padding: 6px 16px 0; display: flex; align-items: center; gap: 8px">
+      <h1 style="flex: 1; margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em">Inbox</h1>
+      <button type="button" aria-label="Showing all three accounts. Change" style="height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 5px; border: 0; border-radius: 22px; background: #F0F0F3; font-size: 15px; cursor: pointer">
+        <span aria-hidden="true" style="width: 9px; height: 9px; border-radius: 3px; background: #3B6FE0"></span>
+        <span aria-hidden="true" style="width: 9px; height: 9px; border-radius: 3px; background: #F09A1A"></span>
+        <span aria-hidden="true" style="width: 9px; height: 9px; border-radius: 3px; background: #5B2A86"></span>
+        All
+      </button>
+    </header>
+    <div style="flex: none; padding: 0 16px 8px; font-size: 15px; color: #5E5E63">12 unread across 3 accounts</div>
+    <a href="PadFind.dc.html" style="flex: none; margin: 0 16px; height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 8px; border-radius: 12px; background: #F0F0F3; color: #5E5E63">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"></path></svg>
+      Search mail and events
+    </a>
+    <a href="PadSweep.dc.html" style="flex: none; margin: 8px 16px 6px; padding: 8px 12px; display: flex; align-items: center; gap: 12px; border: 1px solid #E3E3E7; border-radius: 14px; background: #F7F7F9">
+      <span style="flex: none; display: flex; color: {{accent}}"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10h14v10H5zM7.5 7h9M10 4h4"></path></svg></span>
+      <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+        <span style="font-weight: 600">14 can wait or go</span>
+        <span style="font-size: 15px; color: #5E5E63">Sweep them in about 2 minutes</span>
+      </span>
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#5E5E63" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"></path></svg>
+    </a>
+    <div style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column">
+      <sc-for list="{{ msgs }}" as="m" hint-placeholder-count="6">
+        <a href="PadMail.dc.html" aria-current="{{ m.aria }}" style="display: flex; gap: 8px; padding: 9px 16px 9px 8px; border-top: 1px solid #E3E3E7; background: {{ m.bg }}">
+          <span aria-hidden="true" style="flex: none; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: {{ m.dot }}"></span>
+          <span style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px">
+            <span style="display: flex; align-items: baseline; gap: 6px">
+              <span style="flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ m.from }}</span>
+              <span aria-hidden="true" style="flex: none; width: 8px; height: 8px; border-radius: 2px; background: {{ m.acctColor }}"></span>
+              <span style="flex: none; font-size: 15px; color: #5E5E63">{{ m.acct }} · {{ m.time }}</span>
+            </span>
+            <span style="display: flex; align-items: center; gap: 8px; font-size: 15px">
+              <span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ m.subject }}</span>
+              <sc-if value="{{ m.hasChip }}" hint-placeholder-val="{{ false }}">
+                <span style="flex: none; padding: 1px 8px; border-radius: 9px; background: #E4F2F3; font-size: 13px; font-weight: 600">{{ m.chip }}</span>
+              </sc-if>
+            </span>
+            <span style="font-size: 15px; color: #5E5E63; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">{{ m.snippet }}</span>
+          </span>
+        </a>
+      </sc-for>
+    </div>
+  </div>
+  <div style="flex: 1; min-width: 0; min-height: 0; box-sizing: border-box; padding: 24px 0 20px; display: flex; flex-direction: column; background: #FFFFFF; overflow: hidden; border-left: 1px solid #E3E3E7">
+    <div style="flex: none; height: 44px; padding: 0 8px 0 20px; display: flex; align-items: center">
+      <span style="flex: 1; min-width: 0; font-size: 13px; color: #5E5E63">Work · Inbox</span>
+      <button type="button" aria-label="Archive" style="width: 44px; height: 44px; border: 0; background: transparent; color: {{accent}}; cursor: pointer"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16v3H4zM6 10v8a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-8M10 14h4"></path></svg></button>
+      <button type="button" aria-label="Snooze" style="width: 44px; height: 44px; border: 0; background: transparent; color: {{accent}}; cursor: pointer"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"></path></svg></button>
+      <button type="button" aria-label="More actions" style="width: 44px; height: 44px; border: 0; background: transparent; color: {{accent}}; cursor: pointer"><svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg></button>
+    </div>
+    <div style="flex: 1; min-height: 0; overflow: hidden; padding: 4px 20px 0; display: flex; flex-direction: column; gap: 12px">
+      <h1 style="margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.01em">Q1 roadmap review</h1>
+      <div style="display: flex; align-items: center; gap: 10px">
+        <span aria-hidden="true" style="flex: none; width: 36px; height: 36px; border-radius: 50%; background: #E4E4EA; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600">AN</span>
+        <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+          <span style="font-weight: 600">Ana Novak</span>
+          <span style="font-size: 13px; color: #5E5E63">to you, Luka, Hana and 2 more · Work</span>
+        </span>
+        <span style="font-size: 13px; color: #5E5E63">09:42</span>
+      </div>
+      <section aria-label="Invitation" style="padding: 14px; border: 1px solid #D9D9DE; border-radius: 16px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+        <div style="display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 13px; font-weight: 600; color: {{accent}}">Invitation</span>
+          <span style="font-size: 20px; font-weight: 700">Thursday 3 December</span>
+          <span style="font-size: 15px">14:00 – 15:00 · Room Triglav and video</span>
+          <span style="font-size: 13px; color: #5E5E63">5 invited · 2 accepted · goes to your Work calendar</span>
+        </div>
+        <div style="padding: 9px 12px; border-radius: 10px; background: #FFF1DD; color: #6B3A00; font-size: 15px">Overlaps your 1:1 with Luka at 14:30. You are both free at 15:00.</div>
+        <sc-if value="{{ unanswered }}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <div role="group" aria-label="Your answer" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+              <button type="button" onClick="{{ accept }}" style="height: 44px; padding: 0; border: 0; border-radius: 11px; background: {{accent}}; color: #FFFFFF; font-weight: 600; cursor: pointer">Accept</button>
+              <button type="button" onClick="{{ maybe }}" style="height: 44px; padding: 0; border: 1px solid #D0D0D6; border-radius: 11px; background: #FFFFFF; cursor: pointer">Maybe</button>
+              <button type="button" onClick="{{ decline }}" style="height: 44px; padding: 0; border: 1px solid #D0D0D6; border-radius: 11px; background: #FFFFFF; cursor: pointer">Decline</button>
+            </div>
+            <button type="button" onClick="{{ propose }}" style="height: 44px; border: 1px solid #D0D0D6; border-radius: 11px; background: #FFFFFF; color: {{accent}}; font-weight: 600; cursor: pointer">Propose 15:00 instead</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{ answered }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; align-items: center; gap: 10px; min-height: 44px">
+            <span style="flex: 1; font-weight: 600">{{ answerLine }}</span>
+            <button type="button" onClick="{{ undo }}" style="height: 44px; padding: 0 14px; border: 1px solid #D0D0D6; border-radius: 11px; background: #FFFFFF; cursor: pointer">Undo</button>
+          </div>
+        </sc-if>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <span style="font-size: 13px; font-weight: 600; color: #5E5E63">Your Thursday afternoon</span>
+        <div aria-label="Your Thursday afternoon" style="display: grid; grid-template-columns: 44px minmax(0, 1fr); column-gap: 8px; row-gap: 4px; font-size: 13px">
+          <span style="color: #5E5E63; padding-top: 5px">13:00</span>
+          <span style="padding: 5px 9px; border-radius: 7px; background: #F0F0F3">Lunch with Hana</span>
+          <span style="color: #5E5E63; padding-top: 5px">14:00</span>
+          <span style="padding: 5px 9px; border-radius: 7px; background: #E4F2F3; font-weight: 600">This invitation</span>
+          <span style="color: #5E5E63; padding-top: 5px">14:30</span>
+          <span style="padding: 5px 9px; border-radius: 7px; background: #E3EBFB">1:1 Luka</span>
+          <span style="color: #5E5E63; padding-top: 5px">15:00</span>
+          <span style="padding: 4px 9px; border-radius: 7px; border: 1px dashed #B9B9C0; color: #5E5E63">Free until 16:00</span>
+        </div>
+        </div>
+      </section>
+      <p style="margin: 0">Hi all,</p>
+      <p style="margin: 0">I’d like an hour on Thursday to lock the Q1 priorities before the planning doc goes out on Friday. Please come with your top three items and a rough size for each.</p>
+    </div>
+    <div style="flex: none; padding: 8px 16px 0; display: flex; align-items: center; gap: 8px; border-top: 1px solid #E3E3E7">
+      <a href="PadCompose.dc.html" style="flex: 1; height: 44px; padding: 0 16px; display: flex; align-items: center; border-radius: 22px; background: #F0F0F3; color: #5E5E63">Reply to Ana and 4 others</a>
+      <a href="PadCompose.dc.html" aria-label="Reply with my free times" style="width: 44px; height: 44px; border-radius: 22px; background: {{accent}}; color: #FFFFFF; display: flex; align-items: center; justify-content: center"><svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM4 10h16M8 4v4M16 4v4M9 15l2 2 4-4"></path></svg></a>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#0A7C86","options":["#0A7C86","#2F5BD0","#B4441C","#6B4FBB"]},"$preview":{"width":1180,"height":820}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { answer: '' };
+  }
+  renderVals() {
+    const accent = this.props.accent ?? '#0A7C86';
+    const W = '#3B6FE0', P = '#F09A1A', S = '#5B2A86';
+    const list = [
+      { from: 'Ana Novak', acct: 'Work', acctColor: W, time: '09:42', subject: 'Q1 roadmap review', snippet: 'I’d like an hour on Thursday to lock the Q1 priorities before…', chip: 'Thu 14:00', unread: true },
+      { from: 'Luka Zupan', acct: 'Work', acctColor: W, time: '09:15', subject: 'Re: Pricing page copy', snippet: 'Went through the second draft. Two sections still read like a spec sheet.', unread: true },
+      { from: 'Hana Kos', acct: 'Work', acctColor: W, time: '08:51', subject: 'Contract draft v3', snippet: 'Attached, with the changes from legal marked in the margin.', chip: 'PDF', unread: true },
+      { from: 'Marko Horvat', acct: 'Personal', acctColor: P, time: '08:20', subject: 'Saturday hike?', snippet: 'Weather looks good. Meet at the lower car park at eight?', chip: 'Sat 08:00', unread: true },
+      { from: 'Nik Vidmar', acct: 'Work', acctColor: W, time: 'Sun', subject: 'Re: Server migration window', snippet: 'Tuesday 22:00 works on our side. We’ll have two people on call.', chip: 'Tue 22:00' },
+      { from: 'Eva Petek', acct: 'Side project', acctColor: S, time: 'Sun', subject: 'Invoice 2026-118', snippet: 'Invoice for November attached. Payment terms as usual.', chip: 'PDF' },
+      { from: 'Design Weekly', acct: 'Side project', acctColor: S, time: 'Sun', subject: 'Issue 212: Quiet interfaces', snippet: 'Why the best toolbars are the ones you stop noticing.' }
+    ].slice(0, 7);
+    const msgs = list.map((m, i) => ({
+      ...m,
+      dot: m.unread ? accent : 'transparent',
+      hasChip: !!m.chip,
+      chip: m.chip || '',
+      bg: (true && i === 0) ? '#EEF0F4' : 'transparent',
+      aria: (true && i === 0) ? 'true' : 'false'
+    }));
+    return {
+      accent,
+      msgs,
+      unanswered: !this.state.answer,
+      answered: !!this.state.answer,
+      answerLine: ({ accept: 'Accepted. It is on your Work calendar.', maybe: 'Answered maybe. Held as tentative.', decline: 'Declined. Ana has been told.', propose: 'Proposed 15:00. Ana has not answered yet.' })[this.state.answer] || '',
+      accept: () => this.setState({ answer: 'accept' }),
+      maybe: () => this.setState({ answer: 'maybe' }),
+      decline: () => this.setState({ answer: 'decline' }),
+      propose: () => this.setState({ answer: 'propose' }),
+      undo: () => this.setState({ answer: '' }),
+    };
+  }
+}
+</script>
+</body>
+</html>

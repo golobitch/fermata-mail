@@ -1,0 +1,26 @@
+{
+  "history": [
+    {
+      "id": "1005",
+      "messages": [{"id": "m2", "threadId": "t2"}],
+      "labelsAdded": [
+        {"message": {"id": "m2", "threadId": "t2", "labelIds": ["INBOX", "UNREAD", "CATEGORY_UPDATES", "STARRED"]}, "labelIds": ["STARRED"]}
+      ]
+    },
+    {
+      "id": "1006",
+      "messages": [{"id": "m3", "threadId": "t3"}],
+      "labelsAdded": [
+        {"message": {"id": "m3", "threadId": "t3", "labelIds": ["INBOX", "CATEGORY_PERSONAL", "IMPORTANT"]}, "labelIds": ["IMPORTANT"]}
+      ]
+    },
+    {
+      "id": "1007",
+      "messages": [{"id": "m5", "threadId": "t4"}],
+      "messagesDeleted": [
+        {"message": {"id": "m5", "threadId": "t4"}}
+      ]
+    }
+  ],
+  "historyId": "1010"
+}

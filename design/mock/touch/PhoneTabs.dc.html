@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>iPhone — tab bar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+</style>
+</helmet>
+<nav aria-label="Fermata" style="width: 390px; height: 83px; box-sizing: border-box; padding: 0 6px 34px; display: flex; border-top: 1px solid #E3E3E7; background: #FAFAFB; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', system-ui, sans-serif; color: #5E5E63">
+  <sc-for list="{{ items }}" as="it" hint-placeholder-count="5">
+    <a href="{{ it.href }}" aria-current="{{ it.aria }}" style="flex: 1 1 0; min-width: 0; height: 49px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: {{ it.color }}; text-decoration: none; font-size: 10.5px; font-weight: {{ it.weight }}">
+      <span style="position: relative; display: flex">
+        <svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="{{ it.d }}"></path></svg>
+        <sc-if value="{{ it.hasBadge }}" hint-placeholder-val="{{ false }}">
+          <span style="position: absolute; left: 15px; top: -4px; min-width: 16px; height: 16px; box-sizing: border-box; padding: 0 4px; border-radius: 8px; background: #B4441C; color: #FFFFFF; font-size: 10.5px; font-weight: 700; line-height: 16px; text-align: center">{{ it.badge }}</span>
+        </sc-if>
+      </span>
+      <span>{{ it.label }}</span>
+    </a>
+  </sc-for>
+</nav>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"current":{"editor":"enum","default":"mail","options":["mail","calendar","sweep","find","agents"]},"accent":{"editor":"color","default":"#0A7C86"},"$preview":{"width":390,"height":83}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const current = this.props.current ?? 'mail';
+    const accent = this.props.accent ?? '#0A7C86';
+    const defs = [
+      { id: 'mail', label: 'Mail', href: 'PhoneInbox.dc.html', d: 'M4 13l2.5-7h11L20 13v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5zm0 0h4.5a3.5 3.5 0 0 0 7 0H20' },
+      { id: 'calendar', label: 'Calendar', href: 'PhoneCalendar.dc.html', d: 'M5 6h14a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM4 10h16M8 4v4M16 4v4' },
+      { id: 'sweep', label: 'Sweep', href: 'PhoneSweep.dc.html', d: 'M5 10h14v10H5zM7.5 7h9M10 4h4' },
+      { id: 'find', label: 'Find', href: 'PhoneFind.dc.html', d: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4' },
+      { id: 'agents', label: 'Agents', href: 'PhoneApprovals.dc.html', d: 'M9 12l2 2 4-4M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', badge: '2' }
+    ];
+    return {
+      items: defs.map((it) => ({
+        ...it,
+        color: it.id === current ? accent : '#5E5E63',
+        weight: it.id === current ? 600 : 500,
+        aria: it.id === current ? 'page' : 'false',
+        hasBadge: !!it.badge,
+        badge: it.badge || ''
+      }))
+    };
+  }
+}
+</script>
+</body>
+</html>
