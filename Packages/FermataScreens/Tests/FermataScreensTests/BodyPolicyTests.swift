@@ -32,4 +32,38 @@ struct BodyPolicyTests {
             padding:2px 4px}</style>
             """))
     }
+
+    /// DM5: in dark the box takes the image box's dark values, on a darkened page and in an email's
+    /// own dark version. On the light page an email in its own colours sits on, it keeps the light.
+    @Test func imageBoxStyleInDark() {
+        let image = "<img src=\"https://images.example.test/a.png\" width=\"120\" height=\"40\" alt=\"Logo\">"
+        let dark = "background:\(PaletteColour.imageBox.dark.cssHex);border:1px solid \(PaletteColour.imageBoxEdge.dark.cssHex);"
+            + "border-radius:3px;color:\(PaletteColour.imageBoxText.dark.cssHex);"
+        #expect(BodyPolicy.document(for: image, drawn: .darkened).contains(dark))
+        #expect(BodyPolicy.document(for: image, drawn: .ownDark).contains(dark))
+        #expect(BodyPolicy.document(for: image, drawn: .ownColours) == BodyPolicy.document(for: image))
+    }
+
+    /// Spec section 13 and plan call 7: in light every body is drawn as sent; in dark the look
+    /// decides. Only a darkened body is rewritten: an email in its own colours gets the light
+    /// document, and one with its own dark version is not rewritten.
+    @Test func drawingFollowsTheLookAndTheAppearance() throws {
+        for look in [BodyLook.darkened, .ownColours(.backgroundColour), .ownDark] {
+            #expect(BodyDrawing(look, in: .light) == .light)
+        }
+        #expect(BodyDrawing(.darkened, in: .dark) == .darkened)
+        #expect(BodyDrawing(.ownColours(.styleRule), in: .dark) == .ownColours)
+        #expect(BodyDrawing(.ownDark, in: .dark) == .ownDark)
+        #expect([BodyDrawing.light, .darkened, .ownColours, .ownDark].map(\.appearance) == [.light, .dark, .light, .dark])
+        #expect(BodyDrawing.ownColoursLine == "This email sets its own colours, so Fermata shows it as the sender made it.")
+
+        for name in try BodyFixtures.allNames() {
+            let html = try BodyFixtures.stored(name)
+            let light = BodyPolicy.document(for: html)
+            #expect(BodyPolicy.document(for: html, drawn: .ownColours) == light, "\(name)")
+            let end = "padding:2px 4px}</style>"
+            let sent = try #require(light.components(separatedBy: end).last)
+            #expect(BodyPolicy.document(for: html, drawn: .ownDark).hasSuffix(end + sent), "\(name): the body as sent")
+        }
+    }
 }

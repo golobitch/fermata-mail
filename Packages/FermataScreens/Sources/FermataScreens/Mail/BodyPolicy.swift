@@ -56,12 +56,19 @@ public enum BodyPolicy {
     /// The body with the security policy as the document's very first element (task 2.7): a
     /// meta before anything else starts the head, so WebKit applies it whatever the message
     /// puts first. DNS prefetching is off as well, so a link's host isn't looked up.
-    public static func document(for html: String, remote: RemoteContent = .blocked, imageSchemes: [String] = ["https"],
-                         inline: [InlinePart] = []) -> String {
-        let body = inliningImages(in: html, parts: inline)
+    ///
+    /// Dark mode (DM5): drawn `.light`, the document is the one shown before dark mode, byte for
+    /// byte. A darkened body is rewritten and shown with `BodyDarkening`'s style sheet after the
+    /// two metas. The box for a blocked image takes the image box's values for the appearance the
+    /// body is drawn in. Nothing else changes, the policy included.
+    public static func document(for html: String, drawn drawing: BodyDrawing = .light, remote: RemoteContent = .blocked,
+                                imageSchemes: [String] = ["https"], inline: [InlinePart] = []) -> String {
+        let sent = drawing == .darkened ? BodyDarkening.darkened(html) : html
+        let body = inliningImages(in: sent, parts: inline)
         return "<meta http-equiv=\"Content-Security-Policy\" content=\"\(contentSecurityPolicy(remote, imageSchemes: imageSchemes))\">"
             + "<meta http-equiv=\"x-dns-prefetch-control\" content=\"off\">"
-            + (remote == .blocked ? placeholderStyle + withoutRemoteImages(body) : body)
+            + (drawing == .darkened ? BodyDarkening.styleSheet : "")
+            + (remote == .blocked ? placeholderStyle(in: drawing.appearance) + withoutRemoteImages(body) : body)
     }
 
     /// Task 2.7a: each `cid:` source naming one of the message's own image parts becomes a
@@ -105,12 +112,15 @@ public enum BodyPolicy {
     }
 
     /// The box's colours are the palette's `imageBox`, `imageBoxEdge` and `imageBoxText`.
-    private static let placeholderStyle = """
+    private static func placeholderStyle(in appearance: Appearance) -> String {
+        """
         <style>.fermata-placeholder{display:inline-block;box-sizing:border-box;overflow:hidden;vertical-align:middle;\
-        background:\(PaletteColour.imageBox.light.cssHex);border:1px solid \(PaletteColour.imageBoxEdge.light.cssHex);\
-        border-radius:3px;color:\(PaletteColour.imageBoxText.light.cssHex);font:12px -apple-system,sans-serif;\
+        background:\(PaletteColour.imageBox.value(in: appearance).cssHex);\
+        border:1px solid \(PaletteColour.imageBoxEdge.value(in: appearance).cssHex);\
+        border-radius:3px;color:\(PaletteColour.imageBoxText.value(in: appearance).cssHex);font:12px -apple-system,sans-serif;\
         padding:2px 4px}</style>
         """
+    }
 
     private static func imageAttributes(_ element: String) -> [String: String] {
         var attributes: [String: String] = [:]

@@ -10,6 +10,46 @@ public nonisolated enum BodyLook: Equatable, Sendable {
     case ownDark
 }
 
+/// How a body is drawn (spec section 13; plan calls 4 and 7). In light every body is drawn as
+/// sent; in dark its look decides. `BodyPolicy.document(for:drawn:…)` prepares the document for
+/// each. DM6's "Show original" draws a darkened email `.ownColours`.
+public nonisolated enum BodyDrawing: Equatable, Sendable {
+    /// In light: the document as it was before dark mode, byte for byte (RF-DM-1).
+    case light
+    /// In dark: rewritten by `BodyDarkening`, in a web view that follows the app.
+    case darkened
+    /// In dark: as the sender made it, in a light web view on a light page, with
+    /// `ownColoursLine` under it.
+    case ownColours
+    /// In dark: as sent, in a web view that follows the app, so its own dark version shows.
+    case ownDark
+
+    public init(_ look: BodyLook, in appearance: Appearance) {
+        switch (appearance, look) {
+        case (.light, _): self = .light
+        case (.dark, .darkened): self = .darkened
+        case (.dark, .ownColours): self = .ownColours
+        case (.dark, .ownDark): self = .ownDark
+        }
+    }
+
+    /// As the rule sorts the email. In light the rule isn't read.
+    public init(ofSanitisedHTML html: String, in appearance: Appearance) {
+        self = appearance == .light ? .light : BodyDrawing(BodyLookRule.look(ofSanitisedHTML: html), in: appearance)
+    }
+
+    /// The appearance the body's web view draws in: light on the light page, else the app's.
+    public var appearance: Appearance {
+        switch self {
+        case .light, .ownColours: .light
+        case .darkened, .ownDark: .dark
+        }
+    }
+
+    /// The line under an email in its own colours (DarkOriginal.dc.html), word for word.
+    public static let ownColoursLine = "This email sets its own colours, so Fermata shows it as the sender made it."
+}
+
 /// What made the rule keep an email in its own colours: the first background it met.
 public nonisolated enum OwnColoursReason: String, Sendable, CaseIterable {
     /// `bgcolor` or a background style on the body, a table, a cell or a block.
@@ -140,8 +180,8 @@ public nonisolated enum BodyLookRule {
 
 /// What one element or one style rule paints behind itself. As in CSS, a later declaration wins,
 /// the `background` shorthand sets both the colour and the image, and a style wins over the
-/// `bgcolor` and `background` attributes.
-private nonisolated struct Painted {
+/// `bgcolor` and `background` attributes. Darkening reads it too (`BodyDarkening`).
+nonisolated struct Painted {
     var image: Bool?
     var colour: RGBA?
     var setsColour = false
@@ -179,13 +219,13 @@ private nonisolated struct Painted {
         return nil
     }
 
-    private static func isImage(_ value: String) -> Bool {
+    static func isImage(_ value: String) -> Bool {
         let value = value.lowercased()
         return value.contains("url(") || value.contains("gradient(")
     }
 
     /// `bgcolor` as browsers still read it, with or without the hash.
-    private static func legacyColour(_ value: String) -> RGBA? {
+    static func legacyColour(_ value: String) -> RGBA? {
         let value = value.trimmingCharacters(in: .whitespaces)
         return RGBA(css: value) ?? RGBA(hexDigits: Substring(value)).flatMap { [3, 6].contains(value.count) ? $0 : nil }
     }
