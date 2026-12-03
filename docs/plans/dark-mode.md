@@ -351,7 +351,8 @@ public struct BodyReport: Sendable {
 - totals: bodies stored, HTML, plain text only, not downloaded yet;
 - for each look, its count and, for own colours, the count per reason;
 - for each writing program (read from markers in the HTML: Gmail's `gmail_` classes, Apple Mail's body style, Outlook's `MsoNormal`), its count per look. Mail people wrote in Gmail, Apple Mail or Outlook that lands in "own colours" is what section 13 says must not happen, so those senders are listed on their own;
-- for each look, its senders, as the From name (or the address when the message has no name) with a count, the 50 largest unless `--all` is passed.
+- for each look, its senders, as the From name (or the address when the message has no name) with a count, the 50 largest unless `--all` is passed;
+- added after the final review (I3): of the HTML bodies the rule darkens, how many darkening can't read as the browser does and so shows in their own colours (DM5 fix round 2), per writing program, and their senders with the program, the 50 largest unless `--all` is passed. The looks above stay the rule's.
 
 Nothing else: no subject, no body text, no date, no address for a sender with a name.
 

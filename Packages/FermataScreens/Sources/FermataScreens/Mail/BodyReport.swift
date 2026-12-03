@@ -69,7 +69,9 @@ public nonisolated enum WritingProgram: String, Sendable, CaseIterable {
 
 /// The body report (dark mode, DM1; spec section 13, "First thing to prove"): how the stored
 /// bodies would show in dark, counted by look, by the reason for own colours, by writing
-/// program, and by sender, and how many would change look if a near-white limit moved. It prints
+/// program, and by sender, and how many would change look if a near-white limit moved. The looks
+/// are the rule's; the HTML bodies the rule darkens that darkening can't read as the browser does,
+/// and so are shown in their own colours (DM5 fix round 2), are counted apart as well. It prints
 /// counts, and sender names with counts, and nothing else: no subject, no body text, no date, and
 /// no address for a sender who has a name.
 public nonisolated struct BodyReport: Sendable {
@@ -114,6 +116,7 @@ public nonisolated struct BodyReport: Sendable {
     static let moves = [Move(from: .darkened, to: .ownColours), Move(from: .ownColours, to: .darkened)]
 
     static let peopleHeading = "Written in Gmail, Apple Mail or Outlook and kept in own colours (section 13 expects none)"
+    static let keptByTheRewriteHeading = "Darkened by the rule but kept in own colours, as darkening can't read them as the browser does"
     static let nearTheLineHeading = "Near the line: HTML bodies whose look would change if one near-white limit moved "
         + "(now luminance at least \(NearWhiteLimits.standard.luminance), chroma under \(NearWhiteLimits.standard.chroma))"
 
@@ -126,6 +129,11 @@ public nonisolated struct BodyReport: Sendable {
     private var senders: [Group: [String: Int]] = [:]
     /// "Name (program, reason)": people's mail the rule kept in its own colours.
     private var peopleInOwnColours: [String: Int] = [:]
+    /// HTML bodies the rule darkens; of those, the ones darkening keeps in their own colours, by
+    /// program, and whose they are, as "Name (program)".
+    private var darkenedHTML = 0
+    private var keptByTheRewrite: [WritingProgram: Int] = [:]
+    private var keptByTheRewriteSenders: [String: Int] = [:]
     /// By what-if, as in `whatIfs`: the bodies that would move, and whose they are.
     private var nearTheLine: [Int: [Move: Int]] = [:]
     private var nearTheLineSenders: [Int: [String: Int]] = [:]
@@ -166,6 +174,13 @@ public nonisolated struct BodyReport: Sendable {
             if case .ownColours(let reason) = look, program != .other {
                 peopleInOwnColours["\(sender) (\(program.title), \(reason.title))", default: 0] += 1
             }
+            if case .darkened = look {
+                darkenedHTML += 1
+                if BodyDarkening.darkened(text) == nil {
+                    keptByTheRewrite[program, default: 0] += 1
+                    keptByTheRewriteSenders["\(sender) (\(program.title))", default: 0] += 1
+                }
+            }
         }
         stored += 1
         looks[Group(look), default: 0] += 1
@@ -200,6 +215,11 @@ public nonisolated struct BodyReport: Sendable {
             lines.append(Self.line(counts.values.reduce(0, +), "\(program.title): \(split)"))
         }
         lines += ["", Self.peopleHeading] + Self.listing(peopleInOwnColours, limit: nil) + [""]
+        lines += [Self.keptByTheRewriteHeading,
+                  Self.line(keptByTheRewrite.values.reduce(0, +), "of \(darkenedHTML) HTML bodies the rule darkens")]
+        lines += WritingProgram.allCases.map { Self.line(keptByTheRewrite[$0, default: 0], "  \($0.title)") } + [""]
+        lines += Self.senderSection("Senders, darkened by the rule but kept in own colours", keptByTheRewriteSenders,
+                                    limit: sendersPerGroup) + [""]
         for group in Group.allCases {
             lines += Self.senderSection("Senders, \(group.title)", senders[group, default: [:]], limit: sendersPerGroup) + [""]
         }

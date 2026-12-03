@@ -107,6 +107,86 @@ struct BodyReportTests {
         #expect(Self.section("Senders, own colours (all 2)", in: text) == ["       2  Mia Kovač", "       1  Garden Notes"])
     }
 
+    /// Final review, I3: a body the rule darkens that darkening can't read as the browser does is
+    /// shown in its own colours (DM5 fix round 2). Those are counted on their own, by writing
+    /// program and by sender with the program, and every other group and number is as before.
+    @Test func bodiesTheRewriteKeepsInOwnColoursAreCountedApart() throws {
+        let mia = EmailAddress(name: "Mia Kovač", address: "mia@example.test")
+        let rows = [
+            BodyReportRow(from: mia, body: .html(Self.outlookWithAVariable)),
+            BodyReportRow(from: mia, body: .html(Self.outlookWithAVariable)),
+            BodyReportRow(from: Self.bor, body: .html(Self.gmailWithAShadow)),
+            BodyReportRow(from: EmailAddress(name: "Rowing Club", address: "club@example.test"), body: .html(Self.blockInAHighlight)),
+            try Self.row("gmail-reply", from: "Ana Novak"),
+            try Self.row("newsletter-table-bgcolor", from: "Garden Notes"),
+            Self.plain(from: Self.ana),
+        ]
+        for html in [Self.outlookWithAVariable, Self.gmailWithAShadow, Self.blockInAHighlight] {
+            #expect(BodyLookRule.look(ofSanitisedHTML: html) == .darkened, "\(html)")
+            #expect(BodyDarkening.darkened(html) == nil, "\(html)")
+        }
+
+        let report = BodyReport(rows: rows)
+        let text = report.text(sendersPerGroup: nil)
+
+        #expect(Self.section(BodyReport.keptByTheRewriteHeading, in: text) == [
+            "       4  of 5 HTML bodies the rule darkens",
+            "       1    Gmail",
+            "       0    Apple Mail",
+            "       2    Outlook",
+            "       1    other",
+        ])
+        #expect(Self.section("Senders, darkened by the rule but kept in own colours (all 3)", in: text) == [
+            "       2  Mia Kovač (Outlook)",
+            "       1  Bor Kralj (Gmail)",
+            "       1  Rowing Club (other)",
+        ])
+        #expect(Self.section("Senders, darkened by the rule but kept in own colours (1 of 3, most first)",
+                             in: report.text(sendersPerGroup: 1)) == ["       2  Mia Kovač (Outlook)"])
+        #expect(Self.section("Looks", in: text) == [
+            "       6  darkened",
+            "       1  own colours",
+            "       1    background colour",
+            "       0    background image",
+            "       0    style rule",
+            "       0  own dark",
+        ], "counted by the rule, as before")
+        #expect(Self.section("HTML bodies by writing program", in: text) == [
+            "       2  Gmail: 2 darkened, 0 own colours, 0 own dark",
+            "       0  Apple Mail: 0 darkened, 0 own colours, 0 own dark",
+            "       2  Outlook: 2 darkened, 0 own colours, 0 own dark",
+            "       2  other: 1 darkened, 1 own colours, 0 own dark",
+        ])
+        #expect(Self.section(BodyReport.peopleHeading, in: text) == ["          none"])
+        #expect(Self.section("Senders, darkened (all 4)", in: text) == [
+            "       2  Ana Novak",
+            "       2  Mia Kovač",
+            "       1  Bor Kralj",
+            "       1  Rowing Club",
+        ])
+    }
+
+    @Test func noBodyKeptByTheRewriteListsNone() throws {
+        let text = BodyReport(rows: [try Self.row("gmail-reply", from: "Bor Kralj"), Self.plain(from: Self.ana)]).text(sendersPerGroup: nil)
+        #expect(Self.section(BodyReport.keptByTheRewriteHeading, in: text) == [
+            "       0  of 1 HTML bodies the rule darkens",
+            "       0    Gmail",
+            "       0    Apple Mail",
+            "       0    Outlook",
+            "       0    other",
+        ])
+        #expect(Self.section("Senders, darkened by the rule but kept in own colours", in: text) == ["          none"])
+    }
+
+    /// Invented bodies the rule darkens and darkening can't read: Outlook's text in a colour from
+    /// a variable, Gmail's with a shadow, and a block inside a highlight from neither.
+    static let outlookWithAVariable = HTMLSanitizer.sanitize(
+        #"<p class="MsoNormal" style="color:var(--ink)">The robes are ready for collection on Friday.</p>"#)
+    static let gmailWithAShadow = HTMLSanitizer.sanitize(
+        #"<div class="gmail_default" style="text-shadow:0 0 1px #888888">Thursday suits the choir.</div>"#)
+    static let blockInAHighlight = HTMLSanitizer.sanitize(
+        #"<div><span style="background-color:rgb(255,255,0)">Crews meet at the boathouse<div>on Friday.</div></span></div>"#)
+
     @Test(arguments: [
         ("gmail-reply", WritingProgram.gmail),
         ("apple-mail", .appleMail),
@@ -227,6 +307,9 @@ struct BodyReportTests {
                       html: "near-line-grey")
         try store.add(from: EmailAddress(name: nil, address: "regatta@example.test"), subject: "Regatta crews",
                       html: "near-line-grey")
+        // Darkened by the rule, kept in its own colours by the rewrite (I3).
+        try store.add(from: EmailAddress(name: "Nika Petek", address: "nika@example.test"), subject: "Choir robes",
+                      sanitisedHTML: Self.outlookWithAVariable)
 
         let text = try BodyReportQueries(store.database).withRows { BodyReport(rows: $0) }.text(sendersPerGroup: nil)
 
@@ -237,12 +320,13 @@ struct BodyReportTests {
             "Two sourdough loaves and a seeded rye", "The choir rehearses in the east hall",
             "Could we meet on Thursday", "Order 41 is on its way",
             "The November invoice is attached", "Entries for the spring regatta close on Friday", "Enter a crew",
+            "The robes are ready for collection on Friday",
         ] {
             #expect(!text.contains(sentence), "body text: \(sentence)")
         }
         for address in [
             "ana@example.test", "bor@example.test", "news@example.test", "luka@example.test", "tina@example.test",
-            "eva@example.test", "club@example.test", "club.example.test",
+            "eva@example.test", "club@example.test", "club.example.test", "nika@example.test",
         ] {
             #expect(!text.contains(address), "the address of a sender with a name, or one in a body: \(address)")
         }
@@ -254,6 +338,8 @@ struct BodyReportTests {
             "       1  regatta@example.test",
             "       1  Rowing Club",
         ], "near the line, by name, or by address when there is no name")
+        #expect(Self.section("Senders, darkened by the rule but kept in own colours (all 1)", in: text) == ["       1  Nika Petek (Outlook)"])
+        #expect(!text.contains("var(") && !text.contains("MsoNormal"), "no markup")
     }
 
     /// The lines under `heading`, up to the blank line that ends its section.
@@ -281,8 +367,10 @@ private struct InventedStore {
         try store.saveMailboxes([inbox], for: account.id)
     }
 
-    /// One message, with its body downloaded when `html` names a fixture or `plainText` is given.
-    mutating func add(from: EmailAddress, subject: String, html fixture: String? = nil, plainText: String? = nil) throws {
+    /// One message, with its body downloaded when `html` names a fixture, `sanitisedHTML` is given
+    /// or `plainText` is.
+    mutating func add(from: EmailAddress, subject: String, html fixture: String? = nil, sanitisedHTML: String? = nil,
+                      plainText: String? = nil) throws {
         subjects.append(subject)
         let uid = UUID().uuidString
         let incoming = IncomingMessage(
@@ -292,9 +380,9 @@ private struct InventedStore {
             listUnsubscribe: nil, listUnsubscribePost: nil, listID: nil, authentication: nil)
         try store.apply(MailboxChanges(accountID: account.id, mailboxID: inbox.id, upserted: [incoming], removedRemoteUIDs: [],
                                        cursor: uid, resyncGeneration: nil, finishesResync: false))
-        guard fixture != nil || plainText != nil else { return }
+        guard fixture != nil || sanitisedHTML != nil || plainText != nil else { return }
         let message = try #require(try store.snapshot().messages.first { $0.providerID == uid })
-        let html = try fixture.map(BodyFixtures.stored)
+        let html = try fixture.map(BodyFixtures.stored) ?? sanitisedHTML
         try store.saveBody(MessageBody(id: UUID(), messageID: message.id, plainText: plainText, sanitizedHTML: html))
     }
 }
