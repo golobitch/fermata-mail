@@ -30,6 +30,13 @@ public enum MIMEBuilder {
         return Data((lines.joined(separator: "\r\n") + "\r\n\r\n" + body.content).utf8)
     }
 
+    /// The lines of a `Bcc:` header, written as the other address headers are. Only the Gmail API
+    /// send takes one, because it reads its recipients from the headers (RF3-1); the stored
+    /// draft and the SMTP message never carry it.
+    static func bccLines(_ addresses: [EmailAddress]) -> [String] {
+        field("Bcc", words: addressList(addresses))
+    }
+
     /// A new Message-ID in the sender's domain.
     public static func newMessageID(domain: String) -> String {
         "<\(UUID().uuidString.lowercased())@\(domain)>"

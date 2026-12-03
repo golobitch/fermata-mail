@@ -109,6 +109,7 @@ struct GmailHistoryRecord: Decodable, Sendable {
 /// Google's error body: `{"error": {"code": 403, "errors": [{"reason": "…"}]}}`.
 struct GmailErrorBody: Decodable {
     struct Detail: Decodable {
+        var message: String?
         var errors: [Item]?
     }
 
@@ -119,4 +120,14 @@ struct GmailErrorBody: Decodable {
     var error: Detail?
 
     var reason: String? { error?.errors?.first?.reason }
+}
+
+/// `users.drafts.list`.
+struct GmailDraftList: Decodable, Sendable {
+    var drafts: [GmailDraft]?
+}
+
+/// A draft: its own ID, apart from the ID of the message inside it.
+struct GmailDraft: Decodable, Sendable {
+    var id: String
 }

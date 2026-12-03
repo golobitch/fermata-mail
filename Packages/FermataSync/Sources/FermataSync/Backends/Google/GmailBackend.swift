@@ -4,7 +4,7 @@ import Foundation
 /// Google Workspace and Gmail accounts, over the Gmail API (phase 3). The read path (task 3.3a):
 /// labels as mailboxes, a full pass through each label in pages, then Gmail's history, fetched
 /// once for every mailbox that starts from the same point. Polled every 60 s: Gmail's push
-/// needs a server (plan call 5). Bodies and attachments (task 3.3b) follow plan call 7. The write path and send come in 3.4.
+/// needs a server (plan call 5). Bodies and attachments (task 3.3b) follow plan call 7. The write path and send (task 3.4) are label changes, Gmail's trash and the Drafts API.
 public actor GmailBackend: MailBackend, MailPolling, PartFetching {
     /// The mailbox holding every message outside Spam and Trash: "All Mail" (plan question 2).
     static let allMail = "ALL"
@@ -19,6 +19,8 @@ public actor GmailBackend: MailBackend, MailPolling, PartFetching {
     private let timeline: Timeline
     /// History fetched lately, by the history ID it starts from.
     private var histories: [String: (fetchedAt: Duration, history: History)] = [:]
+    /// The draft ID this backend made for each Message-ID (plan call 9).
+    private var draftIDs: [String: String] = [:]
 
     public init(accountID: Account.ID, tokens: GoogleTokens, transport: any HTTPTransport = URLSessionTransport(),
                 clock: any Clock<Duration> = ContinuousClock()) {
@@ -115,14 +117,132 @@ public actor GmailBackend: MailBackend, MailPolling, PartFetching {
         return try await client.attachment(attachmentID, of: message)
     }
 
-    // MARK: Not yet: the write path and send (task 3.4)
+    // MARK: Writes and send (task 3.4)
 
+    /// Each action is a label change, a trash or a draft call, and is safe to repeat. A message
+    /// already gone is skipped (RF2-4). IDs are deduplicated: the same message comes from the
+    /// Inbox and from All Mail.
     public func apply(_ action: MailAction) async throws {
-        throw BackendError.permanent(underlying: CocoaError(.featureUnsupported))
+        try await withGmailErrorsAsPermanent {
+            switch action {
+            case .setSeen(let seen, let ids):
+                try await relabel(ids, add: seen ? [] : ["UNREAD"], remove: seen ? ["UNREAD"] : [])
+            case .setFlagged(let flagged, let ids):
+                try await relabel(ids, add: flagged ? ["STARRED"] : [], remove: flagged ? [] : ["STARRED"])
+            case .move(let ids, let mailbox):
+                try await move(ids, to: mailbox.rawValue)
+            case .saveDraft(let bytes, let header):
+                try await saveDraft(bytes, messageID: header)
+            case .deleteDraft(let header):
+                try await deleteDraft(messageID: header)
+            }
+        }
     }
 
+    /// RF-1: Sent is searched for the Message-ID before every upload, and a hit ends the send.
+    /// Otherwise the message goes up as `message/rfc822`, with a Bcc header added (RF3-1).
     public func send(_ message: OutgoingMessage) async throws -> RemoteMessage.ID {
-        throw BackendError.permanent(underlying: CocoaError(.featureUnsupported))
+        let client = self.client
+        return try await withGmailErrorsAsPermanent {
+            if let sent = try await client.sentCopy(messageID: message.messageIDHeader) { return RemoteMessage.ID(rawValue: sent) }
+            return RemoteMessage.ID(rawValue: try await client.send(Self.withBcc(message)))
+        }
+    }
+
+    /// The bytes with a `Bcc:` header for the recipients who are in neither To nor Cc, before the
+    /// header block's blank line. Only what goes to Google carries it: Gmail reads the recipients
+    /// from the headers, and strips Bcc from the copies it delivers.
+    static func withBcc(_ message: OutgoingMessage) -> Data {
+        let bytes = message.bytes
+        guard let end = bytes.range(of: Data("\r\n\r\n".utf8)) else { return bytes }
+        let headers = HeaderParser.parse(bytes[..<end.lowerBound])
+        var seen = Set((headers.to + headers.cc).map { $0.address.lowercased() })
+        let hidden = message.recipients.filter { seen.insert($0.address.lowercased()).inserted }
+        guard !hidden.isEmpty else { return bytes }
+        let line = Data(("\r\n" + MIMEBuilder.bccLines(hidden).joined(separator: "\r\n")).utf8)
+        return bytes[..<end.lowerBound] + line + bytes[end.lowerBound...]
+    }
+
+    private static func unique(_ ids: [RemoteMessage.ID]) -> [String] {
+        var seen = Set<String>()
+        return ids.map(\.rawValue).filter { seen.insert($0).inserted }
+    }
+
+    /// Up to 1,000 messages a call. A 404 means one of them is gone, and which is not said, so
+    /// the batch is redone message by message, skipping that one.
+    private func relabel(_ ids: [RemoteMessage.ID], add: [String], remove: [String]) async throws {
+        let client = self.client
+        let ids = Self.unique(ids)
+        for start in stride(from: 0, to: ids.count, by: GmailClient.batchLimit) {
+            let chunk = Array(ids[start..<min(start + GmailClient.batchLimit, ids.count)])
+            do {
+                try await client.batchModify(chunk, add: add, remove: remove)
+            } catch GmailError.notFound {
+                for id in chunk {
+                    do { try await client.modify(id, add: add, remove: remove) } catch GmailError.notFound { continue }
+                }
+            }
+        }
+    }
+
+    /// Mailboxes are labels (plan call 2), so a move is a label change; Trash is Gmail's own call.
+    private func move(_ ids: [RemoteMessage.ID], to mailbox: String) async throws {
+        let client = self.client
+        switch mailbox {
+        case "SENT", "DRAFT":
+            throw BackendError.permanent(underlying: OutboxFailure.notSupported)
+        case "TRASH":
+            for id in Self.unique(ids) {
+                do { try await client.trash(id) } catch GmailError.notFound { continue }
+            }
+        case "INBOX":
+            var present: [RemoteMessage.ID] = []
+            for id in Self.unique(ids) {
+                do {
+                    try await client.untrash(id)
+                    present.append(RemoteMessage.ID(rawValue: id))
+                } catch GmailError.notFound { continue }
+            }
+            try await relabel(present, add: ["INBOX"], remove: ["SPAM"])
+        case Self.allMail:
+            try await relabel(ids, add: [], remove: ["INBOX"])
+        default:
+            // Spam and the user labels: the message joins it and leaves the Inbox.
+            try await relabel(ids, add: [mailbox], remove: ["INBOX"])
+        }
+    }
+
+    // MARK: Drafts (plan call 9)
+
+    /// Updates the draft with this Message-ID, or creates one; any twin is removed.
+    private func saveDraft(_ bytes: Data, messageID: String) async throws {
+        let client = self.client
+        var found = try await client.drafts(messageID: messageID)
+        // A draft this backend made, which Gmail's search doesn't show yet.
+        if found.isEmpty, let known = draftIDs[messageID] { found = [known] }
+        if let target = found.first {
+            do {
+                try await client.updateDraft(target, bytes)
+                draftIDs[messageID] = target
+                for twin in found.dropFirst() {
+                    do { try await client.deleteDraft(twin) } catch GmailError.notFound { continue }
+                }
+                return
+            } catch GmailError.notFound {
+                draftIDs[messageID] = nil
+            }
+        }
+        draftIDs[messageID] = try await client.createDraft(bytes)
+    }
+
+    /// Removes every draft with this Message-ID. None found is done.
+    private func deleteDraft(messageID: String) async throws {
+        let client = self.client
+        var found = try await client.drafts(messageID: messageID)
+        if let known = draftIDs.removeValue(forKey: messageID), !found.contains(known) { found.append(known) }
+        for id in found {
+            do { try await client.deleteDraft(id) } catch GmailError.notFound { continue }
+        }
     }
 
     // MARK: Full pass

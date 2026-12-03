@@ -1,0 +1,282 @@
+import FermataCore
+import Foundation
+import Testing
+
+@testable import FermataSync
+
+/// Task 3.4: the Gmail write path and send, against recorded JSON.
+@Suite(.timeLimit(.minutes(1))) struct GmailWriteTests {
+    static let api = GmailSyncTests.api
+    static let upload = "/upload/gmail/v1/users/me"
+    static let batch = "POST \(api)/messages/batchModify"
+    static let header = "<draft-1@example.test>"
+
+    func backend(_ stub: StubTransport) -> GmailBackend {
+        GmailBackend(accountID: UUID(), tokens: GmailSyncTests.tokens(stub), transport: stub, clock: ManualClock())
+    }
+
+    static func stub(_ routes: [String: StubTransport.Reply] = [:]) -> StubTransport {
+        StubTransport(["POST /token": .fixture("token-refresh"), batch: .inline(status: 204, body: "")]
+            .merging(routes) { _, new in new })
+    }
+
+    static func ids(_ raw: String...) -> [RemoteMessage.ID] { raw.map { RemoteMessage.ID(rawValue: $0) } }
+
+    static func mailbox(_ raw: String) -> RemoteMailbox.ID { RemoteMailbox.ID(rawValue: raw) }
+
+    /// A request's JSON body.
+    static func json(_ request: URLRequest) throws -> [String: Any] {
+        let body = try #require(request.httpBody)
+        return try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+    }
+
+    static func queryValue(_ request: URLRequest, _ name: String) -> String? {
+        StubTransport.query(request).first { $0.name == name }?.value
+    }
+
+    static func strings(_ object: [String: Any], _ key: String) -> [String] { object[key] as? [String] ?? [] }
+
+    static func message(to: String = "To: Ana <ana@example.test>\r\n") -> Data {
+        Data("From: Me <me@example.test>\r\n\(to)Subject: Hi\r\nMessage-ID: \(header)\r\n\r\nBody\r\n".utf8)
+    }
+
+    @Test func archiveRemovesTheInboxLabel() async throws {
+        let stub = Self.stub()
+        try await backend(stub).apply(.move(Self.ids("m1", "m2"), to: Self.mailbox("ALL")))
+
+        let calls = stub.requests(to: Self.batch)
+        #expect(calls.count == 1)
+        let body = try Self.json(calls[0])
+        #expect(Self.strings(body, "ids") == ["m1", "m2"])
+        #expect(Self.strings(body, "removeLabelIds") == ["INBOX"])
+        #expect(Self.strings(body, "addLabelIds").isEmpty)
+        #expect(calls[0].value(forHTTPHeaderField: "Content-Type") == "application/json")
+    }
+
+    @Test func deleteTrashesEachMessageOnce() async throws {
+        let stub = Self.stub([
+            "POST \(Self.api)/messages/m1/trash": .fixture("message-m1"),
+            "POST \(Self.api)/messages/m2/trash": .fixture("message-m2"),
+        ])
+        // The same message, found in Inbox and in All Mail.
+        try await backend(stub).apply(.move(Self.ids("m1", "m2", "m1"), to: Self.mailbox("TRASH")))
+
+        #expect(stub.requests(to: "POST \(Self.api)/messages/m1/trash").count == 1)
+        #expect(stub.requests(to: "POST \(Self.api)/messages/m2/trash").count == 1)
+        #expect(stub.requests(to: Self.batch).isEmpty)
+    }
+
+    @Test func readAndStarAreLabelChanges() async throws {
+        let stub = Self.stub()
+        let backend = backend(stub)
+        try await backend.apply(.setSeen(true, Self.ids("m1", "m1", "m2")))
+        try await backend.apply(.setSeen(false, Self.ids("m1")))
+        try await backend.apply(.setFlagged(true, Self.ids("m2")))
+        try await backend.apply(.setFlagged(false, Self.ids("m2")))
+
+        let bodies = try stub.requests(to: Self.batch).map(Self.json)
+        #expect(bodies.count == 4)
+        #expect(Self.strings(bodies[0], "ids") == ["m1", "m2"])
+        #expect(Self.strings(bodies[0], "removeLabelIds") == ["UNREAD"] && Self.strings(bodies[0], "addLabelIds").isEmpty)
+        #expect(Self.strings(bodies[1], "addLabelIds") == ["UNREAD"] && Self.strings(bodies[1], "removeLabelIds").isEmpty)
+        #expect(Self.strings(bodies[2], "addLabelIds") == ["STARRED"] && Self.strings(bodies[2], "removeLabelIds").isEmpty)
+        #expect(Self.strings(bodies[3], "removeLabelIds") == ["STARRED"] && Self.strings(bodies[3], "addLabelIds").isEmpty)
+    }
+
+    @Test func largeBatchesSplitAtAThousand() async throws {
+        let stub = Self.stub()
+        let many = (0..<1_001).map { RemoteMessage.ID(rawValue: "m\($0)") }
+        try await backend(stub).apply(.setSeen(true, many))
+
+        let sizes = try stub.requests(to: Self.batch).map { Self.strings(try Self.json($0), "ids").count }
+        #expect(sizes == [1_000, 1])
+    }
+
+    @Test func movesToSpamLabelsAndInbox() async throws {
+        let stub = Self.stub([
+            "POST \(Self.api)/messages/m1/untrash": .fixture("message-m1"),
+            "POST \(Self.api)/messages/m2/untrash": .fixture("not-found", status: 404),
+        ])
+        let backend = backend(stub)
+        try await backend.apply(.move(Self.ids("m1"), to: Self.mailbox("SPAM")))
+        try await backend.apply(.move(Self.ids("m1"), to: Self.mailbox("Label_7")))
+        try await backend.apply(.move(Self.ids("m1", "m2"), to: Self.mailbox("INBOX")))
+
+        let bodies = try stub.requests(to: Self.batch).map(Self.json)
+        #expect(bodies.count == 3)
+        #expect(Self.strings(bodies[0], "addLabelIds") == ["SPAM"] && Self.strings(bodies[0], "removeLabelIds") == ["INBOX"])
+        #expect(Self.strings(bodies[1], "addLabelIds") == ["Label_7"] && Self.strings(bodies[1], "removeLabelIds") == ["INBOX"])
+        // The message already gone is left out of the label change.
+        #expect(Self.strings(bodies[2], "ids") == ["m1"])
+        #expect(Self.strings(bodies[2], "addLabelIds") == ["INBOX"] && Self.strings(bodies[2], "removeLabelIds") == ["SPAM"])
+        #expect(stub.requests(to: "POST \(Self.api)/messages/m2/untrash").count == 1)
+    }
+
+    @Test func movesToSentOrDraftsAreRefused() async throws {
+        let stub = Self.stub()
+        for target in ["SENT", "DRAFT"] {
+            await #expect {
+                try await backend(stub).apply(.move(Self.ids("m1"), to: Self.mailbox(target)))
+            } throws: {
+                if case BackendError.permanent(let underlying) = $0, case .notSupported = underlying as? OutboxFailure { true } else { false }
+            }
+        }
+        #expect(stub.requests(to: Self.batch).isEmpty)
+    }
+
+    @Test func goneMessageIsSkipped() async throws {
+        let stub = Self.stub([
+            "POST \(Self.api)/messages/m1/trash": .fixture("not-found", status: 404),
+            "POST \(Self.api)/messages/m2/trash": .fixture("message-m2"),
+        ])
+        try await backend(stub).apply(.move(Self.ids("m1", "m2"), to: Self.mailbox("TRASH")))
+        #expect(stub.requests(to: "POST \(Self.api)/messages/m2/trash").count == 1)
+
+        // A batch with one gone message is redone message by message, skipping that one.
+        let stub2 = Self.stub([
+            Self.batch: .fixture("not-found", status: 404),
+            "POST \(Self.api)/messages/m1/modify": .fixture("not-found", status: 404),
+            "POST \(Self.api)/messages/m2/modify": .fixture("message-m2"),
+        ])
+        try await backend(stub2).apply(.move(Self.ids("m1", "m2"), to: Self.mailbox("ALL")))
+        let single = try #require(stub2.requests(to: "POST \(Self.api)/messages/m2/modify").first)
+        #expect(Self.strings(try Self.json(single), "removeLabelIds") == ["INBOX"])
+    }
+
+    @Test func draftIsUpdatedNotDuplicated() async throws {
+        let list = "GET \(Self.api)/drafts"
+        let stub = Self.stub([
+            list: .fixture("drafts-none"),
+            "POST \(Self.upload)/drafts": .fixture("draft-d1"),
+            "PUT \(Self.upload)/drafts/d1": .fixture("draft-d1"),
+        ])
+        let backend = backend(stub)
+        let bytes = Self.message()
+        try await backend.apply(.saveDraft(bytes, messageIDHeader: Self.header))
+        stub.route(list, to: .fixture("drafts-one"))
+        try await backend.apply(.saveDraft(bytes, messageIDHeader: Self.header))
+
+        let created = stub.requests(to: "POST \(Self.upload)/drafts")
+        let updated = stub.requests(to: "PUT \(Self.upload)/drafts/d1")
+        #expect(created.count == 1)
+        #expect(updated.count == 1)
+        #expect(created[0].httpBody == bytes && updated[0].httpBody == bytes)
+        #expect(updated[0].value(forHTTPHeaderField: "Content-Type") == "message/rfc822")
+        #expect(Self.queryValue(created[0], "uploadType") == "media")
+        #expect(Self.queryValue(updated[0], "uploadType") == "media")
+        let search = try #require(stub.requests(to: list).first)
+        #expect(Self.queryValue(search, "q") == "rfc822msgid:draft-1@example.test")
+        #expect(stub.requests(to: "DELETE \(Self.api)/drafts/d1").isEmpty)
+    }
+
+    @Test func updateOfADraftThatVanishedCreatesIt() async throws {
+        let stub = Self.stub([
+            "GET \(Self.api)/drafts": .fixture("drafts-one"),
+            "PUT \(Self.upload)/drafts/d1": .fixture("not-found", status: 404),
+            "POST \(Self.upload)/drafts": .fixture("draft-d1"),
+        ])
+        try await backend(stub).apply(.saveDraft(Self.message(), messageIDHeader: Self.header))
+        #expect(stub.requests(to: "POST \(Self.upload)/drafts").count == 1)
+    }
+
+    @Test func savingOverTwinsKeepsOneDraft() async throws {
+        let stub = Self.stub([
+            "GET \(Self.api)/drafts": .fixture("drafts-two"),
+            "PUT \(Self.upload)/drafts/d1": .fixture("draft-d1"),
+            "DELETE \(Self.api)/drafts/d2": .inline(status: 204, body: ""),
+        ])
+        try await backend(stub).apply(.saveDraft(Self.message(), messageIDHeader: Self.header))
+        #expect(stub.requests(to: "DELETE \(Self.api)/drafts/d2").count == 1)
+    }
+
+    @Test func deleteDraftWithNoneIsDone() async throws {
+        let stub = Self.stub(["GET \(Self.api)/drafts": .fixture("drafts-none")])
+        try await backend(stub).apply(.deleteDraft(messageIDHeader: Self.header))
+        #expect(stub.requests.filter { $0.httpMethod == "DELETE" }.isEmpty)
+    }
+
+    @Test func deleteDraftRemovesEveryMatch() async throws {
+        let stub = Self.stub([
+            "GET \(Self.api)/drafts": .fixture("drafts-two"),
+            "DELETE \(Self.api)/drafts/d1": .inline(status: 204, body: ""),
+            "DELETE \(Self.api)/drafts/d2": .fixture("not-found", status: 404),
+        ])
+        try await backend(stub).apply(.deleteDraft(messageIDHeader: Self.header))
+        #expect(stub.requests(to: "DELETE \(Self.api)/drafts/d1").count == 1)
+        #expect(stub.requests(to: "DELETE \(Self.api)/drafts/d2").count == 1)
+    }
+
+    static let sendRoute = "POST \(upload)/messages/send"
+    static let sentSearch = "GET \(api)/messages?labelIds=SENT"
+
+    static func outgoing(recipients: [EmailAddress], to: String = "To: Ana <ana@example.test>\r\n") -> OutgoingMessage {
+        OutgoingMessage(messageIDHeader: header, from: EmailAddress(name: "Me", address: "me@example.test"),
+                        recipients: recipients, bytes: message(to: to))
+    }
+
+    @Test func sentCopyFoundMeansNotSentAgain() async throws {
+        let stub = Self.stub([Self.sentSearch: .fixture("messages-sent-found"), Self.sendRoute: .fixture("send-ok")])
+        let id = try await backend(stub).send(Self.outgoing(recipients: [EmailAddress(name: "Ana", address: "ana@example.test")]))
+
+        #expect(id == RemoteMessage.ID(rawValue: "sent-9"))
+        #expect(stub.requests(to: Self.sendRoute).isEmpty)
+        let search = try #require(stub.requests(to: Self.sentSearch).first)
+        #expect(Self.queryValue(search, "q") == "rfc822msgid:draft-1@example.test")
+    }
+
+    @Test func sendUploadsTheMessageAfterSearchingSent() async throws {
+        let stub = Self.stub([Self.sentSearch: .fixture("messages-sent-none"), Self.sendRoute: .fixture("send-ok")])
+        let ana = EmailAddress(name: "Ana", address: "ana@example.test")
+        let id = try await backend(stub).send(Self.outgoing(recipients: [ana]))
+
+        #expect(id == RemoteMessage.ID(rawValue: "sent-1"))
+        let upload = try #require(stub.requests(to: Self.sendRoute).first)
+        #expect(upload.value(forHTTPHeaderField: "Content-Type") == "message/rfc822")
+        #expect(Self.queryValue(upload, "uploadType") == "media")
+        #expect(upload.httpBody == Self.message())
+        #expect(upload.value(forHTTPHeaderField: "Authorization")?.hasPrefix("Bearer ") == true)
+    }
+
+    @Test func bccRecipientIsInTheUploadedHeaders() async throws {
+        let stub = Self.stub([Self.sentSearch: .fixture("messages-sent-none"), Self.sendRoute: .fixture("send-ok")])
+        let ana = EmailAddress(name: "Ana", address: "ana@example.test")
+        let bob = EmailAddress(name: "Bob", address: "bob@example.test")
+        let bcc = EmailAddress(name: "Ana", address: "ana@example.test")
+        // Ana is in To and Bcc, so only Bob (who is in neither To nor Cc) is a Bcc line.
+        let message = Self.outgoing(recipients: [ana, bob, bcc], to: "To: Ana <ana@example.test>\r\n")
+        _ = try await backend(stub).send(message)
+
+        let upload = try #require(stub.requests(to: Self.sendRoute).first)
+        let text = String(decoding: try #require(upload.httpBody), as: UTF8.self)
+        let headers = try #require(text.components(separatedBy: "\r\n\r\n").first)
+        #expect(headers.contains("\r\nBcc: Bob <bob@example.test>"))
+        #expect(!headers.contains("Bcc: Ana"))
+        #expect(headers.contains("\r\nTo: Ana <ana@example.test>\r\n"))
+        #expect(text.hasSuffix("\r\n\r\nBody\r\n"))
+        // The bytes the engine keeps are untouched.
+        #expect(!String(decoding: message.bytes, as: UTF8.self).contains("Bcc"))
+    }
+
+    @Test func bccOnlyRecipientIsWrittenAsMIMEBuilderWritesAddresses() async throws {
+        let stub = Self.stub([Self.sentSearch: .fixture("messages-sent-none"), Self.sendRoute: .fixture("send-ok")])
+        let ana = EmailAddress(name: "Ana", address: "ana@example.test")
+        let carol = EmailAddress(name: "Novak, Carol", address: "carol@example.test")
+        _ = try await backend(stub).send(Self.outgoing(recipients: [ana, carol]))
+
+        let upload = try #require(stub.requests(to: Self.sendRoute).first)
+        let text = String(decoding: try #require(upload.httpBody), as: UTF8.self)
+        #expect(text.contains("\r\nBcc: \"Novak, Carol\" <carol@example.test>\r\n"))
+    }
+
+    @Test func tooLargeIsPermanentWithGooglesLimit() async throws {
+        for reply in [StubTransport.Reply.fixture("send-too-large-413", status: 413), .fixture("send-too-large-400", status: 400)] {
+            let stub = Self.stub([Self.sentSearch: .fixture("messages-sent-none"), Self.sendRoute: reply])
+            await #expect {
+                try await backend(stub).send(Self.outgoing(recipients: [EmailAddress(name: nil, address: "ana@example.test")]))
+            } throws: {
+                if case BackendError.permanent(let underlying) = $0, underlying as? GmailError == .tooLarge { true } else { false }
+            }
+        }
+        #expect(OutboxFailure.reason(for: GmailError.tooLarge) == "This message is larger than Google accepts (25 MB).")
+    }
+}

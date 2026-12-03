@@ -9,6 +9,9 @@ enum OutboxFailure: Error {
         if case .tooLarge(let limit, let service) = error as? SMTPError {
             return "This message is larger than \(service) accepts (\(limit / 1_048_576) MB)."
         }
+        if case .tooLarge = error as? GmailError {
+            return "This message is larger than Google accepts (25 MB)."
+        }
         if case .noMailbox(let role) = error as? IMAPWriteError, let name = [Mailbox.Role.drafts: "Drafts", .sent: "Sent"][role] {
             return "This account has no \(name) mailbox."
         }
