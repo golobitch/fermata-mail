@@ -15,6 +15,8 @@ actor FakeMailBackend: MailBackend, MailPushing, PartFetching {
     private(set) var listCalls = 0
     private(set) var fetchCalls: [(mailbox: String, cursor: String?)] = []
     private(set) var bodyCalls: [String] = []
+    /// Fetches ("fetch <mailbox> <cursor>") and body downloads ("body <uid>") in the order they came.
+    private(set) var calls: [String] = []
     /// Task 2.2: every `apply`, in order, and the copies moved so far. A copy moved again
     /// changes nothing, as on a server, so `moveEffects` counts each move once.
     private(set) var applied: [MailAction] = []
@@ -63,6 +65,7 @@ actor FakeMailBackend: MailBackend, MailPushing, PartFetching {
 
     func fetchChanges(in mailbox: RemoteMailbox.ID, since cursor: SyncCursor?) async throws -> MailChangeSet {
         fetchCalls.append((mailbox.rawValue, cursor?.rawValue))
+        calls.append("fetch \(mailbox.rawValue) \(cursor?.rawValue ?? "-")")
         if holding.remove(mailbox.rawValue) != nil {
             heldCount += 1
             await withCheckedContinuation { held.append($0) }
@@ -82,6 +85,7 @@ actor FakeMailBackend: MailBackend, MailPushing, PartFetching {
 
     func fetchBody(of message: RemoteMessage.ID) async throws -> RawMessage {
         bodyCalls.append(message.rawValue)
+        calls.append("body \(message.rawValue)")
         guard var queue = bodies[message.rawValue], !queue.isEmpty else {
             return RawMessage(bytes: Data("Body of \(message.rawValue)".utf8))
         }

@@ -4,7 +4,7 @@ import Foundation
 /// Keeps one account current (task 1.6). A pass lists the mailboxes, brings each one up to
 /// date in batches, removes messages no mailbox holds any more, then downloads bodies newest
 /// first. Passes run on start, every `pollInterval`, and when asked; a body asked for jumps the
-/// queue between batches.
+/// queue between batches, and between the pages of a pass.
 actor AccountWorker {
     static let bodyBatch = 25
     static let failedPassesBeforeShowing = 3
@@ -215,6 +215,9 @@ actor AccountWorker {
                 finishesResync: position.fullPassGeneration != nil && !changes.hasMore))
             position.cursor = changes.cursor.rawValue
             guard changes.hasMore else { return }
+            // Phase 3 final review I1: a long pass (a first sync, or a rebuild after a reset)
+            // serves the bodies asked for between its pages, not after the last one.
+            try await downloadRequestedBodies()
         }
     }
 
@@ -227,20 +230,42 @@ actor AccountWorker {
             guard !batch.isEmpty else { return }
             for request in batch {
                 try Task.checkCancellation()
-                do {
-                    let raw = try await backend.fetchBody(of: RemoteMessage.ID(rawValue: request.remoteUID))
-                    let parsed = parseBody(raw)
-                    try store.saveBody(
-                        MessageBody(id: UUID(), messageID: request.messageID, plainText: parsed.plainText, sanitizedHTML: parsed.sanitizedHTML),
-                        attachments: parsed.attachments.map {
-                            Attachment(id: UUID(), messageID: request.messageID, filename: $0.filename, mimeType: $0.mimeType,
-                                       byteCount: $0.byteCount, localPath: nil, partRef: $0.partRef)
-                        },
-                        snippet: parsed.snippet.isEmpty ? nil : parsed.snippet)
-                } catch BackendError.permanent {
-                    skipped.insert(request.remoteUID)
-                }
+                try await download(request)
             }
+        }
+    }
+
+    /// Only the bodies asked for (an opened message goes first: spec section 5), between the
+    /// pages of a pass. One that fails for now stays first in line, and the pass goes on: a
+    /// body doesn't fail the header pass.
+    private func downloadRequestedBodies() async throws {
+        while !priority.isEmpty {
+            try Task.checkCancellation()
+            let message = priority.removeFirst()
+            guard let request = try store.bodyRequest(for: message) else { continue }
+            do {
+                try await download(request)
+            } catch where !(error is CancellationError) {
+                if !priority.contains(message) { priority.insert(message, at: 0) }
+                return
+            }
+        }
+    }
+
+    /// Fetches, parses and stores one body. One that fails for good is skipped from then on.
+    private func download(_ request: BodyRequest) async throws {
+        do {
+            let raw = try await backend.fetchBody(of: RemoteMessage.ID(rawValue: request.remoteUID))
+            let parsed = parseBody(raw)
+            try store.saveBody(
+                MessageBody(id: UUID(), messageID: request.messageID, plainText: parsed.plainText, sanitizedHTML: parsed.sanitizedHTML),
+                attachments: parsed.attachments.map {
+                    Attachment(id: UUID(), messageID: request.messageID, filename: $0.filename, mimeType: $0.mimeType,
+                               byteCount: $0.byteCount, localPath: nil, partRef: $0.partRef)
+                },
+                snippet: parsed.snippet.isEmpty ? nil : parsed.snippet)
+        } catch BackendError.permanent {
+            skipped.insert(request.remoteUID)
         }
     }
 
