@@ -1,3 +1,4 @@
+import FermataSync
 import Foundation
 import Testing
 @testable import FermataScreens
@@ -166,6 +167,46 @@ struct BodyDarkeningTests {
         for loads in ["url(", "@import", "@font-face", "image-set(", "src:", "src=", "href"] {
             #expect(!added.lowercased().contains(loads), "\(loads)")
         }
+    }
+
+    /// Invented hostile tags whose names run on past ASCII. The sanitiser keeps each, since its
+    /// name is not one it drops, and WebKit draws each as an unknown element.
+    static let hostileNames = [
+        #"<scriptä style="color:#000">a</scriptä>"#,
+        #"<SCRIPTÄ style="color:#000">a</SCRIPTÄ>"#,
+        #"<iframeé srcdoc="<p>hi</p>" style="color:#000">b</iframeé>"#,
+        #"<linkø rel="preconnect" href="https://tracker.example.test/" style="background:#fff">"#,
+        #"<metaß http-equiv="refresh" content="0;url=https://example.test/" style="background-color:white">"#,
+        #"<baseü href="https://example.test/" style="background:#fff">"#,
+        #"<styleä style="color:#000">c</styleä>"#,
+        #"<formé action="https://example.test/" style="color:#000">d</formé>"#,
+        #"<objectä data="https://example.test/x" style="background:#fff"></objectä>"#,
+        #"<embedä src="https://example.test/x" style="background:#fff">"#,
+        #"<textareaä style="color:#000">e</textareaä>"#,
+        #"<script٣ style="color:#000">f</script٣>"#,
+        #"<p style="color:#000">g <spanä style="background:#fff;color:#333">h</spanä> <b>i</b></p>"#,
+        #"<plaintextä style="color:#000">j"#,
+    ]
+
+    /// C1: the rewrite changes a tag's colours and nothing else. Read as a browser reads them, the
+    /// darkened document has the same tags, in the same order, with the same names and the same
+    /// attributes but for `style`, `bgcolor` and the colour attributes, and the same text. Over
+    /// every fixture and every hostile tag; none of them brings in a tag that was not there.
+    @Test func darkeningKeepsEveryTagAsTheBrowserReadsIt() throws {
+        let fixtures = try BodyFixtures.allNames().map { try BodyFixtures.stored($0) }
+        let hostile = Self.hostileNames.map(HTMLSanitizer.sanitize)
+        #expect(hostile.allSatisfy { $0.contains("style=") }, "the sanitiser keeps them")
+        for html in fixtures + hostile + [hostile.joined()] {
+            let darkened = BodyDarkening.darkened(html)
+            let (before, after) = (BrowserTokens.read(html), BrowserTokens.read(darkened))
+            #expect(after.map(\.withoutColours) == before.map(\.withoutColours), "\(html.prefix(80))")
+            for name in ["script", "iframe", "link", "meta", "base", "style", "form", "object", "embed", "textarea", "plaintext"] {
+                #expect(after.filter { $0.isStart(name) }.count == before.filter { $0.isStart(name) }.count, "\(name) in \(html.prefix(60))")
+            }
+        }
+        // What can be darkened still is: the paragraph's black and the white behind the bold.
+        let mixed = BodyDarkening.darkened(HTMLSanitizer.sanitize(#"<p style="color:#000">g <b style="background:#fff">i</b></p>"#))
+        #expect(mixed == #"<p style="color:\#(text.cssHex)">g <b>i</b></p>"#)
     }
 
     /// Every colour written in `html`'s style attributes and colour attributes, in order.
@@ -373,5 +414,138 @@ struct TextContrastCheck {
             attributes[match.1.lowercased()] = match.2.map(String.init) ?? ""
         }
         return attributes
+    }
+}
+
+/// A document's tokens as a browser's tokenizer reads them (HTML, section 13.2.5), enough to
+/// compare two documents. A tag name runs from the ASCII letter after "<" or "</" to whitespace,
+/// "/" or ">"; an attribute value is read whole, quoted or not; comments and bogus comments are
+/// passed over; raw-text elements hold text up to their own end tag, and plaintext to the end.
+struct BrowserTokens {
+    enum Token: Equatable {
+        case start(String, [Attribute])
+        case end(String)
+        case text(String)
+        case rawText(String)
+
+        /// The token without what darkening may change: the colour attributes of a start tag. A
+        /// style sheet's text is read as empty, since darkening rewrites it.
+        var withoutColours: Token {
+            switch self {
+            case .start(let name, let attributes):
+                .start(name, attributes.filter { !["style", "bgcolor", "color", "text"].contains($0.name) })
+            default: self
+            }
+        }
+
+        func isStart(_ wanted: String) -> Bool {
+            if case .start(let name, _) = self { return name == wanted }
+            return false
+        }
+    }
+
+    struct Attribute: Equatable {
+        let name: String
+        let value: String?
+    }
+
+    static let rawText: Set<String> = ["style", "script", "textarea", "title", "xmp", "iframe", "noembed", "noframes", "noscript"]
+
+    static func read(_ html: String) -> [Token] {
+        let text = Array(html.unicodeScalars)
+        var tokens: [Token] = []
+        var pending = ""
+        var index = 0
+        func isSpace(_ scalar: Unicode.Scalar) -> Bool { ["\t", "\n", "\u{0C}", "\r", " "].contains(scalar) }
+        func isASCIILetter(_ scalar: Unicode.Scalar) -> Bool { ("a"..."z").contains(scalar) || ("A"..."Z").contains(scalar) }
+        func lower(_ scalars: ArraySlice<Unicode.Scalar>) -> String {
+            String(String.UnicodeScalarView(scalars.map { ("A"..."Z").contains($0) ? Unicode.Scalar($0.value + 32)! : $0 }))
+        }
+        func flush() {
+            if !pending.isEmpty { tokens.append(.text(pending)) }
+            pending = ""
+        }
+        func skip(past end: Unicode.Scalar) {
+            while index < text.count, text[index] != end { index += 1 }
+            index = min(index + 1, text.count)
+        }
+        while index < text.count {
+            guard text[index] == "<", index + 1 < text.count else {
+                pending.unicodeScalars.append(text[index])
+                index += 1
+                continue
+            }
+            let next = text[index + 1]
+            if text[index...].starts(with: "<!--".unicodeScalars) {
+                flush()
+                index += 4
+                while index < text.count, !text[index...].starts(with: "-->".unicodeScalars) { index += 1 }
+                index = min(index + 3, text.count)
+            } else if next == "!" || next == "?" || (next == "/" && !(index + 2 < text.count && isASCIILetter(text[index + 2]))) {
+                if next == "/", index + 2 < text.count, text[index + 2] == ">" {
+                    index += 3
+                    continue
+                }
+                flush()
+                skip(past: ">")
+            } else if next == "/" || isASCIILetter(next) {
+                flush()
+                let closing = next == "/"
+                index += closing ? 2 : 1
+                let nameStart = index
+                while index < text.count, !isSpace(text[index]), text[index] != "/", text[index] != ">" { index += 1 }
+                let name = lower(text[nameStart..<index])
+                var attributes: [Attribute] = []
+                while index < text.count {
+                    while index < text.count, isSpace(text[index]) || text[index] == "/" { index += 1 }
+                    guard index < text.count, text[index] != ">" else { break }
+                    let attributeStart = index
+                    index += 1
+                    while index < text.count, !isSpace(text[index]), !"/>=".unicodeScalars.contains(text[index]) { index += 1 }
+                    let attribute = lower(text[attributeStart..<index])
+                    while index < text.count, isSpace(text[index]) { index += 1 }
+                    var value: String?
+                    if index < text.count, text[index] == "=" {
+                        index += 1
+                        while index < text.count, isSpace(text[index]) { index += 1 }
+                        if index < text.count, text[index] == "\"" || text[index] == "'" {
+                            let quote = text[index]
+                            let valueStart = index + 1
+                            index = valueStart
+                            while index < text.count, text[index] != quote { index += 1 }
+                            value = String(String.UnicodeScalarView(text[valueStart..<index]))
+                            index = min(index + 1, text.count)
+                        } else {
+                            let valueStart = index
+                            while index < text.count, !isSpace(text[index]), text[index] != ">" { index += 1 }
+                            value = String(String.UnicodeScalarView(text[valueStart..<index]))
+                        }
+                    }
+                    if !closing { attributes.append(Attribute(name: attribute, value: value)) }
+                }
+                index = min(index + 1, text.count)
+                tokens.append(closing ? .end(name) : .start(name, attributes))
+                if !closing, name == "plaintext" {
+                    tokens.append(.rawText(String(String.UnicodeScalarView(text[index...]))))
+                    index = text.count
+                } else if !closing, rawText.contains(name) {
+                    let contentStart = index
+                    let close = Array(("</" + name).unicodeScalars)
+                    while index < text.count {
+                        if lower(text[index..<min(index + close.count, text.count)]) == "</" + name,
+                            index + close.count >= text.count || isSpace(text[index + close.count]) || "/>".unicodeScalars.contains(text[index + close.count]) {
+                            break
+                        }
+                        index += 1
+                    }
+                    tokens.append(.rawText(name == "style" ? "" : String(String.UnicodeScalarView(text[contentStart..<index]))))
+                }
+            } else {
+                pending.unicodeScalars.append(text[index])
+                index += 1
+            }
+        }
+        flush()
+        return tokens
     }
 }

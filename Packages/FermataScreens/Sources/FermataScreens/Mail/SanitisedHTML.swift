@@ -3,11 +3,13 @@ import Foundation
 /// Reads sanitised message HTML without an HTML library, as the sanitiser does (dark mode, DM1):
 /// each start tag with its attributes, and the text of each `<style>` block, in document order.
 /// Text and comments are passed over. The reader works on UTF-8 bytes, since every byte that
-/// matters to it is ASCII and a store holds thousands of bodies. `rewrite` changes tags and style
-/// sheets in place and keeps every other byte (DM5).
+/// matters to it is ASCII and a store holds thousands of bodies. A tag's name is read as a
+/// browser's tokenizer reads it, up to whitespace, "/" or ">", so `<scriptä>` is the unknown
+/// element the sanitiser kept, not a script. `rewrite` changes tags and style sheets in place and
+/// keeps every other byte; `editing` changes a tag's attributes and keeps its name (DM5).
 nonisolated enum SanitisedHTML {
     struct Tag {
-        /// Lower-cased.
+        /// As written, with ASCII letters lower-cased, as a browser reads it.
         let name: String
         /// By lower-cased name; the first of a repeated name wins, as in a browser. Values have
         /// quotes and ampersands decoded (the sanitiser writes `"` in a value as `&quot;`).
@@ -64,15 +66,42 @@ nonisolated enum SanitisedHTML {
     static func attributes(ofStartTag source: String) -> [(name: String, value: String?)] {
         let bytes = Array(source.utf8)
         guard bytes.first == ascii("<") else { return [] }
-        return readAttributes(bytes, from: 1).attributes.filter { !$0.name.isEmpty }
+        return readAttributes(bytes, from: 1).attributes.filter { !$0.name.isEmpty }.map { ($0.name, $0.value) }
     }
 
-    /// A start tag written as the sanitiser writes one: each value in double quotes, with any
-    /// double quote in it encoded.
-    static func startTag(_ name: String, _ attributes: [(name: String, value: String?)]) -> String {
-        "<" + name + attributes.map { attribute in
-            " " + attribute.name + (attribute.value.map { "=\"" + $0.replacing("\"", with: "&quot;") + "\"" } ?? "")
-        }.joined() + ">"
+    /// The start tag `source` with each named attribute's value set: the first of that name takes
+    /// the new value, in double quotes with any double quote in it encoded, or the attribute is
+    /// added before the tag's end; nil removes every attribute of that name. Every other byte is
+    /// kept: the tag's name, its other attributes and their spacing.
+    static func editing(_ source: String, _ edits: [(name: String, value: String?)]) -> String {
+        let bytes = Array(source.utf8)
+        guard bytes.first == ascii("<") else { return source }
+        let read = readAttributes(bytes, from: 1)
+        var changes: [(range: Range<Int>, bytes: [UInt8])] = []
+        var added: [UInt8] = []
+        for edit in edits {
+            let spans = read.attributes.filter { $0.name == edit.name }
+            guard let value = edit.value else {
+                changes += spans.map { ($0.whole, []) }
+                continue
+            }
+            let written = Array(("=\"" + value.replacing("\"", with: "&quot;") + "\"").utf8)
+            if let first = spans.first {
+                changes.append((first.afterName, written))
+            } else {
+                added += Array(" \(edit.name)".utf8) + written
+            }
+        }
+        var result = bytes
+        if !added.isEmpty {
+            let end = read.end > 0 && bytes[read.end - 1] == ascii(">") ? read.end - 1 : read.end
+            let insertion = end > 0 && bytes[end - 1] == ascii("/") ? end - 1 : end
+            changes.append((insertion..<insertion, added))
+        }
+        for change in changes.sorted(by: { $0.range.lowerBound > $1.range.lowerBound }) {
+            result.replaceSubrange(change.range, with: change.bytes)
+        }
+        return String(decoding: result, as: UTF8.self)
     }
 
     enum Piece {
@@ -92,7 +121,7 @@ nonisolated enum SanitisedHTML {
             }
             if index + 1 < bytes.count, bytes[index] == ascii("/"), isLetter(bytes[index + 1]) {
                 var nameEnd = index + 1
-                while nameEnd < bytes.count, isNameByte(bytes[nameEnd]) { nameEnd += 1 }
+                while nameEnd < bytes.count, !endsName(bytes[nameEnd]) { nameEnd += 1 }
                 let close = bytes[nameEnd...].firstIndex(of: ascii(">")).map { $0 + 1 } ?? bytes.count
                 visit(.endTag(name: lowercased(bytes[(index + 1)..<nameEnd])), open..<close)
                 index = close
@@ -121,14 +150,25 @@ nonisolated enum SanitisedHTML {
         return (Tag(name: read.name, attributes: attributes), read.end)
     }
 
-    /// A start tag's name, its attributes as written, and the index just after it.
-    private static func readAttributes(_ bytes: [UInt8], from start: Int)
-        -> (name: String, attributes: [(name: String, value: String?)], end: Int) {
+    /// One attribute as written: its name, its value between any quotes (nil for a bare name), the
+    /// bytes after the name that hold `=` and the value, and the bytes of the whole attribute with
+    /// the whitespace before it.
+    private struct Attribute {
+        let name: String
+        let value: String?
+        let afterName: Range<Int>
+        let whole: Range<Int>
+    }
+
+    /// A start tag's name, its attributes as written, and the index just after it. The name runs to
+    /// whitespace, "/" or ">", as a browser's tokenizer reads it.
+    private static func readAttributes(_ bytes: [UInt8], from start: Int) -> (name: String, attributes: [Attribute], end: Int) {
         var index = start
-        while index < bytes.count, isNameByte(bytes[index]) { index += 1 }
+        while index < bytes.count, !endsName(bytes[index]) { index += 1 }
         let name = lowercased(bytes[start..<index])
-        var attributes: [(name: String, value: String?)] = []
+        var attributes: [Attribute] = []
         while index < bytes.count {
+            let spaceStart = index
             while index < bytes.count, isSpace(bytes[index]) || bytes[index] == ascii("/") { index += 1 }
             guard index < bytes.count else { break }
             if bytes[index] == ascii(">") {
@@ -137,7 +177,7 @@ nonisolated enum SanitisedHTML {
             }
             let nameStart = index
             while index < bytes.count, !isSpace(bytes[index]), !"=>/".utf8.contains(bytes[index]) { index += 1 }
-            let attribute = lowercased(bytes[nameStart..<index])
+            let nameEnd = index
             while index < bytes.count, isSpace(bytes[index]) { index += 1 }
             var value: String?
             if index < bytes.count, bytes[index] == ascii("=") {
@@ -153,8 +193,11 @@ nonisolated enum SanitisedHTML {
                     while index < bytes.count, !isSpace(bytes[index]), bytes[index] != ascii(">") { index += 1 }
                     value = String(decoding: bytes[valueStart..<index], as: UTF8.self)
                 }
+            } else {
+                index = nameEnd
             }
-            attributes.append((name: attribute, value: value))
+            attributes.append(Attribute(name: lowercased(bytes[nameStart..<nameEnd]), value: value,
+                                        afterName: nameEnd..<index, whole: spaceStart..<index))
         }
         return (name, attributes, index)
     }
@@ -179,9 +222,9 @@ nonisolated enum SanitisedHTML {
 
     private static func ascii(_ character: Unicode.Scalar) -> UInt8 { UInt8(character.value) }
     private static func isLetter(_ byte: UInt8) -> Bool { (ascii("a")...ascii("z")).contains(lower(byte)) }
-    private static func isDigit(_ byte: UInt8) -> Bool { (ascii("0")...ascii("9")).contains(byte) }
     private static func isSpace(_ byte: UInt8) -> Bool { [0x20, 0x09, 0x0A, 0x0C, 0x0D].contains(byte) }
-    private static func isNameByte(_ byte: UInt8) -> Bool { isLetter(byte) || isDigit(byte) || byte == ascii("-") || byte == ascii(":") }
+    /// Whether a tag's name ends before `byte`, as a browser's tokenizer reads it.
+    private static func endsName(_ byte: UInt8) -> Bool { isSpace(byte) || byte == ascii("/") || byte == ascii(">") }
     private static func lower(_ byte: UInt8) -> UInt8 { (ascii("A")...ascii("Z")).contains(byte) ? byte + 32 : byte }
     private static func lowercased(_ bytes: ArraySlice<UInt8>) -> String { String(decoding: bytes.map(lower), as: UTF8.self) }
 }

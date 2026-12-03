@@ -111,11 +111,14 @@ public nonisolated enum BodyDarkening {
 
         private var open: [Open] = []
 
-        /// The start tag rewritten, or nil to keep it as written.
+        /// The start tag rewritten, or nil to keep it as written. Only its colour attributes change:
+        /// `style`, `bgcolor`, and `font`'s `color` and `body`'s `text`. Its name and every other
+        /// byte stay. A tag whose name is not plain ASCII, or is one the sanitiser drops, is never
+        /// rewritten; what it paints still counts for the elements inside it.
         mutating func start(_ tag: SanitisedHTML.Tag, source: String) -> String? {
             guard tag.name != "img" else { return nil }
             let parent = open.last
-            var attributes = SanitisedHTML.attributes(ofStartTag: source)
+            let attributes = SanitisedHTML.attributes(ofStartTag: source)
             // The sanitiser writes a quote in a value as &quot;, and nothing else.
             let styleText = attributes.first { $0.name == "style" }?.value?.replacing("&quot;", with: "\"") ?? ""
             var style = Declarations(styleText)
@@ -164,23 +167,36 @@ public nonisolated enum BodyDarkening {
                 open.append(Open(name: tag.name, highlight: highlight, lightColour: lightColour))
             }
 
-            guard dropsBgcolor || style.isChanged || (attributeColour != nil && shown != nil) else { return nil }
-            if dropsBgcolor { attributes.removeAll { $0.name == "bgcolor" } }
+            guard Self.isRewritable(tag.name), dropsBgcolor || style.isChanged || (attributeColour != nil && shown != nil) else {
+                return nil
+            }
+            var edits: [(name: String, value: String?)] = []
+            if dropsBgcolor { edits.append(("bgcolor", nil)) }
             if let colourAttribute, let attributeColour, let shown, replaces(attributeColour, with: shown),
-                let index = attributes.firstIndex(where: { $0.name == colourAttribute }) {
-                attributes[index].value = shown.cssHex
+                attributes.contains(where: { $0.name == colourAttribute }) {
+                edits.append((colourAttribute, shown.cssHex))
             }
             if style.isChanged {
-                let value = style.text.trimmingCharacters(in: .whitespaces).replacing("\"", with: "&quot;")
-                if let index = attributes.firstIndex(where: { $0.name == "style" }) {
-                    if value.isEmpty { attributes.remove(at: index) } else { attributes[index].value = value }
-                } else if !value.isEmpty {
-                    attributes.append((name: "style", value: value))
-                }
+                let value = style.text.trimmingCharacters(in: .whitespaces)
+                edits.append(("style", value.isEmpty ? nil : value))
             }
-            let rewritten = SanitisedHTML.startTag(tag.name, attributes)
+            let rewritten = SanitisedHTML.editing(source, edits)
             return rewritten == source ? nil : rewritten
         }
+
+        /// A name of plain ASCII letters, digits, "-" and ":", starting with a letter, that the
+        /// sanitiser keeps: the only tags the rewrite touches.
+        static func isRewritable(_ name: String) -> Bool {
+            guard let first = name.unicodeScalars.first, ("a"..."z").contains(first) else { return false }
+            return name.unicodeScalars.allSatisfy { ("a"..."z").contains($0) || ("0"..."9").contains($0) || $0 == "-" || $0 == ":" }
+                && !droppedBySanitiser.contains(name)
+        }
+
+        /// What the sanitiser takes out, and the elements whose own attributes darkening never needs.
+        private static let droppedBySanitiser: Set<String> = [
+            "script", "iframe", "object", "noembed", "noframes", "form", "base", "link", "embed", "noscript", "plaintext",
+            "meta", "style",
+        ]
 
         /// An end tag closes the innermost open element of its name, and all inside it.
         mutating func end(_ name: String) {
