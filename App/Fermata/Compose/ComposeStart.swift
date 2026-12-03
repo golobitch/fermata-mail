@@ -42,10 +42,13 @@ extension MailActions {
 
     /// Final review I5: a message in Drafts opens in Compose. Its local draft if there is one
     /// (same Message-ID); otherwise a local draft made from the server copy, which keeps that
-    /// Message-ID, so saving it replaces the copy.
+    /// Message-ID, so saving it replaces the copy. A local draft a send still waits to read opens
+    /// through the send desk's Edit, or not at all (R23).
     func startEditingDraft(_ message: Message) -> Draft.ID? {
         guard let controller = model.syncController else { return nil }
-        if let local = controller.draft(messageIDHeader: message.messageIDHeader, account: message.accountID) { return local.id }
+        if let local = controller.draft(messageIDHeader: message.messageIDHeader, account: message.accountID) {
+            return SendActions(model: model).draftToOpen(local.id)
+        }
         let body = model.body(of: message.id)
         let text = ComposeModel.editorText(html: body?.sanitizedHTML ?? "", plain: body?.plainText ?? message.snippet)
         let written = HTMLWriter.write(text)

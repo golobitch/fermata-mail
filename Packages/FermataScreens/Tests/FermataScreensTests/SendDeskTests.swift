@@ -253,6 +253,23 @@ struct SendDeskTests {
         #expect(desk.sendNow(started.id, at: pressed) == .nothingWaiting)
     }
 
+    /// R23: the send a draft about to open must go through Edit for: one that would still read
+    /// it. A failed send reads it no more.
+    @Test func sendForADraft() {
+        let draftID = UUID()
+        let failed = WaitingSend(id: UUID(), draftID: draftID, accountID: FixtureIDs.work, subject: "Plans", firstRecipient: "Ana Novak",
+                                 stage: .failed(reason: "Refused."), tried: true)
+        let resent = WaitingSend(id: UUID(), draftID: draftID, accountID: FixtureIDs.work, subject: "Plans", firstRecipient: "Ana Novak",
+                                 stage: .counting(until: Self.t0.addingTimeInterval(28)))
+        let other = Self.send(.sending)
+        let desk = Self.desk([failed, other, resent])
+
+        #expect(desk.send(forDraft: draftID) == resent, "the send of it still to go, not the failed one")
+        #expect(desk.send(forDraft: other.draftID) == other, "being sent: Edit says it was already sent")
+        #expect(desk.send(forDraft: UUID()) == nil)
+        #expect(Self.desk([failed]).send(forDraft: draftID) == nil)
+    }
+
     /// A send this desk withdrew leaves the list without being sent, even when a snapshot
     /// taken before the withdrawal still lists it.
     @Test func withdrawnSendStaysGone() {

@@ -201,6 +201,41 @@ struct ComposeDraftTests {
         #expect(MailActions(model: setup.model).startEditingDraft(message) == setup.draftID)
     }
 
+    /// R23: Edit Draft on the server copy of a waiting send's draft goes through the send desk's
+    /// Edit, so the send never reads a draft being typed in. While the send waits Edit wins and
+    /// the draft opens; once it has begun to go nothing opens, and the line says so.
+    @Test func editDraftOnAWaitingSendGoesThroughEdit() throws {
+        let setup = try Self.setUp()
+        setup.compose.to = [Self.ana]
+        setup.compose.subject = "Plans"
+        #expect(setup.compose.send())
+        let send = try #require(try setup.queued().first)
+        let header = try #require(setup.compose.messageIDHeader)
+        let message = try Self.draftMessage(setup, header: header, subject: "Plans (server copy)")
+        try setup.showSends(at: send.createdAt)
+
+        #expect(MailActions(model: setup.model).startEditingDraft(message) == setup.draftID)
+
+        #expect(try setup.queued().isEmpty, "Edit took the send back")
+    }
+
+    @Test func editDraftOnASendThatBeganOpensNothing() throws {
+        let setup = try Self.setUp()
+        setup.compose.to = [Self.ana]
+        setup.compose.subject = "Plans"
+        #expect(setup.compose.send())
+        let send = try #require(try setup.queued().first)
+        let header = try #require(setup.compose.messageIDHeader)
+        let message = try Self.draftMessage(setup, header: header, subject: "Plans (server copy)")
+        try setup.store.markRunning(send.id)
+        try setup.showSends(at: send.createdAt)
+
+        #expect(MailActions(model: setup.model).startEditingDraft(message) == nil, "no window")
+
+        #expect(try setup.queued().map(\.id) == [send.id], "the send goes on")
+        #expect(setup.model.sendDesk.line == "“Plans” was already sent.")
+    }
+
     /// Without a local draft (written on the phone, say) it starts one from the server copy,
     /// with the same Message-ID, so saving replaces that copy.
     @Test func editDraftFromTheServerStartsALocalOne() throws {

@@ -91,4 +91,71 @@ struct SendActionsTests {
         #expect(!model.outbox.contains { $0.id == send.id })
         #expect(model.sendDesk.line(at: model.now) == "Sent to Ana Novak.")
     }
+
+    // MARK: Opening a draft (R23)
+
+    /// A draft with no send waiting opens as it is, and the desk takes nothing back.
+    @Test func draftWithNoWaitingSendOpens() throws {
+        let model = try Self.sendingModel()
+        let outbox = model.outbox
+
+        #expect(SendActions(model: model).draftToOpen(FixtureIDs.lukaMessage) == FixtureIDs.lukaMessage)
+
+        #expect(model.outbox == outbox)
+        #expect(model.sendDesk.line == nil)
+    }
+
+    /// A waiting send's draft (its server copy in Drafts, say) opens only through Edit, so the
+    /// send never reads a draft being typed in. While the send waits, Edit wins.
+    @Test func waitingSendsDraftOpensThroughEdit() throws {
+        let model = try Self.sendingModel()
+        let send = try Self.bannerSend(model)
+
+        #expect(SendActions(model: model).draftToOpen(send.draftID) == send.draftID)
+
+        #expect(!model.outbox.contains { $0.id == send.id }, "taken back before the draft opens")
+        #expect(model.sendDesk.line == nil, "the window is the answer")
+    }
+
+    /// Once the send has begun to go, Edit loses: nothing opens, and the line says so.
+    @Test func begunSendsDraftOpensNothing() throws {
+        let model = try Self.sendingModel()
+        let send = try Self.bannerSend(model)
+        let index = try #require(model.outbox.firstIndex { $0.id == send.id })
+        model.outbox[index].state = .running
+
+        #expect(SendActions(model: model).draftToOpen(send.draftID) == nil)
+
+        #expect(model.outbox.contains { $0.id == send.id }, "the send goes on")
+        #expect(model.sendDesk.line(at: model.now) == "“Re: Q1 roadmap review” was already sent.")
+    }
+
+    /// With the store: Edit withdraws the queued send, or loses to the runner's claim.
+    @Test func storeDraftOpensThroughEdit() throws {
+        let setup = try SendDeskTests.StoreDesk()
+        let actions = SendActions(model: setup.model)
+        #expect(try setup.compose().send())
+        let waiting = try #require(try setup.sends().first)
+        guard case .send(let draftID) = waiting.kind else {
+            Issue.record("expected a send, got \(waiting.kind)")
+            return
+        }
+        try setup.show(at: waiting.createdAt)
+
+        #expect(actions.draftToOpen(draftID) == draftID)
+        #expect(try setup.sends().isEmpty, "withdrawn in the store")
+
+        #expect(try setup.compose(subject: "Next").send())
+        let next = try #require(try setup.sends().first)
+        guard case .send(let nextDraftID) = next.kind, let due = next.notBefore else {
+            Issue.record("expected a send with a due time, got \(next)")
+            return
+        }
+        #expect(try setup.store.claimNext(account: setup.account.id, now: due)?.id == next.id)
+        try setup.show(at: due)
+
+        #expect(actions.draftToOpen(nextDraftID) == nil, "the runner has it")
+        #expect(try setup.sends().map(\.id) == [next.id])
+        #expect(setup.desk.line == "“Next” was already sent.")
+    }
 }

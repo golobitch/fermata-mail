@@ -25,6 +25,15 @@ public struct SendActions {
         return draftID
     }
 
+    /// A draft about to open in Compose from elsewhere, such as Edit Draft on its copy in Drafts
+    /// (R23): the draft to open, or `nil`. A draft a send still reads opens only if Edit takes
+    /// the send back first; when the send has begun to go, nothing opens and the desk's line
+    /// says so.
+    public func draftToOpen(_ draftID: Draft.ID) -> Draft.ID? {
+        guard let send = model.sendDesk.send(forDraft: draftID) else { return draftID }
+        return edit(send.id)
+    }
+
     /// Send now, at the desk's clock.
     public func sendNow(_ id: OutboxAction.ID) {
         let desk = model.sendDesk

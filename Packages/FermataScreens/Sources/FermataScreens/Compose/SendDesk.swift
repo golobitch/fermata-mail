@@ -247,6 +247,16 @@ public protocol SendLedger: AnyObject {
         return "\(seconds / 60):\(rest < 10 ? "0" : "")\(rest)"
     }
 
+    /// The send that would still read this draft, so opening the draft must go through Edit
+    /// first (R23): any of its sends but a failed one, which reads it no more.
+    public func send(forDraft draftID: Draft.ID) -> WaitingSend? {
+        sends.first { send in
+            guard send.draftID == draftID else { return false }
+            if case .failed = send.stage { return false }
+            return true
+        }
+    }
+
     /// Undo Send (plan call 9). With the Outbox open, its selected send if Undo applies to it,
     /// else nothing; with it closed, the banner's send. It never cancels a send that isn't on screen.
     public func undoSendTarget(outboxOpen: Bool, selectedInOutbox: OutboxAction.ID?, at now: Date) -> OutboxAction.ID? {
