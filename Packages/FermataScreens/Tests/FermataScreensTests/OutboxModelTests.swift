@@ -21,6 +21,12 @@ struct OutboxModelTests {
         SendDeskTests.send(stage, tried: tried)
     }
 
+    /// A failed send of `draft`, which in fixture mode is a fixture message.
+    static func failed(draft: Draft.ID) -> WaitingSend {
+        WaitingSend(id: UUID(), draftID: draft, accountID: FixtureIDs.work, subject: "Re: Q1 roadmap review", firstRecipient: "Ana Novak",
+                    stage: .failed(reason: "Refused."), tried: true)
+    }
+
     /// The row the Outbox lists for `send`, on a fixture model that lists only it.
     static func row(_ send: WaitingSend) throws -> OutboxRow {
         let model = try fixtureModel()
@@ -82,11 +88,26 @@ struct OutboxModelTests {
         #expect(try Self.row(Self.send(.due)).actions(at: Self.t0) == [.undo, .edit])
         #expect(try Self.row(Self.send(.stalled, tried: true)).actions(at: Self.t0) == [.edit])
         #expect(try Self.row(Self.send(.sending)).actions(at: Self.t0).isEmpty)
-        #expect(try Self.row(Self.send(.failed(reason: "Refused."), tried: true)).actions(at: Self.t0) == [.openDraft, .dismiss])
+        #expect(try Self.row(Self.failed(draft: FixtureIDs.lukaMessage)).actions(at: Self.t0) == [.openDraft, .dismiss])
 
         let titles: [OutboxRow.Action: String] = [.undo: "Undo", .edit: "Edit", .sendNow: "Send now", .openDraft: "Open Draft",
                                                   .dismiss: "Dismiss"]
         for (action, title) in titles { #expect(action.title == title) }
+    }
+
+    /// A failed send offers Open Draft only while its draft is there, as the failure notice
+    /// does; without it, Dismiss alone, and Open Draft opens nothing. Fixture mode reads the
+    /// draft from the fixture messages.
+    @Test func failedRowOffersOpenDraftOnlyWithItsDraft() throws {
+        let model = try fixtureModel()
+        let kept = Self.failed(draft: FixtureIDs.lukaMessage), lost = Self.failed(draft: UUID())
+        model.sendDesk.show([kept, lost])
+
+        let rows = OutboxModel(model: model).rows
+        #expect(rows.map { $0.actions(at: Self.t0) } == [[.openDraft, .dismiss], [.dismiss]])
+        let actions = SendActions(model: model)
+        #expect(actions.perform(.openDraft, on: lost.id) == nil, "no draft to open")
+        #expect(actions.perform(.openDraft, on: kept.id) == FixtureIDs.lukaMessage)
     }
 
     /// Outbox.dc.html's rows and header line, at the fixture instant.
@@ -230,6 +251,26 @@ struct OutboxModelTests {
 
         let failed = try setup.store.snapshot().failedActions
         #expect(failed.map(\.id) == sends.filter { $0.id != second.id }.map(\.id), "only that row's failure")
+    }
+
+    /// A failed send whose draft has gone (discarded, say) offers Dismiss only, and Open Draft
+    /// on it opens nothing: in store mode a missing draft would open a new message.
+    @Test func failedRowWithoutItsDraftInTheStore() throws {
+        let setup = try SendDeskTests.StoreDesk()
+        #expect(try setup.compose().send())
+        let send = try #require(try setup.sends().first)
+        guard case .send(let draftID) = send.kind else {
+            Issue.record("expected a send, got \(send.kind)")
+            return
+        }
+        try setup.store.markFailed(send.id, reason: "The server refused the change.")
+        try setup.store.deleteDraft(draftID)
+        try setup.show(at: Self.t0)
+
+        let row = try #require(OutboxModel(model: setup.model).rows.first)
+        #expect(row.actions(at: Self.t0) == [.dismiss])
+        #expect(SendActions(model: setup.model).perform(.openDraft, on: send.id) == nil)
+        #expect(try setup.store.snapshot().failedActions.map(\.id) == [send.id], "the row stays for Dismiss")
     }
 
     /// In store mode the pane reads the store's draft: its first line, and its HTML through the

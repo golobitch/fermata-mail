@@ -47,11 +47,17 @@ public struct SendActions {
     }
 
     /// An Outbox pane's button, on the send it is drawn for. Edit and Open Draft give the draft
-    /// whose Compose window to open.
+    /// whose Compose window to open. Open Draft gives one only while the draft is there, as the
+    /// failure notice checks: in store mode a missing draft would open a new message.
     public func perform(_ action: OutboxRow.Action, on id: OutboxAction.ID) -> Draft.ID? {
         switch action {
         case .undo: undo(id)
-        case .edit, .openDraft: return edit(id)
+        case .edit: return edit(id)
+        case .openDraft:
+            guard let send = model.sendDesk.sends.first(where: { $0.id == id }), OutboxDraft.exists(send.draftID, model: model) else {
+                return nil
+            }
+            return edit(id)
         case .sendNow: sendNow(id)
         case .dismiss: dismiss(id)
         }

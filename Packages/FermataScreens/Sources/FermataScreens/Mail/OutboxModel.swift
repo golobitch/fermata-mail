@@ -39,6 +39,9 @@ public struct OutboxRow: Identifiable, Equatable {
     public let subject: String
     /// The draft's first line.
     public let firstLine: String
+    /// Its draft is still there, so a failed send can offer Open Draft, as the failure notice
+    /// does.
+    let hasDraft: Bool
 
     init(_ send: WaitingSend, model: AppModel) {
         self.send = send
@@ -48,6 +51,7 @@ public struct OutboxRow: Identifiable, Equatable {
         accountColorHex = account?.colorHex ?? ""
         subject = send.subject
         firstLine = OutboxDraft.firstLine(of: send.draftID, model: model)
+        hasDraft = OutboxDraft.exists(send.draftID, model: model)
     }
 
     /// "Sends in 0:28", "Waiting to send" once its time is up (answer 3), "Sending…", "Couldn’t
@@ -70,14 +74,15 @@ public struct OutboxRow: Identifiable, Equatable {
     }
 
     /// Undo and Edit until the send begins to go, and Send now while it counts down (answer 3).
-    /// Edit only once it has been tried (answer 4). Open Draft and Dismiss once it has failed.
+    /// Edit only once it has been tried (answer 4). Open Draft and Dismiss once it has failed,
+    /// Open Draft only while its draft is there.
     public func actions(at now: Date) -> [Action] {
         switch send.stage(at: now) {
         case .counting: [.undo, .edit, .sendNow]
         case .due: [.undo, .edit]
         case .sending: []
         case .stalled: [.edit]
-        case .failed: [.openDraft, .dismiss]
+        case .failed: hasDraft ? [.openDraft, .dismiss] : [.dismiss]
         }
     }
 
@@ -145,6 +150,12 @@ public struct OutboxPane {
 
 /// A waiting send's draft: in store mode the store's draft, in fixture mode a fixture message.
 enum OutboxDraft {
+    /// The draft is there to open: the store has it, or in fixture mode the fixture message.
+    static func exists(_ id: Draft.ID, model: AppModel) -> Bool {
+        guard let controller = model.syncController else { return model.messages.contains { $0.id == id } }
+        return controller.draft(id) != nil
+    }
+
     /// Its first line of text: the store draft's first non-empty line, or the fixture message's
     /// snippet.
     static func firstLine(of id: Draft.ID, model: AppModel) -> String {
