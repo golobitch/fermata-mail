@@ -26,8 +26,9 @@
 # .clear is allowed, and so is a palette name: NSColor.palette(.secondary), Color(palette: .text). The
 # .background(…) modifier itself is not a colour, nor is .background outside a style (a task priority).
 #
-# Code is Swift, HTML, CSS and JavaScript; a line's // comment is not read. Three files hold colours
-# that are not drawn as written and are left out (call 9; DM2's rulings):
+# Code is Swift, HTML, CSS and JavaScript; a line's // comment is not read, but a // in a string is
+# text. Three files hold colours that are not drawn as written and are left out (call 9; DM2's
+# rulings):
 #   Appearance/Palette.swift         the palette itself
 #   Settings/AccountColours.swift    data: the colours new accounts are given, and the unknown grey
 #   Appearance/CSSColourNames.swift  data about mail: CSS's named colours, for reading message bodies
@@ -80,8 +81,24 @@ scan() {
             [semantic => qr/(?:\b(?:Color|NSColor|UIColor)\.|$member)(?<!palette\(\.)(?<!palette: \.)(?:primary|secondary|tertiary|quaternary|quinary|accentColor|tint)(?![\w(])|$member(?:$appkit)(?![\w(])|\b(?:NSColor|UIColor)\.(?!clear\b|palette\b|init\b)\w+|\bColor\((?:nsColor:|uiColor:)?\s*\.(?!palette\b|sRGB\b|sRGBLinear\b|displayP3\b)\w+|$context$inside$member(?:$styles)(?![\w(])|(?<![\w.])(?:$types)\b|\b(?:some|any)\s+ShapeStyle\b[^\n]*?[={]\s*$member(?:$styles|$hierarchical)(?![\w(])/],
           );
         }
-        my $code = $_;
-        $code =~ s{(?<![:"\\])//.*$}{};
+        # The line up to its // comment. A // in a string is text, plain or raw (#"…"#), and so is
+        # one after a colon or a backslash, as in a URL in a style sheet or a multi-line string.
+        my ($code, $rest, $close) = ("", $_, undef);
+        while (length $rest) {
+          if (defined $close) {
+            my $body = $close eq "\"" ? qr/(?:[^"\\]|\\.)*?/s : qr/.*?/s;
+            if ($rest =~ s/^($body)\Q$close\E//) { $code .= $1 . $close; undef $close; }
+            else { $code .= $rest; $rest = ""; }
+          } elsif ($rest =~ m{^//} && $code !~ /[:\\]\z/) {
+            last;
+          } elsif ($rest =~ s/^(#*)"//) {
+            $code .= $1 . "\"";
+            $close = "\"" . $1;
+          } else {
+            $rest =~ s{^(.[^"#/]*)}{}s;
+            $code .= $1;
+          }
+        }
         for my $kind (@kinds) {
           if ($code =~ $kind->[1]) {
             (my $text = $_) =~ s/^\s+|\s+$//g;

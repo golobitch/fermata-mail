@@ -18,6 +18,7 @@ if #available(macOS 27, *) {}
 let weight = Font.Weight.black
 let rule = #"{"trigger": {"url-filter": ".*"}}"#
 let link = "https://example.test/path" // and a trailing comment with #000
+let quoted = #"say "hi"#; let count = 1 // a raw string's quotes, then a comment with .white
 let parsed = Color(.sRGB, red: Double(value >> 16) / 255, green: 0, blue: 0)
 let colour = RGBA(red: channels[0], green: channels[1], blue: channels[2])
 // The background modifier and system names that are not colours.
