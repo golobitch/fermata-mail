@@ -225,6 +225,9 @@ struct BodyDarkeningTests {
     /// or to black (ruling A); and an escape outside a string, here one that makes `url(` of
     /// `u\rl(`, so the comment the walk would read is part of a URL to WebKit (ruling B).
     static let hostileColoursShownInOwnColours = [
+        #"<p>Due <span style="display:contents;background:#ffff00">Friday</span>.</p>"#,
+        #"<p>Due <span style="visibility:hidden;background:#ffff00"><b style="visibility:visible">Friday</b></span>.</p>"#,
+        #"<p>Due <mark style="display:contents">Friday</mark>.</p>"#,
         #"<p style="color:#000;color:#ＦＦＦ">Minutes attached.</p>"#,
         "<p style=\"color:#000;color:pin\u{212A}\">Minutes attached.</p>",
         #"<style>p{color:#000;color:#ＦＦＦ}</style><p>Minutes attached.</p>"#,
@@ -807,6 +810,9 @@ struct BodyDarkeningTests {
     /// decode names that way: a backslash anywhere in CSS but inside a quoted string, in a style
     /// (its references decoded first) or in a sheet, a comment's included, leaves the email in its
     /// own colours. One inside a string, as Outlook writes a font's name, is darkened as before.
+    /// Round 5, ruling B2: so is a hex escape of a character outside ASCII (`aWideHexEscapeIsReadAsCSSReadsIt`);
+    /// any other, of an ASCII character, below U+0080, past U+10FFFF or of a surrogate, before a
+    /// newline or at the end, still leaves the email in its own colours.
     @Test func anEscapeOutsideAStringShowsTheEmailInItsOwnColours() throws {
         let outside = [
             #"<p style="\63 olor:#000">Minutes attached.</p>"#,
@@ -815,7 +821,17 @@ struct BodyDarkeningTests {
             #"<p>Due <span style="color:#000;background-image:url(https://images.example.test/a\(1\).png)">Friday</span>.</p>"#,
             #"<style>sp\61 n{color:#000}</style><p><span>Minutes attached.</span></p>"#,
             #"<style>/* \ */ p{color:#000}</style><p>Minutes attached.</p>"#,
-            #"<style>@font-face{font-family:\5B8B\4F53} p{color:#000}</style><p>Minutes attached.</p>"#,
+            #"<style>/* \F0B7 */ p{color:#000}</style><p>Minutes attached.</p>"#,
+            #"<p style="color:#000;x:\7F">Minutes attached.</p>"#,
+            #"<p style="color:#000;x:\0">Minutes attached.</p>"#,
+            #"<p style="color:#000;x:\000041">Minutes attached.</p>"#,
+            #"<p style="color:#000;x:\110000">Minutes attached.</p>"#,
+            #"<p style="color:#000;x:\D800">Minutes attached.</p>"#,
+            #"<p style="color:#000;x:\DFFF url(a)">Minutes attached.</p>"#,
+            #"<p style="color:#000;x:\F0B7Z">Minutes attached.</p>"#.replacing("Z", with: "\\"),
+            "<style>p{x:a\\\nb;color:#000}</style><p>Minutes attached.</p>",
+            #"<style>p{color:#000}\</style><p>Minutes attached.</p>"#,
+            #"<p style="color:#000;x:\">Minutes attached.</p>"#,
         ]
         for html in outside {
             #expect(BodyLookRule.look(ofSanitisedHTML: html) == .darkened, "\(html)")
@@ -824,6 +840,8 @@ struct BodyDarkeningTests {
         }
 
         let t = text.cssHex
+        #expect(BodyDarkening.darkened(#"<style>@font-face{font-family:\5B8B\4F53} p{color:#000}</style><p>a</p>"#)
+            == #"<style>@font-face{font-family:\5B8B\4F53} p{color:\#(t)}</style><p>a</p>"#)
         #expect(BodyDarkening.darkened(#"<p style="font-family:&quot;\5B8B\4F53&quot;,sans-serif;color:#000">a</p>"#)
             == #"<p style="font-family:&quot;\5B8B\4F53&quot;,sans-serif;color:\#(t)">a</p>"#)
         #expect(BodyDarkening.darkened(#"<p style="content:'\'';color:#000">a</p>"#) == #"<p style="content:'\'';color:\#(t)">a</p>"#)
@@ -851,6 +869,182 @@ struct BodyDarkeningTests {
         for before in ["#", "@", "-", "<!---", "a", "1"] {
             let html = #"<p style="x:\#(before)url(/*);color:#000;y:*/)">a</p>"#
             #expect(BodyDarkening.darkened(html) == html, "\(before)")
+        }
+    }
+
+    /// Round 5, ruling B2: a hex escape of a character outside ASCII is read as CSS reads it, the
+    /// one whitespace after its digits taken with it. It can't spell `url(`, a comment, a quote or
+    /// a mark, and it goes on a name, so `\F0B7 url(` is no URL but a function named "\u{F0B7}url",
+    /// and the comment in it hides the colour; with two spaces, the second ends the name and a URL
+    /// starts (probe). Outlook writes such escapes unquoted in its list definitions and font names.
+    @Test func aWideHexEscapeIsReadAsCSSReadsIt() {
+        let t = text.cssHex
+        for html in [
+            #"<p style="x:\F0B7 url(x/*);color:#000;y:*/)">a</p>"#,
+            #"<p style="x:\F0B7url(x/*);color:#000;y:*/)">a</p>"#,
+            #"<p style="x:\F0B7&#10;url(x/*);color:#000;y:*/)">a</p>"#,
+            #"<style>p{x:\F0B7 url(x/*);color:#000;y:*/)}</style><p>a</p>"#,
+            #"<style>p{x:\F0B7url(x/*);color:#000;y:*/)}</style><p>a</p>"#,
+        ] {
+            #expect(BodyDarkening.darkened(html) == html, "\(html)")
+        }
+        #expect(BodyDarkening.darkened(#"<p style="x:\F0B7  url(x/*);color:#000;y:*/)">a</p>"#)
+            == #"<p style="x:\F0B7  url(x/*);color:\#(t);y:*/)">a</p>"#)
+        #expect(BodyDarkening.darkened(#"<style>p{x:\F0B7  url(x/*);color:#000;y:*/)}</style><p>a</p>"#)
+            == #"<style>p{x:\F0B7  url(x/*);color:\#(t);y:*/)}</style><p>a</p>"#)
+        #expect(BodyDarkening.darkened(#"<p style="x:\F0B7 ;color:#000">a</p>"#) == #"<p style="x:\F0B7 ;color:\#(t)">a</p>"#)
+        #expect(BodyDarkening.darkened(#"<p style="font-family:\5B8B\4F53;color:#000">a</p>"#)
+            == #"<p style="font-family:\5B8B\4F53;color:\#(t)">a</p>"#)
+        #expect(BodyDarkening.darkened(#"<p style="x:\10FFFF;color:#000">a</p>"#) == #"<p style="x:\10FFFF;color:\#(t)">a</p>"#)
+        #expect(BodyDarkening.darkened(#"<p style="x:\80;color:#000">a</p>"#) == #"<p style="x:\80;color:\#(t)">a</p>"#)
+        // In a colour it is still a colour darkening can't read.
+        #expect(BodyDarkening.darkened(#"<p style="color:\FF10 000">a</p>"#) == nil)
+    }
+
+    /// Round 5, ruling B2: Outlook desktop's bulleted lists. Its sheet defines each list with
+    /// `@list`, the bullet an escape outside quotes (`\F0B7`, `\F0A7`, `\F0D8`), which WebKit drops
+    /// with the at-rule; it leaves a one-word font's name unquoted, escaped where it isn't ASCII.
+    /// The message is darkened, and so is an Apple Mail reply quoting it.
+    @Test func outlooksBulletedListsAreDarkened() throws {
+        let raw = try BodyFixtures.raw("outlook-desktop")
+            .replacing("@font-face\n\t{font-family:Aptos;}", with: "@font-face\n\t{font-family:Aptos;}\n@font-face\n\t{font-family:\\5B8B\\4F53;}")
+            .replacing("div.WordSection1\n\t{page:WordSection1;}\n", with: Self.outlookLists)
+            .replacing("<p class=MsoNormal><span style='font-size:11.0pt'>Marko<o:p></o:p></span></p>",
+                       with: Self.outlookBullets + "<p class=MsoNormal><span style='font-size:11.0pt'>Marko<o:p></o:p></span></p>")
+        for escape in [#"\F0B7"#, #"\F0A7"#, #"\F0D8"#, #"font-family:\5B8B\4F53;"#, "supportLists"] {
+            #expect(raw.contains(escape), "\(escape)")
+        }
+        let outlook = HTMLSanitizer.sanitize(raw)
+        #expect(outlook.contains(#"\F0B7"#) && outlook.contains("Keep the old servers running"))
+        #expect(BodyLookRule.look(ofSanitisedHTML: outlook) == .darkened)
+        #expect(BodyDarkening.darkened(outlook) != nil)
+        #expect(BodyDrawing(ofSanitisedHTML: outlook, in: .dark) == .darkened)
+
+        // The reply quotes Outlook's sheet and its section, as Apple Mail does.
+        let style = String(raw[try #require(raw.firstRange(of: "<style>")).lowerBound..<(try #require(raw.firstRange(of: "</style>"))).upperBound])
+        let content = String(raw[try #require(raw.firstRange(of: "<div class=WordSection1>")).lowerBound..<(try #require(raw.firstRange(of: "</body>"))).lowerBound])
+        let reply = HTMLSanitizer.sanitize(#"<html><head><meta http-equiv="content-type" content="text/html; charset=utf-8"></head>"#
+            + #"<body style="overflow-wrap: break-word; -webkit-nbsp-mode: space; line-break: after-white-space;">Thanks, will do.<div><br>"#
+            + #"<blockquote type="cite"><div>On 29 Nov 2026, at 18:40, Marko &lt;marko@example.test&gt; wrote:</div>"#
+            + #"<br class="Apple-interchange-newline"><div>"# + style + content + "</div></blockquote></div><br></body></html>")
+        #expect(reply.contains(#"\F0D8"#) && reply.contains("Keep the old servers running") && reply.contains("Thanks, will do."))
+        #expect(BodyLookRule.look(ofSanitisedHTML: reply) == .darkened)
+        #expect(BodyDarkening.darkened(reply) != nil)
+        #expect(BodyDrawing(ofSanitisedHTML: reply, in: .dark) == .darkened)
+    }
+
+    /// Outlook desktop's list definitions, as it writes them in its sheet, and its list paragraph style.
+    static let outlookLists = """
+        p.MsoListParagraph, li.MsoListParagraph, div.MsoListParagraph
+        \t{mso-style-priority:34;
+        \tmargin-top:0cm;
+        \tmargin-right:0cm;
+        \tmargin-bottom:0cm;
+        \tmargin-left:36.0pt;
+        \tfont-size:12.0pt;
+        \tfont-family:"Aptos",sans-serif;}
+        div.WordSection1
+        \t{page:WordSection1;}
+        /* List Definitions */
+        @list l0
+        \t{mso-list-id:1029337165;
+        \tmso-list-type:hybrid;
+        \tmso-list-template-ids:-1452290640 134807553 134807555 134807557 134807553 134807555 134807557 134807553 134807555 134807557;}
+        @list l0:level1
+        \t{mso-level-number-format:bullet;
+        \tmso-level-text:\\F0B7;
+        \tmso-level-tab-stop:none;
+        \tmso-level-number-position:left;
+        \ttext-indent:-18.0pt;
+        \tfont-family:Symbol;}
+        @list l0:level2
+        \t{mso-level-number-format:bullet;
+        \tmso-level-text:o;
+        \tmso-level-tab-stop:none;
+        \tmso-level-number-position:left;
+        \ttext-indent:-18.0pt;
+        \tfont-family:"Courier New";}
+        @list l0:level3
+        \t{mso-level-number-format:bullet;
+        \tmso-level-text:\\F0A7;
+        \tmso-level-tab-stop:none;
+        \tmso-level-number-position:left;
+        \ttext-indent:-18.0pt;
+        \tfont-family:Wingdings;}
+        @list l0:level4
+        \t{mso-level-number-format:bullet;
+        \tmso-level-text:\\F0D8;
+        \tmso-level-tab-stop:none;
+        \tmso-level-number-position:left;
+        \ttext-indent:-18.0pt;
+        \tfont-family:Wingdings;}
+        ol
+        \t{margin-bottom:0cm;}
+        ul
+        \t{margin-bottom:0cm;}
+
+        """
+
+    /// Two bulleted paragraphs as Outlook desktop writes them, the bullet in markup older readers show.
+    static let outlookBullets = "<p class=MsoListParagraph style='text-indent:-18.0pt;mso-list:l0 level1 lfo1'><![if !supportLists]>"
+        + "<span style='font-size:11.0pt;font-family:Symbol'><span style='mso-list:Ignore'>\u{B7}<span style='font:7.0pt \"Times New Roman\"'>"
+        + "&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; </span></span></span><![endif]><span style='font-size:11.0pt'>Keep the old servers running"
+        + "<o:p></o:p></span></p><p class=MsoListParagraph style='margin-left:108.0pt;text-indent:-18.0pt;mso-list:l0 level3 lfo1'>"
+        + "<![if !supportLists]><span style='font-size:11.0pt;font-family:Wingdings'><span style='mso-list:Ignore'>\u{A7}"
+        + "<span style='font:7.0pt \"Times New Roman\"'>&nbsp; </span></span></span><![endif]><span style='font-size:11.0pt'>Until Monday noon"
+        + "<o:p></o:p></span></p>"
+
+    /// Round 5, ruling A2: WebKit paints no background for an element laid out as its contents
+    /// alone (`display:contents`, as a `slot` is by default), nor for a hidden one, though a child
+    /// can show its text again (`visibility:visible`). The walk would keep that text dark for a
+    /// highlight that isn't there (probe: #1D1D1F on #1C1C1E). So those leave the email in its own
+    /// colours, as does a value of either the walk can't read. Hiding text stays darkened: a
+    /// hidden, collapsed or inherited visibility, no display, no content shown, or full opacity or
+    /// none, as preheaders are written.
+    @Test func aHighlightWebKitDoesNotPaintShowsTheEmailInItsOwnColours() {
+        let slot = HTMLSanitizer.sanitize(#"<p>Due <slot style="background:#ffff00">Friday</slot>.</p>"#)
+        #expect(slot.contains("<slot "), "the sanitiser keeps a slot")
+        let fallsBack = [
+            #"<p>Due <span style="display:contents;background:#ffff00">Friday</span>.</p>"#,
+            #"<p>Due <span style="DISPLAY:Contents !important;background:#ffff00">Friday</span>.</p>"#,
+            #"<p>Due <span style="display:/**/contents;background:#ffff00">Friday</span>.</p>"#,
+            #"<p>Due <span style="display:var(--d);background:#ffff00">Friday</span>.</p>"#,
+            #"<style>span.x{display:contents}</style><p>Due <span class="x" style="background:#ffff00">Friday</span>.</p>"#,
+            #"<p>Due <mark style="display:contents">Friday</mark>.</p>"#,
+            slot,
+            #"<style>b{visibility:visible}</style><p>Due <span style="visibility:hidden;background:#ffff00"><b>Friday</b></span>.</p>"#,
+        ] + ["visible", "VISIBLE", "visible !important", "initial", "revert", "revert-layer", "junk", "var(--v)", "hidden visible"].map {
+            #"<p>Due <span style="visibility:hidden;background:#ffff00"><b style="visibility:\#($0)">Friday</b></span>.</p>"#
+        } + ["0.4", "40%", "var(--o)"].map { #"<p>Due <span style="opacity:\#($0)">Friday</span>.</p>"# }
+        for html in fallsBack {
+            #expect(BodyLookRule.look(ofSanitisedHTML: html) == .darkened, "\(html)")
+            #expect(BodyDarkening.darkened(html) == nil, "\(html)")
+            #expect(BodyDrawing(ofSanitisedHTML: html, in: .dark) == .ownColours, "\(html)")
+        }
+
+        let t = text.cssHex
+        let hides = [
+            "visibility:hidden", "visibility:collapse", "visibility:inherit", "visibility:unset", "VISIBILITY:Hidden !important",
+            "visibility:/**/hidden", "display:none", "display:block", "display:inline-block", "display:table-column", "display:none !important",
+            "content-visibility:hidden", "content-visibility:auto", "clip-path:inset(0)", "isolation:isolate", "opacity:0", "opacity:0%",
+            "opacity:0.0", "opacity:1", "opacity:100%", "opacity:initial", "opacity:inherit", "-webkit-opacity:0",
+        ]
+        for declaration in hides {
+            let html = #"<p style="color:#000">Due <span style="\#(declaration)">Friday</span>.</p>"#
+            #expect(BodyDarkening.darkened(html)?.contains("color:\(t)") == true, "\(declaration)")
+        }
+        // Preheaders, as newsletters and receipts hide them.
+        let preheaders = [
+            #"<span style="display:none;font-size:0px;line-height:0px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;visibility:hidden;mso-hide:all;">Your order is on its way</span>"#,
+            #"<div style="display:none;max-height:0px;overflow:hidden;">Your order is on its way</div>"#,
+            #"<span style="color:transparent;display:none;height:0;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;visibility:hidden;width:0">Your order is on its way</span>"#,
+            #"<div style="display:none;font-size:1px;color:#ffffff;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;">Your order is on its way</div>"#,
+            #"<style>.preheader{display:none!important;visibility:hidden;mso-hide:all;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden}</style><span class="preheader">Your order is on its way</span>"#,
+        ]
+        for preheader in preheaders {
+            let html = preheader + #"<p style="color:#222222">Order 4471 left the depot this morning.</p>"#
+            #expect(BodyLookRule.look(ofSanitisedHTML: html) == .darkened, "\(preheader)")
+            #expect(BodyDarkening.darkened(html)?.contains("color:\(t)") == true, "\(preheader)")
         }
     }
 

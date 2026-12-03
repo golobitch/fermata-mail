@@ -26,6 +26,7 @@ nonisolated enum CSSValues {
     /// read (`isUnmodelled`), so darkening leaves the email in its own colours.
     static func validity(of declaration: CSS.Declaration) -> CSSValidity {
         if isUnmodelled(declaration.property) { return .unknown }
+        if let shown = showing(declaration) { return shown }
         guard checked.contains(declaration.property) else { return .valid }
         guard let value = ascii(declaration.value) else { return .unknown }
         if declaration.hasEscape || ["var(", "env(", "attr("].contains(where: value.contains) { return .unknown }
@@ -45,26 +46,61 @@ nonisolated enum CSSValues {
     /// Whether WebKit may decide through `property` the colour of text, or what a box paints
     /// behind it, in a way darkening doesn't read (DM5 fix round 4, ruling A; probe): `all`, which
     /// resets the colour and the background with the rest; a stroke round the text, a shadow, a
-    /// background clipped to the text, opacity, a filter or a blend, which change what is drawn; a
-    /// form control's own look; a mask, a reflection, or a border image, which paints over the
-    /// middle of the box too. Matched by name alone, in ASCII lower case as CSS reads a property.
+    /// background clipped to the text, a filter or a blend, which change what is drawn; a form
+    /// control's own look; a mask, a reflection, or a border image, which paints over the middle
+    /// of the box too. Matched by name alone, in ASCII lower case as CSS reads a property.
     /// Darkening reads `color`, the text fill colour, and the background (`checked`); a decoration's
     /// line, an outline, a border, a caret and SVG's paint colour neither text nor a box's
-    /// background.
+    /// background. Opacity, display and visibility are judged by their value (`showing`).
     static func isUnmodelled(_ property: String) -> Bool {
         unmodelled.contains(property) || unmodelledPrefixes.contains { property.utf8.starts(with: $0.utf8) }
     }
 
     private static let unmodelled: Set<String> = [
         "all", "-webkit-text-stroke", "-webkit-text-stroke-color", "stroke-color", "text-shadow", "box-shadow", "-webkit-box-shadow",
-        "background-clip", "-webkit-background-clip", "background-blend-mode", "mix-blend-mode", "-webkit-mix-blend-mode", "opacity",
-        "-webkit-opacity", "filter", "-webkit-filter", "backdrop-filter", "-webkit-backdrop-filter", "-apple-color-filter",
-        "appearance", "-webkit-appearance", "-webkit-box-reflect",
+        "background-clip", "-webkit-background-clip", "background-blend-mode", "mix-blend-mode", "-webkit-mix-blend-mode",
+        "filter", "-webkit-filter", "backdrop-filter", "-webkit-backdrop-filter", "-apple-color-filter", "appearance",
+        "-webkit-appearance", "-webkit-box-reflect",
     ]
 
     /// Every property of a mask or a border image, whatever follows: `mask-image`, `-webkit-mask`,
     /// `mask-border-source`, `border-image-slice`, `-webkit-border-image` and the rest.
     private static let unmodelledPrefixes = ["mask", "-webkit-mask", "border-image", "-webkit-border-image"]
+
+    /// For the properties that decide by their value whether text the walk darkens shows on the
+    /// background its box paints (DM5 fix round 5, ruling A2; probe): nil for any other. Valid
+    /// where it does, or where no text shows; unknown where text may show with no background under
+    /// it, or where the walk can't read the value.
+    /// - `display`: `contents` lays the element out as its children alone, with no box to paint a
+    ///   background, so a highlight's text sits on the page. Any other value paints it or hides all.
+    /// - `visibility`: `hidden` and `collapse` paint neither the background nor the text; `inherit`
+    ///   and `unset` take the parent's. `visible`, and what comes to it (`initial`, `revert`,
+    ///   `revert-layer`), shows a child's text again inside a hidden highlight.
+    /// - `opacity`: none at all draws nothing, and full changes nothing, as preheaders are written;
+    ///   anything between mixes the text and its background with the page.
+    private static func showing(_ declaration: CSS.Declaration) -> CSSValidity? {
+        let property = declaration.property
+        guard ["display", "visibility", "opacity", "-webkit-opacity"].contains(property) else { return nil }
+        guard !declaration.hasEscape, let value = ascii(declaration.value), let parts = components(value),
+            !parts.contains(where: { $0.contains("(") })
+        else { return .unknown }
+        switch property {
+        case "display":
+            return parts.contains("contents") ? .unknown : .valid
+        case "visibility":
+            return parts.count == 1 && ["hidden", "collapse", "inherit", "unset"].contains(parts[0]) ? .valid : .unknown
+        default:
+            guard parts.count == 1 else { return .unknown }
+            let part = parts[0]
+            if wide.contains(part) { return .valid }
+            let number = /[+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:e[+-]?[0-9]+)?/
+            let percentage = part.hasSuffix("%")
+            let digits = percentage ? String(part.dropLast()) : part
+            guard digits.wholeMatch(of: number) != nil, let amount = Double(digits) else { return .unknown }
+            let whole = percentage ? 100.0 : 1.0
+            return amount <= 0 || amount >= whole ? .valid : .unknown
+        }
+    }
 
     /// Whether `text` is a colour the browser keeps, in a property that takes one.
     static func colour(_ text: String) -> CSSValidity {

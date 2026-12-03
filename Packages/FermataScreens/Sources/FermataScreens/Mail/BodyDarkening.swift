@@ -82,8 +82,9 @@ public nonisolated enum BodyDarkening {
         let followed = SanitisedHTML.read(html, tag: { tag in
             if tag.style.contains(where: { $0.property == Declarations.fill }) { stylesSetFill = true }
             // WebKit draws a form control, and an open dialog, in its own colours, black on white
-            // or on silver, whatever darkening writes round it (probe, DM5 fix round 4).
-            if drawnInOwnColours.contains(tag.name) { failed = true }
+            // or on silver, whatever darkening writes round it (probe, DM5 fix round 4); and lays
+            // a slot out as its contents alone, with no background under them (round 5).
+            if unmodelledElements.contains(tag.name) { failed = true }
             // A declarative shadow root draws its content in a tree of its own, which the darkening
             // style sheet doesn't reach: its links would keep WebKit's blue (DM5 fix round 3).
             if CSSText.same(tag.name, "template"),
@@ -121,11 +122,13 @@ public nonisolated enum BodyDarkening {
         return rewritten
     }
 
-    /// The elements WebKit draws in colours of its own style sheet: the form controls, which the
-    /// sanitiser keeps every one of, and the dialog (DM5 fix round 4, ruling E).
-    private static let drawnInOwnColours: Set<String> = [
+    /// The elements the walk doesn't model, which the sanitiser keeps: those WebKit draws in
+    /// colours of its own style sheet, every form control and the dialog (DM5 fix round 4, ruling
+    /// E); and the slot, which its style sheet lays out as `display:contents`, so a background set
+    /// on it paints nothing (round 5, ruling A2; probe).
+    private static let unmodelledElements: Set<String> = [
         "input", "textarea", "button", "select", "option", "optgroup", "datalist", "output", "meter", "progress", "fieldset", "legend",
-        "dialog",
+        "dialog", "slot",
     ]
 
     /// The at-rules whose colours show without a rule the walk reads: keyframes, which an

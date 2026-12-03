@@ -30,7 +30,9 @@ nonisolated struct CSSText {
     let endsClean: Bool
     /// Whether a backslash stands anywhere but inside a quoted string: in a name, a URL, a comment,
     /// or alone. WebKit reads an escape before it decides what a name is, so `u\rl(` starts a URL;
-    /// darkening doesn't read names that way (DM5 fix round 4, ruling B).
+    /// darkening doesn't read names that way (DM5 fix round 4, ruling B). A hex escape of a
+    /// character outside ASCII doesn't count, outside a comment: the walk reads it as CSS does
+    /// (`Reader.startsWideHexEscape`; round 5, ruling B2).
     let escapesOutsideStrings: Bool
 
     /// `text` as CSS reads it; a style attribute's value with `references` decoded first.
@@ -306,7 +308,7 @@ nonisolated struct CSSText {
                     index = min(index + 2, input.count)
                     emit(" ", delimits: true, from: start, comment: true)
                 } else if scalar == "\\" {
-                    escapesOutsideStrings = true
+                    if !startsWideHexEscape() { escapesOutsideStrings = true }
                     escape()
                 } else if scalar == "\"" || scalar == "'" {
                     string(closedBy: scalar)
@@ -340,6 +342,21 @@ nonisolated struct CSSText {
         private static func isNameCharacter(_ scalar: Unicode.Scalar) -> Bool {
             ("a"..."z").contains(scalar) || ("A"..."Z").contains(scalar) || ("0"..."9").contains(scalar) || scalar == "-" || scalar == "_"
                 || scalar.value >= 0x80
+        }
+
+        /// Whether the backslash at `index` starts a hex escape of a character outside ASCII: one
+        /// to six hex digits standing for U+0080 to U+10FFFF, not a surrogate (DM5 fix round 5,
+        /// ruling B2). It can't spell `url(`, a comment, a quote or a mark, and a name goes on with
+        /// it as with the character it stands for; `escape` reads it as CSS does, the one
+        /// whitespace after the digits with it. So the walk and WebKit read it alike.
+        private func startsWideHexEscape() -> Bool {
+            var value: UInt32 = 0
+            var digits = 0
+            while digits < 6, let digit = next(1 + digits), Self.isHex(digit) {
+                value = value * 16 + (UInt32(String(digit), radix: 16) ?? 0)
+                digits += 1
+            }
+            return digits > 0 && value >= 0x80 && value <= 0x10FFFF && !(0xD800...0xDFFF).contains(value)
         }
 
         /// An escape at `index`: the character it stands for, which never delimits. A backslash
@@ -428,7 +445,7 @@ nonisolated struct CSSText {
                     return
                 }
                 if scalar == "\\" {
-                    escapesOutsideStrings = true
+                    if !startsWideHexEscape() { escapesOutsideStrings = true }
                     escape()
                     continue
                 }
