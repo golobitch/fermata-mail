@@ -102,6 +102,54 @@ nonisolated enum CSSValues {
         }
     }
 
+    /// How an element lays out, as far as whether its text sits on a highlight that an element
+    /// round it paints (final review, I1).
+    enum Layout: Equatable {
+        /// A run of text in the line it is in, or nothing at all: what lies under it is what lies
+        /// under the line.
+        case inline
+        /// A block, whose background, if it paints one, lies under everything inside it.
+        case block
+        /// Either, or something else again.
+        case unsure
+    }
+
+    /// The layout the declarations CSS applies give an element, of those `declarations` the
+    /// browser keeps, by `display`, `float` and `position` (final review, I1). `inline` or `none`,
+    /// with no float and a `position` that keeps it in the line (`static`, `relative`, `sticky`),
+    /// is inline. `block`, `inline-block`, `list-item` or `flow-root`, a float to either side, or a
+    /// position that takes it out of the line (`absolute`, `fixed`), which makes a block of it, is
+    /// a block. Any other value, or one it can't read, is unsure. Nil where none of the three is
+    /// set, so the element lays out as its name says.
+    static func layout(_ declarations: [CSS.Declaration]) -> Layout? {
+        func value(_ property: String) -> [String]?? {
+            guard let declaration = CSS.winning(property, in: declarations) else { return nil }
+            guard !declaration.hasEscape, let value = ascii(declaration.value) else { return .some(nil) }
+            return .some(components(value))
+        }
+        let display = value("display"), float = value("float"), position = value("position")
+        if display == nil, float == nil, position == nil { return nil }
+        let blocks: Set<[String]> = [["block"], ["inline-block"], ["list-item"], ["flow-root"]]
+        var layout = Layout.inline
+        switch display {
+        case nil, .some(.some(["inline"])): break
+        case .some(.some(["none"])): return .inline
+        case .some(.some(let parts)) where blocks.contains(parts): layout = .block
+        default: return .unsure
+        }
+        switch float {
+        case nil, .some(.some(["none"])): break
+        case .some(.some(["left"])), .some(.some(["right"])): layout = .block
+        default: return .unsure
+        }
+        switch position {
+        case nil, .some(.some(["static"])), .some(.some(["relative"])), .some(.some(["sticky"])): break
+        case .some(.some(["absolute"])), .some(.some(["fixed"])): layout = .block
+        default: return .unsure
+        }
+        return layout
+    }
+
     /// Whether `text` is a colour the browser keeps, in a property that takes one.
     static func colour(_ text: String) -> CSSValidity {
         guard let text = ascii(text) else { return .unknown }

@@ -30,15 +30,24 @@ public nonisolated enum BodyDarkening {
     /// is read as the browser reads it (`CSSText`): a declaration is changed or dropped whole, and
     /// the one CSS applies is the one read, `!important` first, of those the browser keeps.
     ///
-    /// Nil if darkening can't read the email as the browser does: markup the tokenizer alone
-    /// doesn't decide (foreign content, script, `select` and the like), a value it must change
-    /// holding a character reference it doesn't read, a colour or background it can't tell the
-    /// browser keeps, or a change that would have to be made where it can't be. Nil too for CSS
-    /// that may colour text or a background in a way darkening doesn't read (DM5 fix round 4): a
-    /// property it doesn't model (`CSSValues.isUnmodelled`), an escape outside a string, a rule
-    /// nested in another, keyframes or a starting style; and for a form control or a dialog,
-    /// which WebKit draws in colours of its own. Nil too if what it wrote doesn't read back as the
-    /// email's own markup but for colours.
+    /// Nil, so the email is shown in its own colours, where darkening can't read it as the browser
+    /// does or can't show that the text it darkens reads:
+    /// - markup the tokenizer alone doesn't decide: SVG or MathML, script, `select` and the like;
+    /// - a value it must change holding a character reference it doesn't read; a colour or a
+    ///   background it can't tell the browser keeps (`CSSValues`), `var()` and `revert` among them;
+    ///   or a change that would have to be made where it can't be;
+    /// - CSS that may colour text, or what lies under it, in a way darkening doesn't read (DM5 fix
+    ///   rounds 4 and 5): a property it doesn't model (`CSSValues.isUnmodelled`), `all` among them;
+    ///   `display:contents`, a visibility that shows text inside a hidden highlight, or an opacity
+    ///   between none and full; an escape outside a string, but for a hex escape of a character
+    ///   outside ASCII; a rule nested in another, keyframes or a starting style;
+    /// - an element WebKit draws in colours of its own, a form control or a dialog; a slot, which
+    ///   paints no background; a template that attaches a shadow root, which the style sheet
+    ///   doesn't reach;
+    /// - a block inside a highlight an inline paints, whose text would sit on what lies under the
+    ///   highlight in the colour that reads on it (final review, I1).
+    ///
+    /// Nil too if what it wrote doesn't read back as the email's own markup but for colours.
     public static func darkened(_ html: String) -> String? {
         // By its bytes: Swift's `==` takes canonically equivalent bodies, which the browser reads
         // apart ("≮" and "<" with a combining U+0338), as one (DM5 fix round 3).
@@ -79,6 +88,7 @@ public nonisolated enum BodyDarkening {
         var sheetsSetFill = false
         var stylesSetFill = false
         var highlights: [LooseSelector] = []
+        var layouts: [LooseSelector] = []
         let followed = SanitisedHTML.read(html, tag: { tag in
             if tag.style.contains(where: { $0.property == Declarations.fill }) { stylesSetFill = true }
             // WebKit draws a form control, and an open dialog, in its own colours, black on white
@@ -102,11 +112,12 @@ public nonisolated enum BodyDarkening {
                 var declarations = Declarations(text.written(block), attribute: false)
                 if declarations.isUnsure { failed = true }
                 if declarations.parsed.contains(where: { $0.property == Declarations.fill }) { sheetsSetFill = true }
+                if CSSValues.layout(declarations.parsed) != nil { layouts += LooseSelector.list(selectors) }
                 if declarations.droppingNearWhiteBackground() != nil { highlights += LooseSelector.list(selectors) }
             }
         })
         guard followed, !failed else { return nil }
-        var walk = Walk(sheetsSetFill: sheetsSetFill, highlights: highlights)
+        var walk = Walk(sheetsSetFill: sheetsSetFill, highlights: highlights, layouts: layouts)
         let setsFill = sheetsSetFill || stylesSetFill
         let rewritten = SanitisedHTML.rewrite(html, tag: { walk.start($0, source: $1) }, endTag: { walk.end($0) },
                                               styleSheet: { sheet in
@@ -300,19 +311,25 @@ public nonisolated enum BodyDarkening {
             let fills: Bool
             /// Whether a rule's highlight may lie under the text inside.
             let underRule: Bool
+            /// Whether the highlight under the text inside, if any, lies under a block opening
+            /// inside too: whether whatever paints it is a block.
+            let highlightCoversBlocks: Bool
         }
 
         /// Whether a sender's rule sets a text fill colour, which may pick any element.
         let sheetsSetFill: Bool
         /// The selectors of the sender's rules that keep a background.
         let highlights: [LooseSelector]
+        /// The selectors of the sender's rules that set how an element lays out (`CSSValues.layout`).
+        let layouts: [LooseSelector]
         private var open: [Open] = []
         /// Whether a tag couldn't be read or darkened as the browser would read it.
         private(set) var failed = false
 
-        init(sheetsSetFill: Bool, highlights: [LooseSelector]) {
+        init(sheetsSetFill: Bool, highlights: [LooseSelector], layouts: [LooseSelector]) {
             self.sheetsSetFill = sheetsSetFill
             self.highlights = highlights
+            self.layouts = layouts
         }
 
         /// The start tag rewritten, or nil to keep it as written. Only its colour attributes change:
@@ -337,6 +354,17 @@ public nonisolated enum BodyDarkening {
             var style = Declarations(styleAttribute?.value ?? "", attribute: true)
             if style.isUnsure { failed = true }
             let element = LooseSelector.Element(name: tag.name, classes: tag["class"], id: tag["id"])
+
+            // WebKit paints an inline's background behind its own lines alone, so a block inside a
+            // highlight an inline paints sits on what lies under the highlight, in the colour that
+            // reads on the highlight (final review, I1). Such a block, or one that may be, leaves
+            // the email in its own colours.
+            let layout = layouts.contains(where: { $0.mayPick(element, inside: open.map(\.element)) })
+                ? .unsure : CSSValues.layout(style.parsed) ?? Self.layout(byName: tag.name)
+            if let parent, parent.highlight != nil || parent.underRule, !parent.highlightCoversBlocks, layout != .inline,
+                !Self.void.contains(tag.name) {
+                failed = true
+            }
 
             // A white background goes, `bgcolor` with it, since a style's would have hidden it. What
             // still paints is a highlight.
@@ -439,8 +467,13 @@ public nonisolated enum BodyDarkening {
                         style.set(Declarations.fill, fill.cssHex, important: style.isImportant(Declarations.fill))
                     }
                 }
+                // The element that paints the highlight here is this one, where it paints, or where a
+                // rule's may; else the one that painted it round it.
+                let isBlock = layout == .block
+                let covers = paintsHere ? isBlock : underRuleHere ? isBlock && parent?.highlightCoversBlocks != false
+                    : parent?.highlightCoversBlocks ?? true
                 open.append(Open(name: tag.name, element: element, highlight: highlight, lightColour: lightColour, fills: fills,
-                                 underRule: underRule))
+                                 underRule: underRule, highlightCoversBlocks: covers))
             }
 
             var edits: [(name: String, value: String?)] = []
@@ -497,6 +530,19 @@ public nonisolated enum BodyDarkening {
         mutating func end(_ name: String) {
             if let index = open.lastIndex(where: { CSSText.same($0.name, name) }) { open.removeSubrange(index...) }
         }
+
+        /// How WebKit's own style sheet lays an element out: the blocks, list items and table parts
+        /// (`BodyLookRule.blocks`), and the others it makes blocks or inline blocks, as blocks; ruby,
+        /// whose text sits above its line, unsure; any other, an unknown name included, inline.
+        static func layout(byName name: String) -> CSSValues.Layout {
+            if laidOutAsBlocks.contains(name) { return .block }
+            return ["ruby", "rb", "rt", "rtc"].contains(name) ? .unsure : .inline
+        }
+
+        private static let laidOutAsBlocks = BodyLookRule.blocks.union([
+            "dir", "listing", "plaintext", "xmp", "search", "form", "frameset", "frame", "dialog", "optgroup", "option", "marquee",
+            "meter", "progress",
+        ])
 
         /// Elements with no end tag and no content.
         static let void: Set<String> = [

@@ -159,16 +159,17 @@ struct BodyDarkeningTests {
         #expect(Set(["hostile-dark-box", "hostile-near-white", "fixture-set-plain-email", "gmail-reply", "outlook-desktop"])
             .isSubset(of: darkened))
         let bodies = try darkened.map { ($0, try BodyFixtures.stored($0)) } + (Self.hostileColours + Self.hostileHighlights).map { ($0, $0) }
+        let shownInOwnColours = Self.hostileColoursShownInOwnColours + Self.hostileHighlightsShownInOwnColours
         for (name, html) in bodies {
             #expect(BodyLookRule.look(ofSanitisedHTML: html) == .darkened, "\(name)")
             guard let darkenedBody = BodyDarkening.darkened(html) else {
                 // Round 3: only a body whose colours darkening can't read by CSS's rules is shown in
-                // its own colours, on the light page.
-                #expect(Self.hostileColoursShownInOwnColours.contains(html), "\(name) gave no darkened document")
+                // its own colours, on the light page; and (I1) one with a block inside a highlight.
+                #expect(shownInOwnColours.contains(html), "\(name) gave no darkened document")
                 #expect(BodyDrawing(ofSanitisedHTML: html, in: .dark) == .ownColours, "\(name)")
                 continue
             }
-            #expect(!Self.hostileColoursShownInOwnColours.contains(html), "\(name) was darkened")
+            #expect(!shownInOwnColours.contains(html), "\(name) was darkened")
             let check = TextContrastCheck(darkenedBody: darkenedBody)
             #expect(!check.runs.isEmpty, "\(name) has text")
             for run in check.runs where run.ratio < 4.5 {
@@ -261,6 +262,40 @@ struct BodyDarkeningTests {
         #"<style>span.a{background:#14213D} span.b{background:#FCE8B2}</style><p><span class="a">Due <span class="b">on <a href="https://example.test/">Friday</a></span></span>.</p>"#,
         // Round 3: HTML splits a class list at CR and LF too.
         "<style>span.hl{background:#FCE8B2}</style><p>Please <span class=\"x\r\nhl\">see <i style=\"color:#555\">this</i></span>.</p>",
+    ] + hostileHighlightsShownInOwnColours + highlightsThatStillDarken
+
+    /// Final review, I1: a block inside a highlight an inline paints. WebKit paints an inline's
+    /// background behind its own lines alone, so the block's text sits on the page, in the dark
+    /// colour that reads on the highlight. A block by its name, by its style or by a rule, a float
+    /// and an absolute position; under a style's highlight, a rule's, a mark's and a `font`'s. Each
+    /// is shown in its own colours.
+    static let hostileHighlightsShownInOwnColours = [
+        #"<div><span style="background-color:rgb(255,255,0)">see<div>Friday</div></span></div>"#,
+        #"<style>span.hl{background:#FCE8B2}</style><div><span class="hl">see<div>Friday</div></span></div>"#,
+        #"<div><mark>Due<div>Friday</div></mark></div>"#,
+        #"<div><font style="background:#ffff00">Due<ul><li>Friday</li></ul></font></div>"#,
+        #"<div><span style="background:#ffff00">Due<table><tr><td>Friday</td></tr></table></span></div>"#,
+        #"<div><span style="background:#ffff00">Due <b>on <p>Friday</p></b></span></div>"#,
+        #"<div><span style="background:#ffff00">Due <i style="display:block">Friday</i></span></div>"#,
+        #"<div><span style="background:#ffff00">Due <i style="DISPLAY:Inline-Block">Friday</i></span></div>"#,
+        #"<div><span style="background:#ffff00">Due <i style="float:left">Friday</i></span></div>"#,
+        #"<div><span style="background:#ffff00">Due <i style="position:absolute">Friday</i></span></div>"#,
+        #"<style>i.when{display:block}</style><div><span style="background:#ffff00">Due <i class="when">Friday</i></span></div>"#,
+        #"<style>@media (min-width:1px){ i{float:right} }</style><div><span style="background:#ffff00">Due <i>Friday</i></span></div>"#,
+    ]
+
+    /// I1's controls: inline content on a highlight, a block holding one, an element whose style
+    /// lays it out inline or hides it, an image laid out as a block, Outlook's empty `o:p`, and a
+    /// rule's block outside the highlight. Each is darkened, and reads.
+    static let highlightsThatStillDarken = [
+        #"<div><span style="background:#ffff00">Due <b>on</b><br><i>Friday</i></span></div>"#,
+        #"<p class="MsoNormal"><span style="background:yellow;mso-highlight:yellow">Due on Friday<o:p></o:p></span></p>"#,
+        #"<div><p><span style="background:#ffff00">Due on Friday</span></p></div>"#,
+        #"<div><span style="background:#ffff00">Due <div style="display:inline">on Friday</div></span></div>"#,
+        #"<div><span style="background:#ffff00">Due on Friday<div style="display:none">Hidden</div></span></div>"#,
+        #"<div><span style="background:#ffff00">Due <i style="float:none;position:static">on Friday</i></span></div>"#,
+        #"<div><span style="background:#ffff00">Due <img src="cid:plan@example.test" style="display:block" width="20" height="20"></span></div>"#,
+        #"<style>i.when{display:block}</style><div><span style="background:#ffff00">Due</span> <i class="when">Friday</i></div>"#,
     ]
 
     /// I1: a sender's selector is read loosely, and never says no where the browser could pick the
@@ -1048,6 +1083,23 @@ struct BodyDarkeningTests {
         }
     }
 
+    /// Final review, I1: WebKit paints an inline's background behind its own lines alone, so a
+    /// block inside a highlight an inline paints sits on the page, its text in the dark colour that
+    /// reads on the highlight (probe: #1D1D1F on #1C1C1E). Such an email is shown in its own
+    /// colours. Inline content on a highlight still darkens, and so does a block that holds one, an
+    /// element whose style lays it out inline or hides it, an image, and Outlook's empty `o:p`.
+    @Test func aBlockInsideAnInlineHighlightShowsTheEmailInItsOwnColours() {
+        for html in Self.hostileHighlightsShownInOwnColours + Self.hostileHighlightsShownInOwnColours.map(HTMLSanitizer.sanitize) {
+            #expect(BodyLookRule.look(ofSanitisedHTML: html) == .darkened, "\(html)")
+            #expect(BodyDarkening.darkened(html) == nil, "\(html)")
+            #expect(BodyDrawing(ofSanitisedHTML: html, in: .dark) == .ownColours, "\(html)")
+        }
+        for html in Self.highlightsThatStillDarken + Self.highlightsThatStillDarken.map(HTMLSanitizer.sanitize) {
+            #expect(BodyLookRule.look(ofSanitisedHTML: html) == .darkened, "\(html)")
+            #expect(BodyDarkening.darkened(html) != nil, "\(html)")
+        }
+    }
+
     /// Round 4, ruling C: the browser reads a style attribute's newlines in two steps. HTML reads
     /// CR LF and a lone CR as LF before it decodes any reference; CSS then reads CR LF, CR and FF as
     /// LF. A raw CR then `&#10;` is two LFs, which end a string; `&#13;` then a raw LF is one.
@@ -1101,7 +1153,11 @@ struct BodyDarkeningTests {
 ///   paints one, else from `bgcolor`, drawn over what lies beneath. A style that sets any
 ///   background hides a rule's. On a rule's background the rules that may pick the element are
 ///   taken to apply, and CSS's order decides its colour and its text fill colour: an important
-///   inline one, then important rules', then the inline one, then the rules'.
+///   inline one, then important rules', then the inline one, then the rules';
+/// - what lies beneath an element is its parent's background, unless the element lays out as a
+///   block, by its name or by a `display` or `float` in its style, and the parent is an inline:
+///   WebKit paints an inline's background behind its own lines alone, so a block inside one sits
+///   on what the nearest block sits on (final review, I1).
 /// A rule that keeps a background must also set a colour that reads on it (`unreadableRules`).
 struct TextContrastCheck {
     struct Run {
@@ -1123,6 +1179,9 @@ struct TextContrastCheck {
         /// where none is in effect and the text is drawn in its colour.
         var fills: [RGBA?] = [nil]
         let backdrop: RGBA
+        /// What a block opening inside it sits on: its own backdrop if it lays out as a block, else
+        /// its parent's, since an inline's background paints behind its own lines alone.
+        let blockBackdrop: RGBA
     }
 
     private struct Rule {
@@ -1144,6 +1203,13 @@ struct TextContrastCheck {
     private static let page = PaletteColour.content.dark
     private static let void: Set<String> = ["area", "base", "basefont", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]
     private static let paintsBgcolor: Set<String> = ["body", "table", "thead", "tbody", "tfoot", "tr", "td", "th", "col", "colgroup", "marquee"]
+    /// The elements WebKit's own style sheet lays out as blocks, list items or tables.
+    private static let blocks: Set<String> = [
+        "html", "body", "address", "blockquote", "center", "div", "figure", "figcaption", "footer", "header", "hr", "legend", "listing",
+        "main", "p", "plaintext", "pre", "search", "xmp", "article", "aside", "h1", "h2", "h3", "h4", "h5", "h6", "hgroup", "nav",
+        "section", "ul", "ol", "menu", "dir", "li", "dd", "dl", "dt", "table", "caption", "thead", "tbody", "tfoot", "tr", "td", "th",
+        "details", "summary", "fieldset",
+    ]
 
     init(darkenedBody html: String) {
         var rules: [Rule] = []
@@ -1170,7 +1236,8 @@ struct TextContrastCheck {
         }
 
         let body = html.replacing(/<style\b[^>]*>[\s\S]*?<\/style>/, with: "")
-        let root = Element(name: "html", classes: [], id: nil, colours: [PaletteColour.text.dark], backdrop: Self.page)
+        let root = Element(name: "html", classes: [], id: nil, colours: [PaletteColour.text.dark], backdrop: Self.page,
+                           blockBackdrop: Self.page)
         var open: [Element] = [root]
         var rest = body[...]
         while !rest.isEmpty {
@@ -1208,14 +1275,17 @@ struct TextContrastCheck {
         let picking = rules.filter { rule in rule.selectors.contains { selects($0, name: name, classes: classes, id: id, ancestors: ancestors) } }
         let styleSetsBackground = style.contains { $0.property == "background" || $0.property == "background-color" }
         let paintingRule = styleSetsBackground ? nil : picking.last(where: { $0.background != nil })
-        var backdrop = parent.backdrop
+        // A block sits on what the nearest block sits on: an inline's background isn't behind it.
+        let isBlock = laysOutAsBlock(name, style: style)
+        let beneath = isBlock ? parent.blockBackdrop : parent.backdrop
+        var backdrop = beneath
         // WebKit paints `bgcolor` on these alone (probe, round 4).
         let bgcolor = Self.paintsBgcolor.contains(name) ? attributes["bgcolor"] : nil
         if let background = background(style) ?? paintingRule?.background
             ?? bgcolor.flatMap({ RGBA(css: $0) ?? RGBA(css: "#" + $0) }) {
-            backdrop = background.flattened(onto: parent.backdrop)
+            backdrop = background.flattened(onto: beneath)
         } else if name == "mark" {
-            backdrop = RGBA(css: "yellow")!.flattened(onto: parent.backdrop)
+            backdrop = RGBA(css: "yellow")!.flattened(onto: beneath)
         }
 
         func resolved(_ value: Value) -> [RGBA] {
@@ -1281,7 +1351,19 @@ struct TextContrastCheck {
         } else {
             fills = parent.fills
         }
-        return Element(name: name, classes: classes, id: id, colours: colours, fills: fills, backdrop: backdrop)
+        return Element(name: name, classes: classes, id: id, colours: colours, fills: fills, backdrop: backdrop,
+                       blockBackdrop: isBlock ? backdrop : parent.blockBackdrop)
+    }
+
+    /// Whether WebKit lays the element out as a block: by its style's `display`, if it sets one,
+    /// else by its name; and whatever its display, if it floats.
+    private static func laysOutAsBlock(_ name: String, style: [Declaration]) -> Bool {
+        func last(_ property: String) -> String? {
+            let all = style.filter { $0.property == property }
+            return (all.last(where: \.important) ?? all.last).map { ascii(trimmed($0.value)) }
+        }
+        let display = last("display").map { !["inline", "none"].contains($0) } ?? blocks.contains(name)
+        return display || last("float").map { $0 != "none" } == true
     }
 
     /// Whether `selector` may pick the element, reading `>`, `+` and `~` as loosely as a space, and
