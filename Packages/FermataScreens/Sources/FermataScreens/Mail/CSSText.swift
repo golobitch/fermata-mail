@@ -6,8 +6,9 @@ import Foundation
 /// the character it stands for. Each character keeps the bytes it was written as, so a change can
 /// be made to the text as written and to nothing else. A style attribute is read after its
 /// character references are decoded, as the browser decodes them before CSS sees the value. As
-/// CSS does before it reads anything, CR LF, CR and FF are read as LF and NUL as U+FFFD; names and
-/// keywords are matched by code point and ASCII case alone (DM5 fix round 3).
+/// HTML does before it decodes any reference, CR LF and CR are read as LF; then, as CSS does
+/// before it reads anything, CR LF, CR and FF are read as LF and NUL as U+FFFD (DM5 fix round 4).
+/// Names and keywords are matched by code point and ASCII case alone (DM5 fix round 3).
 nonisolated struct CSSText {
     struct Character {
         let scalar: Unicode.Scalar
@@ -27,14 +28,19 @@ nonisolated struct CSSText {
     /// Whether the text ends outside any comment, string, URL, escape or bracket, so text added
     /// after it is read on its own.
     let endsClean: Bool
+    /// Whether a backslash stands anywhere but inside a quoted string: in a name, a URL, a comment,
+    /// or alone. WebKit reads an escape before it decides what a name is, so `u\rl(` starts a URL;
+    /// darkening doesn't read names that way (DM5 fix round 4, ruling B).
+    let escapesOutsideStrings: Bool
 
     /// `text` as CSS reads it; a style attribute's value with `references` decoded first.
     init(_ text: String, references: Bool = false) {
         bytes = Array(text.utf8)
-        let input = Self.preprocessed(references ? HTMLReferences.decode(text) : HTMLReferences.scalars(text))
+        let input = Self.preprocessed(references ? HTMLReferences.decode(text) : HTMLReferences.normalised(text))
         var reader = Reader(input)
         reader.read()
         characters = reader.output
+        escapesOutsideStrings = reader.escapesOutsideStrings
         var depth = 0
         for character in characters where character.delimits {
             if "([{".unicodeScalars.contains(character.scalar) { depth += 1 }
@@ -191,10 +197,23 @@ nonisolated struct CSSText {
         }
     }
 
+    /// The name of every at-rule of a sheet, in ASCII lower case, those inside `@media` and the
+    /// like too.
+    func atRuleNames() -> [String] {
+        var names: [String] = []
+        var index = 0
+        while index < characters.count {
+            readRules(&index, { _, _, _ in }, { _ in }, { names.append($0) })
+        }
+        return names
+    }
+
     private static let grouping: Set<String> = ["media", "supports", "document", "-moz-document", "container", "layer", "scope"]
 
     /// Rules up to the end of the enclosing block, or of the sheet, leaving `index` after its "}".
-    private func readRules(_ index: inout Int, _ rule: (String, Range<Int>, Range<Int>) -> Void, _ condition: (String) -> Void) {
+    /// `atRule` hears each at-rule's name.
+    private func readRules(_ index: inout Int, _ rule: (String, Range<Int>, Range<Int>) -> Void, _ condition: (String) -> Void,
+                           _ atRule: (String) -> Void = { _ in }) {
         while index < characters.count {
             let start = index
             while index < characters.count, !(characters[index].delimits && "{;}".unicodeScalars.contains(characters[index].scalar)) {
@@ -215,9 +234,10 @@ nonisolated struct CSSText {
                     !scalar.isASCII || ("a"..."z").contains(scalar) || ("A"..."Z").contains(scalar) || ("0"..."9").contains(scalar)
                         || scalar == "-" || scalar == "_"
                 })))
+                atRule(name)
                 if Self.grouping.contains(where: { Self.same($0, name) }) {
                     condition(prelude)
-                    readRules(&index, rule, condition)
+                    readRules(&index, rule, condition, atRule)
                 } else {
                     skipBlock(&index)
                 }
@@ -267,6 +287,7 @@ nonisolated struct CSSText {
         let input: [(scalar: Unicode.Scalar, source: Range<Int>)]
         var output: [Character] = []
         var endsClean = true
+        var escapesOutsideStrings = false
         private var index = 0
 
         init(_ input: [(scalar: Unicode.Scalar, source: Range<Int>)]) { self.input = input }
@@ -277,11 +298,15 @@ nonisolated struct CSSText {
                 if scalar == "/", next(1) == "*" {
                     let start = index
                     index += 2
-                    while index < input.count, !(input[index].scalar == "*" && next(1) == "/") { index += 1 }
+                    while index < input.count, !(input[index].scalar == "*" && next(1) == "/") {
+                        if input[index].scalar == "\\" { escapesOutsideStrings = true }
+                        index += 1
+                    }
                     if index >= input.count { endsClean = false }
                     index = min(index + 2, input.count)
                     emit(" ", delimits: true, from: start, comment: true)
                 } else if scalar == "\\" {
+                    escapesOutsideStrings = true
                     escape()
                 } else if scalar == "\"" || scalar == "'" {
                     string(closedBy: scalar)
@@ -310,6 +335,12 @@ nonisolated struct CSSText {
             ("A"..."Z").contains(scalar) ? Unicode.Scalar(scalar.value + 32)! : scalar
         }
         private static func isHex(_ scalar: Unicode.Scalar?) -> Bool { scalar.map { $0.properties.isASCIIHexDigit } ?? false }
+        /// A character a name or a number goes on with: an ASCII letter or digit, "-", "_", or
+        /// anything outside ASCII.
+        private static func isNameCharacter(_ scalar: Unicode.Scalar) -> Bool {
+            ("a"..."z").contains(scalar) || ("A"..."Z").contains(scalar) || ("0"..."9").contains(scalar) || scalar == "-" || scalar == "_"
+                || scalar.value >= 0x80
+        }
 
         /// An escape at `index`: the character it stands for, which never delimits. A backslash
         /// before a newline, or at the end, stands for itself.
@@ -364,14 +395,20 @@ nonisolated struct CSSText {
             endsClean = false
         }
 
-        /// "url(" as a word of its own, not followed by a quote: a URL token, which runs to ")".
+        /// "url(" where a token starts, not followed by a quote: a URL token, which runs to ")".
+        /// A token starts after a string, a URL, a comment or a mark, the "<!--" HTML's comment
+        /// opens with among them; not after a name's character or an escape, which the name goes
+        /// on with, nor after "#" or "@", which start one (probe, DM5 fix round 4).
         private func startsURL() -> Bool {
             guard index + 3 < input.count,
                 zip(input[index..<(index + 4)].map(\.scalar), "url(".unicodeScalars).allSatisfy({ Self.ascii($0) == $1 })
             else { return false }
-            if let previous = output.last?.scalar, ("a"..."z").contains(previous) || ("A"..."Z").contains(previous) || ("0"..."9").contains(previous)
-                || previous == "-" || previous == "_" || previous.value >= 0x80 || output.last?.delimits == false {
-                return false
+            if let previous = output.last {
+                if previous.isEscape { return false }
+                let scalar = previous.scalar
+                if previous.delimits, scalar == "#" || scalar == "@" { return false }
+                let opensComment = output.suffix(4).map(\.scalar) == ["<", "!", "-", "-"] && output.suffix(4).allSatisfy(\.delimits)
+                if previous.delimits, Self.isNameCharacter(scalar), !opensComment { return false }
             }
             var after = index + 4
             while after < input.count, [" ", "\t", "\n", "\r", "\u{0C}"].contains(input[after].scalar) { after += 1 }
@@ -391,6 +428,7 @@ nonisolated struct CSSText {
                     return
                 }
                 if scalar == "\\" {
+                    escapesOutsideStrings = true
                     escape()
                     continue
                 }
@@ -408,9 +446,9 @@ nonisolated struct CSSText {
 /// written. That is right for a name the browser doesn't know, and wrong for one that stands for a
 /// character outside ASCII, so darkening changes no value that holds one (`isPlain`).
 nonisolated enum HTMLReferences {
-    /// `text` decoded.
+    /// `text` decoded, its newlines read as HTML reads them first (`normalised`).
     static func decoded(_ text: String) -> String {
-        guard text.utf8.contains(UInt8(ascii: "&")) else { return text }
+        guard text.utf8.contains(where: { $0 == UInt8(ascii: "&") || $0 == UInt8(ascii: "\r") }) else { return text }
         var result = ""
         result.unicodeScalars.append(contentsOf: decode(text).map(\.scalar))
         return result
@@ -448,9 +486,37 @@ nonisolated enum HTMLReferences {
         return result
     }
 
-    /// Each character of `text` with its references decoded, with the bytes it was written as.
-    static func decode(_ text: String) -> [(scalar: Unicode.Scalar, source: Range<Int>)] {
+    /// Each character of `text` as HTML's input stream reads it (HTML, section 13.2.3.5), with the
+    /// bytes it was written as: CR LF as one LF, and a lone CR as LF. The browser does this to the
+    /// whole document before it decodes a reference, so a CR a reference stands for stays a CR
+    /// (DM5 fix round 4, ruling C).
+    static func normalised(_ text: String) -> [(scalar: Unicode.Scalar, source: Range<Int>)] {
         let input = scalars(text)
+        guard text.utf8.contains(UInt8(ascii: "\r")) else { return input }
+        var result: [(scalar: Unicode.Scalar, source: Range<Int>)] = []
+        result.reserveCapacity(input.count)
+        var index = 0
+        while index < input.count {
+            let (scalar, source) = input[index]
+            index += 1
+            guard scalar == "\r" else {
+                result.append((scalar, source))
+                continue
+            }
+            if index < input.count, input[index].scalar == "\n" {
+                result.append(("\n", source.lowerBound..<input[index].source.upperBound))
+                index += 1
+            } else {
+                result.append(("\n", source))
+            }
+        }
+        return result
+    }
+
+    /// Each character of `text` with its references decoded, with the bytes it was written as;
+    /// its newlines read as HTML reads them first (`normalised`).
+    static func decode(_ text: String) -> [(scalar: Unicode.Scalar, source: Range<Int>)] {
+        let input = normalised(text)
         guard text.utf8.contains(UInt8(ascii: "&")) else { return input }
         var result: [(scalar: Unicode.Scalar, source: Range<Int>)] = []
         var index = 0

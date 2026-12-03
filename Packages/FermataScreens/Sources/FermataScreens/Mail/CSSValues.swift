@@ -21,8 +21,11 @@ nonisolated enum CSSValues {
     /// The properties darkening reads colours and backgrounds from.
     static let checked: Set<String> = ["color", "-webkit-text-fill-color", "background-color", "background", "background-image"]
 
-    /// Whether the browser keeps `declaration`; valid for a property darkening doesn't read.
+    /// Whether the browser keeps `declaration`; valid for a property that colours neither text nor
+    /// a background. Unknown, whatever its value, for one that does and that darkening doesn't
+    /// read (`isUnmodelled`), so darkening leaves the email in its own colours.
     static func validity(of declaration: CSS.Declaration) -> CSSValidity {
+        if isUnmodelled(declaration.property) { return .unknown }
         guard checked.contains(declaration.property) else { return .valid }
         guard let value = ascii(declaration.value) else { return .unknown }
         if declaration.hasEscape || ["var(", "env(", "attr("].contains(where: value.contains) { return .unknown }
@@ -38,6 +41,30 @@ nonisolated enum CSSValues {
         default: return parts.count == 1 ? colour(parts[0]) : .invalid
         }
     }
+
+    /// Whether WebKit may decide through `property` the colour of text, or what a box paints
+    /// behind it, in a way darkening doesn't read (DM5 fix round 4, ruling A; probe): `all`, which
+    /// resets the colour and the background with the rest; a stroke round the text, a shadow, a
+    /// background clipped to the text, opacity, a filter or a blend, which change what is drawn; a
+    /// form control's own look; a mask, a reflection, or a border image, which paints over the
+    /// middle of the box too. Matched by name alone, in ASCII lower case as CSS reads a property.
+    /// Darkening reads `color`, the text fill colour, and the background (`checked`); a decoration's
+    /// line, an outline, a border, a caret and SVG's paint colour neither text nor a box's
+    /// background.
+    static func isUnmodelled(_ property: String) -> Bool {
+        unmodelled.contains(property) || unmodelledPrefixes.contains { property.utf8.starts(with: $0.utf8) }
+    }
+
+    private static let unmodelled: Set<String> = [
+        "all", "-webkit-text-stroke", "-webkit-text-stroke-color", "stroke-color", "text-shadow", "box-shadow", "-webkit-box-shadow",
+        "background-clip", "-webkit-background-clip", "background-blend-mode", "mix-blend-mode", "-webkit-mix-blend-mode", "opacity",
+        "-webkit-opacity", "filter", "-webkit-filter", "backdrop-filter", "-webkit-backdrop-filter", "-apple-color-filter",
+        "appearance", "-webkit-appearance", "-webkit-box-reflect",
+    ]
+
+    /// Every property of a mask or a border image, whatever follows: `mask-image`, `-webkit-mask`,
+    /// `mask-border-source`, `border-image-slice`, `-webkit-border-image` and the rest.
+    private static let unmodelledPrefixes = ["mask", "-webkit-mask", "border-image", "-webkit-border-image"]
 
     /// Whether `text` is a colour the browser keeps, in a property that takes one.
     static func colour(_ text: String) -> CSSValidity {
@@ -150,6 +177,10 @@ nonisolated enum CSSValues {
                         guard sizes > 0 else { return isLengthLike(layer[at]) ? .unknown : .invalid }
                     }
                     kind = .size
+                } else if ["text", "-webkit-text", "border-area"].contains(part) {
+                    // A background clipped to the text, or to the border's area, which darkening
+                    // doesn't read (round 4).
+                    return .unknown
                 } else if let validity = image(part) {
                     guard validity != .invalid else { return .invalid }
                     if validity == .unknown { verdict = .unknown }

@@ -238,13 +238,20 @@ nonisolated struct Painted {
         }
     }
 
-    /// `exactly` reads `bgcolor` as the browser does (`browserLegacyColour`), as darkening needs;
-    /// the rule reads it as DM1 did.
+    /// `exactly` reads `bgcolor` as the browser does (`browserLegacyColour`), and only on the
+    /// elements it paints it behind (`paintsBgcolor`), as darkening needs; the rule reads it as DM1
+    /// did.
     init(_ tag: SanitisedHTML.Tag, style: [CSS.Declaration], exactly: Bool = false) {
         self.init(style)
         if image == nil { image = !(tag["background"] ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
-        if !setsColour { colour = tag["bgcolor"].flatMap(exactly ? Self.browserLegacyColour : Self.legacyColour) }
+        if !setsColour, !exactly || Self.paintsBgcolor.contains(tag.name) {
+            colour = tag["bgcolor"].flatMap(exactly ? Self.browserLegacyColour : Self.legacyColour)
+        }
     }
+
+    /// The elements WebKit paints `bgcolor` behind (probe, DM5 fix round 4). On any other, a
+    /// `span`, a `b` or a `p`, it is an attribute that paints nothing.
+    static let paintsBgcolor: Set<String> = ["body", "table", "thead", "tbody", "tfoot", "tr", "td", "th", "col", "colgroup", "marquee"]
 
     /// An image always counts; a colour counts unless it is white or near-white under `limits`.
     func reason(_ limits: NearWhiteLimits) -> OwnColoursReason? {

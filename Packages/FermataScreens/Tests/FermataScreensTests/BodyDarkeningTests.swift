@@ -208,17 +208,35 @@ struct BodyDarkeningTests {
         #"<div style="background:#ffffff&#12;none">Minutes attached.</div>"#,
         #"<p style="color:#000;color:light-dark(#fff&#11;,#fff)">Minutes attached.</p>"#,
         "<div style=\"\u{A0}color:#000;background:#fff\">Minutes attached.</div>",
+        // Round 4, ruling C: HTML reads a raw CR as LF before it decodes the reference after it,
+        // so the string ends at the second LF, and the colour after it applies.
+        "<p style=\"x:'\\\r&#10;;color:#000;y:'\">Minutes attached.</p>",
+        // Round 4: WebKit paints `bgcolor` on the body, tables, their parts and marquee alone; on a
+        // span or a bold it paints nothing, so their text is on the page (probe).
+        ##"<p>Due <span bgcolor="#ffff00">Friday</span>, in <b bgcolor="#FCE8B2">room 4</b>.</p>"##,
     ] + hostileColoursShownInOwnColours
 
     /// Round 3: colours and backgrounds that hold a character outside ASCII, which CSS reads by
     /// ASCII rules where Swift's strings don't: a fullwidth digit is no hex digit and the Kelvin
     /// sign no "k". Darkening can't be sure what the browser keeps, so each is shown in its own
     /// colours.
+    ///
+    /// Round 4: `all`, which sets the colour back to WebKit's own style sheet's (a link's #0000EE)
+    /// or to black (ruling A); and an escape outside a string, here one that makes `url(` of
+    /// `u\rl(`, so the comment the walk would read is part of a URL to WebKit (ruling B).
     static let hostileColoursShownInOwnColours = [
         #"<p style="color:#000;color:#ＦＦＦ">Minutes attached.</p>"#,
         "<p style=\"color:#000;color:pin\u{212A}\">Minutes attached.</p>",
         #"<style>p{color:#000;color:#ＦＦＦ}</style><p>Minutes attached.</p>"#,
         #"<div style="background:#fff;background:#０００">Minutes attached.</div>"#,
+        #"<p><a href="https://example.test/" style="all:revert">the plan</a></p>"#,
+        #"<p><a href="https://example.test/" style="all:revert-layer">the plan</a></p>"#,
+        #"<style>a{all:revert}</style><p><a href="https://example.test/">the plan</a></p>"#,
+        #"<p style="all:initial">Minutes attached.</p>"#,
+        #"<p style="x:u\rl(x/*);color:#000;y:*/)">Minutes attached.</p>"#,
+        #"<p style="x:\75 rl(x/*);color:#000;y:*/)">Minutes attached.</p>"#,
+        #"<p style="x:u&#92;rl(x/*);color:#000;y:*/)">Minutes attached.</p>"#,
+        #"<style>p{x:u\rl(x/*);color:#000;y:*/)}</style><p>Minutes attached.</p>"#,
     ]
 
     /// I1: invented bodies with a highlight a sender's rule paints, and text inside it that sets
@@ -730,6 +748,147 @@ struct BodyDarkeningTests {
         #expect(BodyDarkening.darkened(#"<template><p>a</p></template><p style="color:#000">b</p>"#) != nil)
     }
 
+    /// Round 4, ruling A: darkening models how `color`, `-webkit-text-fill-color`,
+    /// `background-color`, `background` and `background-image` colour text and boxes. Every other
+    /// property through which WebKit decides the colour of text or of a box's background, `all`
+    /// first, leaves the email in its own colours, whatever its value, in a style or a sheet, on an
+    /// image too. So do the routes to a colour in a sheet that darkening doesn't read: keyframes,
+    /// starting styles and nested rules (probe). This list is the test's own.
+    @Test func whatDarkeningDoesNotModelShowsTheEmailInItsOwnColours() {
+        let unmodelled = [
+            "all:revert", "all:revert-layer", "all:initial", "all:inherit", "all:unset", "all:junk", "ALL:REVERT",
+            "-webkit-text-stroke:1px #000", "-webkit-text-stroke-color:#000", "stroke-color:#000", "text-shadow:0 0 0 #000",
+            "box-shadow:inset 0 0 0 1000px #fff", "-webkit-box-shadow:0 0 0 1000px #fff", "background-clip:text",
+            "-webkit-background-clip:text", "background-blend-mode:difference", "mix-blend-mode:difference", "opacity:0.4",
+            "-webkit-opacity:0.4", "filter:invert(1)", "-webkit-filter:invert(1)", "backdrop-filter:invert(1)",
+            "-webkit-backdrop-filter:invert(1)", "-apple-color-filter:apple-invert-lightness()", "appearance:button",
+            "-webkit-appearance:button", "mask-image:linear-gradient(transparent,#000)", "-webkit-mask-image:linear-gradient(transparent,#000)",
+            "mask:none", "-webkit-mask:none", "-webkit-mask-box-image:none", "-webkit-box-reflect:below",
+            "background:#ffff00 text", "background:#ffff00 -webkit-text", "background:#ffff00 border-area", "background:#fff border-area",
+            "border-image:linear-gradient(#fff,#fff) 1 fill", "-webkit-border-image:linear-gradient(#fff,#fff) 1",
+            "border-image-source:linear-gradient(#fff,#fff)", "border-image-slice:1 fill", "mask-border-source:linear-gradient(#fff,#fff)",
+        ]
+        var bodies: [String] = []
+        for declaration in unmodelled {
+            bodies.append(#"<p>Due <span style="color:#000;\#(declaration)">Friday</span>.</p>"#)
+            bodies.append(#"<style>span.x{\#(declaration)}</style><p>Due <span class="x" style="color:#000">Friday</span>.</p>"#)
+        }
+        bodies += [
+            #"<p style="color:#000">Due <img src="https://images.example.test/a.png" alt="" style="box-shadow:0 0 0 1000px #fff"> Friday.</p>"#,
+            #"<style>@keyframes fade{from{color:#000}to{color:#000}} p{animation:fade 100s}</style><p>Minutes attached.</p>"#,
+            #"<style>@media all{@-webkit-keyframes fade{from{color:#000}}} p{-webkit-animation:fade 100s}</style><p>Minutes attached.</p>"#,
+            #"<style>@starting-style{p{color:#000}} p{transition:color 100s}</style><p>Minutes attached.</p>"#,
+            #"<style>p{& span{color:#000}}</style><p>Due <span>Friday</span>.</p>"#,
+            #"<style>p{span{color:#000}}</style><p>Due <span>Friday</span>.</p>"#,
+            #"<style>p{@media all{color:#000}}</style><p>Minutes attached.</p>"#,
+        ]
+        for html in bodies {
+            #expect(BodyLookRule.look(ofSanitisedHTML: html) == .darkened, "\(html)")
+            #expect(BodyDarkening.darkened(html) == nil, "\(html)")
+            #expect(BodyDrawing(ofSanitisedHTML: html, in: .dark) == .ownColours, "\(html)")
+        }
+        // What darkening models, and what colours neither text nor a box's background: a
+        // decoration's line or mark, an outline, a border, a caret, SVG's paint, a stroke in the
+        // text's own colour, an animation with no keyframes. Each is darkened as before.
+        let darkenedStill = [
+            "text-decoration:underline", "text-decoration:underline #000", "text-decoration-color:#000", "text-emphasis-color:#000",
+            "-webkit-text-stroke-width:1px", "stroke-width:1px", "paint-order:stroke", "caret-color:#000", "outline:1px solid #000",
+            "border:1px solid #000", "fill:#000", "stroke:#000", "animation-name:fade", "transition:color 1s", "color-scheme:light",
+            "-webkit-text-fill-color:#000", "background:#fff padding-box", "background-color:#fff", "background-image:none",
+        ]
+        for declaration in darkenedStill {
+            let html = #"<p>Due <span style="color:#000;\#(declaration)">Friday</span>.</p>"#
+            #expect(BodyDarkening.darkened(html)?.contains("color:\(text.cssHex)") == true, "\(declaration)")
+        }
+    }
+
+    /// Round 4, ruling B: WebKit decodes an escape before it decides what a name is, so `u\rl(`
+    /// starts a URL, and a comment the walk would read is part of it (probe). Darkening doesn't
+    /// decode names that way: a backslash anywhere in CSS but inside a quoted string, in a style
+    /// (its references decoded first) or in a sheet, a comment's included, leaves the email in its
+    /// own colours. One inside a string, as Outlook writes a font's name, is darkened as before.
+    @Test func anEscapeOutsideAStringShowsTheEmailInItsOwnColours() throws {
+        let outside = [
+            #"<p style="\63 olor:#000">Minutes attached.</p>"#,
+            #"<p style="color:#000;x:a\;b">Minutes attached.</p>"#,
+            #"<p style="color:#000;x:a&#92;b">Minutes attached.</p>"#,
+            #"<p>Due <span style="color:#000;background-image:url(https://images.example.test/a\(1\).png)">Friday</span>.</p>"#,
+            #"<style>sp\61 n{color:#000}</style><p><span>Minutes attached.</span></p>"#,
+            #"<style>/* \ */ p{color:#000}</style><p>Minutes attached.</p>"#,
+            #"<style>@font-face{font-family:\5B8B\4F53} p{color:#000}</style><p>Minutes attached.</p>"#,
+        ]
+        for html in outside {
+            #expect(BodyLookRule.look(ofSanitisedHTML: html) == .darkened, "\(html)")
+            #expect(BodyDarkening.darkened(html) == nil, "\(html)")
+            #expect(BodyDrawing(ofSanitisedHTML: html, in: .dark) == .ownColours, "\(html)")
+        }
+
+        let t = text.cssHex
+        #expect(BodyDarkening.darkened(#"<p style="font-family:&quot;\5B8B\4F53&quot;,sans-serif;color:#000">a</p>"#)
+            == #"<p style="font-family:&quot;\5B8B\4F53&quot;,sans-serif;color:\#(t)">a</p>"#)
+        #expect(BodyDarkening.darkened(#"<p style="content:'\'';color:#000">a</p>"#) == #"<p style="content:'\'';color:\#(t)">a</p>"#)
+        #expect(BodyDarkening.darkened(#"<style>@font-face{font-family:"\@\5B8B\4F53"} p{font-family:"\5B8B\4F53";color:#000}</style><p>a</p>"#)
+            == #"<style>@font-face{font-family:"\@\5B8B\4F53"} p{font-family:"\5B8B\4F53";color:\#(t)}</style><p>a</p>"#)
+        // Outlook's own shape, with a font's name escaped inside its quotes, in the sheet and inline.
+        let outlook = try BodyFixtures.stored("outlook-desktop")
+            .replacing(#"font-family:"Aptos",sans-serif;"#, with: #"font-family:"\5B8B\4F53",sans-serif;"#)
+            .replacing("font-family:&quot;Calibri&quot;", with: #"font-family:&quot;\5B8B\4F53&quot;"#)
+        #expect(outlook.contains(#"{margin:0cm;"#) && outlook.components(separatedBy: #"\5B8B\4F53"#).count == 5)
+        #expect(BodyDarkening.darkened(outlook) != nil)
+        #expect(BodyDrawing(ofSanitisedHTML: outlook, in: .dark) == .darkened)
+    }
+
+    /// Round 4: a URL starts where WebKit's tokenizer starts a token, after a string, a URL, a
+    /// comment, `<!--`, `-->` or a delimiter, and not inside a name, a number, a hash or an
+    /// at-keyword (probe). The colour after it is darkened where WebKit applies it, and kept where
+    /// WebKit reads it as part of a comment.
+    @Test func aURLStartsWhereWebKitStartsAToken() {
+        let t = text.cssHex
+        for before in ["&quot;a&quot;", "url(a)", "<!--", "&lt;!--", "+", "/**/", "-->", "--&gt;", " "] {
+            let html = #"<p style="x:\#(before)url(/*);color:#000;y:*/)">a</p>"#
+            #expect(BodyDarkening.darkened(html) == #"<p style="x:\#(before)url(/*);color:\#(t);y:*/)">a</p>"#, "\(before)")
+        }
+        for before in ["#", "@", "-", "<!---", "a", "1"] {
+            let html = #"<p style="x:\#(before)url(/*);color:#000;y:*/)">a</p>"#
+            #expect(BodyDarkening.darkened(html) == html, "\(before)")
+        }
+    }
+
+    /// Round 4, ruling C: the browser reads a style attribute's newlines in two steps. HTML reads
+    /// CR LF and a lone CR as LF before it decodes any reference; CSS then reads CR LF, CR and FF as
+    /// LF. A raw CR then `&#10;` is two LFs, which end a string; `&#13;` then a raw LF is one.
+    @Test func newlinesAreReadInTheBrowsersOrder() {
+        #expect(HTMLReferences.decoded("a\r&#10;b").unicodeScalars.elementsEqual("a\n\nb".unicodeScalars))
+        #expect(HTMLReferences.decoded("a\r\nb").unicodeScalars.elementsEqual("a\nb".unicodeScalars))
+        #expect(HTMLReferences.decoded("a\rb").unicodeScalars.elementsEqual("a\nb".unicodeScalars))
+        #expect(HTMLReferences.decoded("a&#13;\nb").unicodeScalars.elementsEqual("a\r\nb".unicodeScalars))
+        #expect(CSS.declarations(attribute: "x:'\\\r&#10;;color:#000;y:'").map(\.property) == ["x", "color", "y"])
+        #expect(CSS.declarations(attribute: "x:'\\\r\n;color:#000;y:'").map(\.property) == ["x"])
+        #expect(CSS.declarations(attribute: "x:'\\&#13;\n;color:#000;y:'").map(\.property) == ["x"])
+        let t = text.cssHex
+        #expect(BodyDarkening.darkened("<p style=\"x:'\\\r&#10;;color:#000;y:'\">a</p>")
+            .map { Array($0.utf8) } == Array("<p style=\"x:'\\\r&#10;;color:\(t);y:'\">a</p>".utf8))
+    }
+
+    /// Round 4, ruling E: WebKit draws a form control in colours of its own style sheet, black on
+    /// white or on silver, and an open dialog black on white (probe), whatever darkening writes
+    /// round them. The sanitiser keeps every one of them, so a body that holds one is shown in its
+    /// own colours.
+    @Test func aFormControlOrADialogShowsTheEmailInItsOwnColours() {
+        let controls = ["input", "textarea", "button", "select", "option", "optgroup", "datalist", "output", "meter", "progress", "fieldset",
+                        "legend", "dialog"]
+        for name in controls {
+            let html = HTMLSanitizer.sanitize(#"<p style="color:#000">Your answer: <\#(name) id="answer" style="background:transparent">yes</\#(name)></p>"#)
+            #expect(html.contains("<\(name) id="), "the sanitiser keeps \(name): \(html)")
+            #expect(BodyLookRule.look(ofSanitisedHTML: html) == .darkened, "\(name)")
+            #expect(BodyDarkening.darkened(html) == nil, "\(name)")
+            #expect(BodyDrawing(ofSanitisedHTML: html, in: .dark) == .ownColours, "\(name)")
+            // Its name in any ASCII case, as the tokenizer reads it.
+            #expect(BodyDarkening.darkened(html.replacing("<\(name) ", with: "<\(name.uppercased()) ")) == nil, "\(name)")
+        }
+        #expect(BodyDarkening.darkened(#"<p style="color:#000">Your answer: <b>yes</b></p>"#) != nil)
+    }
+
     /// Every colour written in `html`'s style attributes and colour attributes, in order.
     static func colours(in html: String) -> [RGBA] {
         html.matches(of: /(?:color:|color=")(#[0-9A-Fa-f]{6})/).compactMap { RGBA(css: String($0.1)) }
@@ -790,6 +949,7 @@ struct TextContrastCheck {
 
     private static let page = PaletteColour.content.dark
     private static let void: Set<String> = ["area", "base", "basefont", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]
+    private static let paintsBgcolor: Set<String> = ["body", "table", "thead", "tbody", "tfoot", "tr", "td", "th", "col", "colgroup", "marquee"]
 
     init(darkenedBody html: String) {
         var rules: [Rule] = []
@@ -855,8 +1015,10 @@ struct TextContrastCheck {
         let styleSetsBackground = style.contains { $0.property == "background" || $0.property == "background-color" }
         let paintingRule = styleSetsBackground ? nil : picking.last(where: { $0.background != nil })
         var backdrop = parent.backdrop
+        // WebKit paints `bgcolor` on these alone (probe, round 4).
+        let bgcolor = Self.paintsBgcolor.contains(name) ? attributes["bgcolor"] : nil
         if let background = background(style) ?? paintingRule?.background
-            ?? attributes["bgcolor"].flatMap({ RGBA(css: $0) ?? RGBA(css: "#" + $0) }) {
+            ?? bgcolor.flatMap({ RGBA(css: $0) ?? RGBA(css: "#" + $0) }) {
             backdrop = background.flattened(onto: parent.backdrop)
         } else if name == "mark" {
             backdrop = RGBA(css: "yellow")!.flattened(onto: parent.backdrop)

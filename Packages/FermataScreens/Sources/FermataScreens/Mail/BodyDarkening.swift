@@ -33,8 +33,12 @@ public nonisolated enum BodyDarkening {
     /// Nil if darkening can't read the email as the browser does: markup the tokenizer alone
     /// doesn't decide (foreign content, script, `select` and the like), a value it must change
     /// holding a character reference it doesn't read, a colour or background it can't tell the
-    /// browser keeps, or a change that would have to be made where it can't be. Nil too if what it
-    /// wrote doesn't read back as the email's own markup but for colours.
+    /// browser keeps, or a change that would have to be made where it can't be. Nil too for CSS
+    /// that may colour text or a background in a way darkening doesn't read (DM5 fix round 4): a
+    /// property it doesn't model (`CSSValues.isUnmodelled`), an escape outside a string, a rule
+    /// nested in another, keyframes or a starting style; and for a form control or a dialog,
+    /// which WebKit draws in colours of its own. Nil too if what it wrote doesn't read back as the
+    /// email's own markup but for colours.
     public static func darkened(_ html: String) -> String? {
         // By its bytes: Swift's `==` takes canonically equivalent bodies, which the browser reads
         // apart ("≮" and "<" with a combining U+0338), as one (DM5 fix round 3).
@@ -77,6 +81,9 @@ public nonisolated enum BodyDarkening {
         var highlights: [LooseSelector] = []
         let followed = SanitisedHTML.read(html, tag: { tag in
             if tag.style.contains(where: { $0.property == Declarations.fill }) { stylesSetFill = true }
+            // WebKit draws a form control, and an open dialog, in its own colours, black on white
+            // or on silver, whatever darkening writes round it (probe, DM5 fix round 4).
+            if drawnInOwnColours.contains(tag.name) { failed = true }
             // A declarative shadow root draws its content in a tree of its own, which the darkening
             // style sheet doesn't reach: its links would keep WebKit's blue (DM5 fix round 3).
             if CSSText.same(tag.name, "template"),
@@ -85,6 +92,11 @@ public nonisolated enum BodyDarkening {
             }
         }, styleSheet: { sheet in
             let text = CSSText(sheet)
+            // An escape anywhere but in a string, in a selector or an at-rule as much as in a
+            // block; and keyframes or a starting style, whose colours an animation or a transition
+            // shows (DM5 fix round 4).
+            if text.escapesOutsideStrings { failed = true }
+            if text.atRuleNames().contains(where: { name in animated.contains { CSSText.same($0, name) } }) { failed = true }
             text.selectorRules { selectors, block in
                 var declarations = Declarations(text.written(block), attribute: false)
                 if declarations.isUnsure { failed = true }
@@ -108,6 +120,17 @@ public nonisolated enum BodyDarkening {
         guard let rewritten, !failed, !walk.failed else { return nil }
         return rewritten
     }
+
+    /// The elements WebKit draws in colours of its own style sheet: the form controls, which the
+    /// sanitiser keeps every one of, and the dialog (DM5 fix round 4, ruling E).
+    private static let drawnInOwnColours: Set<String> = [
+        "input", "textarea", "button", "select", "option", "optgroup", "datalist", "output", "meter", "progress", "fieldset", "legend",
+        "dialog",
+    ]
+
+    /// The at-rules whose colours show without a rule the walk reads: keyframes, which an
+    /// animation plays, and a starting style, which a transition starts from.
+    private static let animated = ["keyframes", "-webkit-keyframes", "starting-style"]
 
     /// What darkening does with one style sheet, one rule, or one tag's style.
     enum Change {
@@ -296,7 +319,12 @@ public nonisolated enum BodyDarkening {
         /// to change, the walk fails. So it does if a value it reads holds a character reference it
         /// doesn't read as the browser does, or a colour the browser may or may not keep.
         mutating func start(_ tag: SanitisedHTML.Tag, source: String) -> String? {
-            guard tag.name != "img" else { return nil }
+            guard tag.name != "img" else {
+                // An image is never changed; a style that may paint round it in a way darkening
+                // doesn't read, a shadow or a filter, still leaves the email in its own colours.
+                if Declarations(tag.written["style"] ?? "", attribute: true).isUnsure { failed = true }
+                return nil
+            }
             let parent = open.last
             let attributes = SanitisedHTML.attributes(ofStartTag: source)
             let colourAttribute = ["font": "color", "body": "text"][tag.name]
@@ -507,7 +535,8 @@ private nonisolated struct Declarations {
     private let attribute: Bool
     private(set) var isChanged = false
     /// Whether a declaration darkening reads may or may not be kept by the browser, which
-    /// darkening can't tell.
+    /// darkening can't tell; or the text may be read otherwise than darkening reads it: an escape
+    /// outside a string, or a rule nested in it (DM5 fix round 4).
     let isUnsure: Bool
     /// Whether darkening wrote text that could be read as something else (`isInert`).
     private var wroteUnsafe = false
@@ -518,7 +547,10 @@ private nonisolated struct Declarations {
         endsClean = read.endsClean
         self.attribute = attribute
         parts = text.isEmpty ? [] : read.declarations().map { Part($0.declaration, text: read.written($0.source)) }
-        isUnsure = parts.contains { $0.validity == .unknown }
+        // A "{" outside a string or a comment opens a rule nested in the block, which CSS nesting
+        // applies; a style attribute's is dropped, as darkening can't show it would be.
+        let nests = read.characters.contains { $0.delimits && $0.scalar == "{" }
+        isUnsure = parts.contains { $0.validity == .unknown } || read.escapesOutsideStrings || nests
     }
 
     var text: String { parts.map(\.text).joined(separator: ";") }
