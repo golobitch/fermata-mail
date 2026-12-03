@@ -13,8 +13,9 @@ struct FermataApp: App {
     @State private var dayClock: DayClock?
     /// Check for Updates (spec section 9); Sparkle starts only when first asked.
     @State private var updates = Updates()
-    /// The theme on every window, and again whenever it changes (spec section 13).
-    @State private var themeApplier: ThemeApplier
+    /// Puts the theme on every window as the app finishes launching, and again whenever it
+    /// changes (spec section 13).
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
         #if DEBUG
@@ -36,10 +37,10 @@ struct FermataApp: App {
             fatalError("The fixture set ships inside the app and failed to load: \(error)")
         }
         _model = State(initialValue: model)
-        // Before any window opens, so none shows in the wrong appearance first. SwiftUI hasn't
-        // made the application object yet; the applier asks for `NSApplication.shared`, the same
-        // plain NSApplication SwiftUI then uses.
-        _themeApplier = State(initialValue: ThemeApplier(preferences: model.preferences))
+        // The delegate puts the theme on as the app finishes launching, before any window opens.
+        // Not here: SwiftUI hasn't made its application yet, and asking for one would make a plain
+        // NSApplication in place of SwiftUI's own.
+        AppDelegate.preferences = model.preferences
         if !options.usesFixtures {
             _feed = State(initialValue: Self.openStore(for: model))
             _dayClock = State(initialValue: DayClock { [weak model] date in model?.now = date })

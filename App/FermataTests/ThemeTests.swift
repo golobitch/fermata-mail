@@ -54,6 +54,20 @@ struct ThemeTests {
         withExtendedLifetime(applier) {}
     }
 
+    /// Final review, M2: the app is SwiftUI's own application. Asking for `NSApplication.shared`
+    /// in the app's `init`, to put the theme on before any window opened, had made it a plain
+    /// NSApplication in its place.
+    @Test func theApplicationIsSwiftUIsOwn() throws {
+        let app = try #require(NSApp)
+        #expect(type(of: app) != NSApplication.self, "\(type(of: app))")
+    }
+
+    /// M2: the theme is first put on the app as it finishes launching, before any window opens,
+    /// so none shows in the wrong appearance first.
+    @Test func theThemeIsOnTheAppBeforeAnyWindowOpens() {
+        #expect(AppDelegate.windowsWhenThemeWasFirstApplied == 0)
+    }
+
     private func makeWindow() -> NSWindow {
         let frame = NSRect(x: 0, y: 0, width: 200, height: 100)
         let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
