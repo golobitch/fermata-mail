@@ -64,6 +64,34 @@ struct GmailClient: Sendable {
         return try await get("messages/\(id)", query: query, cost: Cost.messagesGet)
     }
 
+    /// Just `sizeEstimate`, to choose between `raw` and `full` (plan call 7).
+    func size(of id: String) async throws -> Int {
+        let message: GmailMessage = try await get("messages/\(id)", query: [URLQueryItem(name: "format", value: "minimal")], cost: Cost.messagesGet)
+        return message.sizeEstimate ?? 0
+    }
+
+    /// The whole message as RFC 822 bytes.
+    func raw(of id: String) async throws -> Data {
+        let message: GmailMessage = try await get("messages/\(id)", query: [URLQueryItem(name: "format", value: "raw")], cost: Cost.messagesGet)
+        guard let raw = message.raw, let bytes = Base64URL.decode(raw) else {
+            throw BackendError.permanent(underlying: GoogleHTTPError(status: 200, code: "bad_response"))
+        }
+        return bytes
+    }
+
+    /// The part tree, with each small part's data and the others' attachment IDs.
+    func full(of id: String) async throws -> GmailMessage {
+        try await get("messages/\(id)", query: [URLQueryItem(name: "format", value: "full")], cost: Cost.messagesGet)
+    }
+
+    func attachment(_ attachmentID: String, of id: String) async throws -> Data {
+        let body: GmailAttachmentBody = try await get("messages/\(id)/attachments/\(attachmentID)", cost: Cost.messagesGet)
+        guard let data = body.data.flatMap(Base64URL.decode) else {
+            throw BackendError.permanent(underlying: GoogleHTTPError(status: 200, code: "bad_response"))
+        }
+        return data
+    }
+
     /// One page of changes since `start`. A start Gmail no longer keeps is `cursorInvalid` (RF-2).
     func history(since start: String, pageToken: String?) async throws -> GmailHistoryPage {
         var query = [URLQueryItem(name: "startHistoryId", value: start)]

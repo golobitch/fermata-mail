@@ -4,8 +4,8 @@ import Foundation
 /// Google Workspace and Gmail accounts, over the Gmail API (phase 3). The read path (task 3.3a):
 /// labels as mailboxes, a full pass through each label in pages, then Gmail's history, fetched
 /// once for every mailbox that starts from the same point. Polled every 60 s: Gmail's push
-/// needs a server (plan call 5). Bodies come in task 3.3b, the write path and send in 3.4.
-public actor GmailBackend: MailBackend, MailPolling {
+/// needs a server (plan call 5). Bodies and attachments (task 3.3b) follow plan call 7. The write path and send come in 3.4.
+public actor GmailBackend: MailBackend, MailPolling, PartFetching {
     /// The mailbox holding every message outside Spam and Trash: "All Mail" (plan question 2).
     static let allMail = "ALL"
     /// How long one history fetch serves the mailboxes that start from its point (plan call 1).
@@ -62,11 +62,60 @@ public actor GmailBackend: MailBackend, MailPolling {
         }
     }
 
-    // MARK: Not yet: bodies (task 3.3b), the write path and send (task 3.4)
-
+    /// Plan call 7: up to 1 MiB the whole message as `raw`; above it the text parts of
+    /// `format=full`, with every other part listed to fetch on open. A message that is gone is
+    /// `permanent`, as an IMAP message that vanished is.
     public func fetchBody(of message: RemoteMessage.ID) async throws -> RawMessage {
-        throw BackendError.permanent(underlying: CocoaError(.featureUnsupported))
+        let client = self.client, id = message.rawValue
+        return try await withGmailErrorsAsPermanent {
+            guard try await client.size(of: id) > IMAPBackend.wholeBodyLimit else {
+                return RawMessage(bytes: try await client.raw(of: id))
+            }
+            return try await client.full(of: id).rebuilt { part in try await Self.bytes(of: part, in: id, client) }
+        }
     }
+
+    /// Image parts with a Content-ID: no SVG, none over 2 MiB, 10 MiB in all (as IMAP, task 2.7a).
+    public func inlineParts(of message: RemoteMessage.ID) async throws -> [InlinePart] {
+        let client = self.client, id = message.rawValue
+        return try await withGmailErrorsAsPermanent {
+            let payload: GmailMessage.Payload?
+            do { payload = try await client.full(of: id).payload } catch GmailError.notFound { return [] }
+            var parts: [InlinePart] = []
+            var total = 0
+            for (_, part) in payload?.leaves() ?? [] {
+                let type = part.mimeType?.lowercased() ?? ""
+                guard type.hasPrefix("image/"), type != "image/svg+xml",
+                    let contentID = part.header("Content-ID")?.trimmingCharacters(in: CharacterSet(charactersIn: "<> \t")), !contentID.isEmpty
+                else { continue }
+                let size = part.body?.size ?? 0
+                guard size <= IMAPBackend.inlinePartLimit, total + size <= IMAPBackend.inlineTotalLimit else { continue }
+                total += size
+                parts.append(InlinePart(contentID: contentID, mimeType: type, data: try await Self.bytes(of: part, in: id, client)))
+            }
+            return parts
+        }
+    }
+
+    /// One part's bytes, found by IMAP section (plan call 7). A section Gmail doesn't have is `permanent`.
+    public func attachment(partRef: String, of message: RemoteMessage.ID) async throws -> Data {
+        let client = self.client, id = message.rawValue
+        return try await withGmailErrorsAsPermanent {
+            guard let part = try await client.full(of: id).payload?.part(atSection: partRef) else {
+                throw BackendError.permanent(underlying: GmailPartError.noSuchPart)
+            }
+            return try await Self.bytes(of: part, in: id, client)
+        }
+    }
+
+    /// The part's decoded bytes: inline in the payload, or fetched by attachment ID.
+    private static func bytes(of part: GmailMessage.Payload, in message: String, _ client: GmailClient) async throws -> Data {
+        if let data = part.body?.data { return Base64URL.decode(data) ?? Data() }
+        guard let attachmentID = part.body?.attachmentId else { return Data() }
+        return try await client.attachment(attachmentID, of: message)
+    }
+
+    // MARK: Not yet: the write path and send (task 3.4)
 
     public func apply(_ action: MailAction) async throws {
         throw BackendError.permanent(underlying: CocoaError(.featureUnsupported))

@@ -31,8 +31,24 @@ struct GmailMessageList: Decodable, Sendable {
 
 /// `users.messages.get` with `format=metadata`.
 struct GmailMessage: Decodable, Sendable {
+    /// One part of the message's tree. `format=metadata` fills the headers only; `format=full`
+    /// fills the rest (task 3.3b).
     struct Payload: Decodable, Sendable {
+        var mimeType: String?
+        /// Empty when the part has no file name.
+        var filename: String?
         var headers: [Header]?
+        var body: Body?
+        var parts: [Payload]?
+    }
+
+    struct Body: Decodable, Sendable {
+        /// Decoded bytes.
+        var size: Int?
+        /// base64url, when Gmail inlines the part.
+        var data: String?
+        /// Fetch the part with `messages.attachments.get` when `data` is absent.
+        var attachmentId: String?
     }
 
     struct Header: Decodable, Sendable {
@@ -47,7 +63,17 @@ struct GmailMessage: Decodable, Sendable {
     var snippet: String?
     /// Milliseconds since 1970, as a string.
     var internalDate: String?
+    /// Gmail's estimate of the whole message's size in bytes.
+    var sizeEstimate: Int?
+    /// base64url RFC 822 bytes, with `format=raw`.
+    var raw: String?
     var payload: Payload?
+}
+
+/// `users.messages.attachments.get`.
+struct GmailAttachmentBody: Decodable, Sendable {
+    /// base64url.
+    var data: String?
 }
 
 /// `users.history.list`: one page of changes since a history ID.

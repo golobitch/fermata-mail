@@ -1,0 +1,15 @@
+{
+  "id": "p1",
+  "threadId": "p1",
+  "sizeEstimate": 2000,
+  "payload": {
+    "partId": "",
+    "mimeType": "application/pdf",
+    "filename": "only.pdf",
+    "headers": [],
+    "body": {
+      "size": 1500,
+      "attachmentId": "att-only"
+    }
+  }
+}
