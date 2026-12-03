@@ -66,4 +66,44 @@ struct BodyPolicyTests {
             #expect(BodyPolicy.document(for: html, drawn: .ownDark).hasSuffix(end + sent), "\(name): the body as sent")
         }
     }
+
+    /// DM5 fix round: an email's own dark version is drawn on a dark page. Right after the
+    /// security policy, the document says the page supports dark as well as light, unless the
+    /// email says which schemes it supports itself, in a meta tag or in CSS, as `color-scheme` or
+    /// the older `supported-color-schemes`, which WebKit still reads. Its own word then stands,
+    /// even when it says light, and its document is as before. Nothing else changes.
+    @Test func ownDarkPageSupportsDark() throws {
+        let policy = "<meta http-equiv=\"Content-Security-Policy\" content=\"\(BodyPolicy.contentSecurityPolicy(.blocked))\">"
+        let supportsDark = "<meta name=\"color-scheme\" content=\"light dark\">"
+        let prefetch = "<meta http-equiv=\"x-dns-prefetch-control\" content=\"off\">"
+        let media = "@media (prefers-color-scheme: dark) { p { color: #EDEDED; } }"
+        let onlyTheMediaRule = [
+            try BodyFixtures.stored("media-prefers-dark"),
+            "<style>\(media)</style><p style=\"color: #2B2B2B\">The choir rehearses in the east hall.</p>",
+        ]
+        for html in onlyTheMediaRule {
+            #expect(BodyLookRule.look(ofSanitisedHTML: html) == .ownDark, "\(html)")
+            #expect(BodyPolicy.document(for: html, drawn: .ownDark).hasPrefix(policy + supportsDark + prefetch), "\(html)")
+        }
+        let ownWord = [
+            try BodyFixtures.stored("meta-color-scheme"),
+            try BodyFixtures.stored("supported-color-schemes"),
+            "<meta name=\" Color-Scheme \" content=\"light\"><style>\(media)</style><p>The choir rehearses in the east hall.</p>",
+            "<meta name=\"supported-color-schemes\" content=\"light\"><style>\(media)</style><p>The choir rehearses in the east hall.</p>",
+            "<style>:root { color-scheme: light dark; }</style><p>The choir rehearses in the east hall.</p>",
+            "<style>\(media) html { COLOR-SCHEME: only light; }</style><p>The choir rehearses in the east hall.</p>",
+            "<style>\(media) :root { supported-color-schemes: light; }</style><p>The choir rehearses in the east hall.</p>",
+            "<div style=\"color-scheme: dark\">The choir rehearses in the east hall.</div>",
+        ]
+        for html in ownWord {
+            #expect(BodyLookRule.look(ofSanitisedHTML: html) == .ownDark, "\(html)")
+            #expect(BodyPolicy.document(for: html, drawn: .ownDark).hasPrefix(policy + prefetch), "\(html)")
+        }
+        for name in try BodyFixtures.allNames() {
+            let html = try BodyFixtures.stored(name)
+            for drawing in [BodyDrawing.light, .darkened, .ownColours] {
+                #expect(BodyPolicy.document(for: html, drawn: drawing).hasPrefix(policy + prefetch), "\(name), \(drawing)")
+            }
+        }
+    }
 }

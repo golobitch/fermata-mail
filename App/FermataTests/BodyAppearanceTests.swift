@@ -63,6 +63,17 @@ struct BodyAppearanceTests {
         #expect(shown.lineIsDrawn() == false)
     }
 
+    /// DM5 fix round: an email whose only dark signal is a `prefers-color-scheme` rule colours its
+    /// own text and boxes but leaves the page behind them alone. In a dark window that page, the
+    /// 8 px margin round the body included, is dark, not white, and text it leaves alone is light.
+    @Test func ownDarkBodyIsOnADarkPage() async throws {
+        let shown = try Shown(MessageBodyView(html: HTMLSanitizer.sanitize(Self.ownDark)) { _ in }, in: .darkAqua)
+        #expect(try await shown.value("getComputedStyle(document.querySelector('.page')).backgroundColor", becomes: "rgb(18, 18, 18)"))
+        let margin = try #require(try await shown.drawnColour(at: CGPoint(x: 3, y: 3)))
+        #expect(margin.brightnessComponent < 0.3, "the margin is drawn \(margin)")
+        #expect(try await shown.value("getComputedStyle(document.body).color") != "rgb(0, 0, 0)")
+    }
+
     /// RF-DM-6: a body on screen follows the switch, both ways, in the same web view.
     @Test func bodyOnScreenFollowsTheSwitch() async throws {
         let shown = try Shown(MessageBodyView(html: try Self.html(Self.plainEmail)) { _ in }, in: .darkAqua)
@@ -182,6 +193,19 @@ struct BodyAppearanceTests {
                 }
             }
             return lit > 20
+        }
+
+        /// The colour the web view draws at `point`, in its own points, from a snapshot of what it
+        /// renders: the page's canvas where the email paints nothing.
+        func drawnColour(at point: CGPoint) async throws -> NSColor? {
+            host.layoutSubtreeIfNeeded()
+            let configuration = WKSnapshotConfiguration()
+            configuration.rect = CGRect(x: 0, y: 0, width: 20, height: 20)
+            let image = try await webView.takeSnapshot(configuration: configuration)
+            guard let picture = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+            let bitmap = NSBitmapImageRep(cgImage: picture)
+            let scale = CGFloat(bitmap.pixelsWide) / configuration.rect.width
+            return bitmap.colorAt(x: Int(point.x * scale), y: Int(point.y * scale))?.usingColorSpace(.sRGB)
         }
 
         static func descendants(of view: NSView) -> [NSView] {

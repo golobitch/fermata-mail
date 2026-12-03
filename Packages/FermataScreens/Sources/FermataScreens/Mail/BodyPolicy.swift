@@ -59,17 +59,27 @@ public enum BodyPolicy {
     ///
     /// Dark mode (DM5): drawn `.light`, the document is the one shown before dark mode, byte for
     /// byte. A darkened body is rewritten and shown with `BodyDarkening`'s style sheet after the
-    /// two metas. The box for a blocked image takes the image box's values for the appearance the
-    /// body is drawn in. Nothing else changes, the policy included.
+    /// two metas. An email's own dark version is not rewritten, but the page it is shown on says,
+    /// right after the policy, that it supports dark, so what the email leaves alone (the canvas,
+    /// the margin round the body, text with no colour) is drawn dark too. If the email says which
+    /// schemes it supports itself, its word stands and nothing is added. The box for a blocked
+    /// image takes the image box's values for the appearance the body is drawn in. Nothing else
+    /// changes, the policy included.
     public static func document(for html: String, drawn drawing: BodyDrawing = .light, remote: RemoteContent = .blocked,
                                 imageSchemes: [String] = ["https"], inline: [InlinePart] = []) -> String {
         let sent = drawing == .darkened ? BodyDarkening.darkened(html) : html
         let body = inliningImages(in: sent, parts: inline)
+        let pageSupportsDark = drawing == .ownDark && !BodyLookRule.saysItsColourSchemes(ofSanitisedHTML: html)
         return "<meta http-equiv=\"Content-Security-Policy\" content=\"\(contentSecurityPolicy(remote, imageSchemes: imageSchemes))\">"
+            + (pageSupportsDark ? supportsDark : "")
             + "<meta http-equiv=\"x-dns-prefetch-control\" content=\"off\">"
             + (drawing == .darkened ? BodyDarkening.styleSheet : "")
             + (remote == .blocked ? placeholderStyle(in: drawing.appearance) + withoutRemoteImages(body) : body)
     }
+
+    /// The page an email's own dark version is shown on supports light and dark, so in a dark
+    /// window WebKit draws its canvas and default text dark (DM5).
+    static let supportsDark = "<meta name=\"color-scheme\" content=\"light dark\">"
 
     /// Task 2.7a: each `cid:` source naming one of the message's own image parts becomes a
     /// `data:` URL, so showing it loads nothing. SVG is never inlined; an unknown `cid:` is

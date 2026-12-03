@@ -133,6 +133,30 @@ public nonisolated enum BodyLookRule {
         }
     }
 
+    /// Whether the email says itself which colour schemes it supports, whatever it says: a meta
+    /// tag, or the property in a style attribute or a style sheet, by either name. WebKit reads
+    /// both names, and of the meta tags the first in the document wins.
+    static func saysItsColourSchemes(ofSanitisedHTML html: String) -> Bool {
+        var says = false
+        SanitisedHTML.read(html, tag: { tag in
+            if namesColourSchemes(tag) { says = true }
+            if let style = tag["style"], CSS.declarations(style).contains(where: { colourSchemeNames.contains($0.property) }) { says = true }
+        }, styleSheet: { sheet in
+            CSS.read(sheet: sheet) { _, block in
+                if CSS.declarations(block).contains(where: { colourSchemeNames.contains($0.property) }) { says = true }
+            } condition: { _ in }
+        })
+        return says
+    }
+
+    /// The meta tag's and the property's name, and the older one WebKit still reads.
+    private static let colourSchemeNames: Set<String> = ["color-scheme", "supported-color-schemes"]
+
+    private static func namesColourSchemes(_ tag: SanitisedHTML.Tag) -> Bool {
+        guard tag.name == "meta", let name = tag["name"] else { return false }
+        return colourSchemeNames.contains(name.trimmingCharacters(in: .whitespaces).lowercased())
+    }
+
     /// White, or close enough that a darkened email can drop it. A colour with alpha is taken as
     /// it shows on the light page, `content` in light, which is white.
     public static func isNearWhite(_ colour: RGBA, limits: NearWhiteLimits = .standard) -> Bool {
@@ -154,13 +178,12 @@ public nonisolated enum BodyLookRule {
 
     /// A `color-scheme` or `supported-color-schemes` meta tag that includes dark.
     private static func declaresDarkVersion(_ tag: SanitisedHTML.Tag) -> Bool {
-        guard tag.name == "meta", let name = tag["name"]?.trimmingCharacters(in: .whitespaces).lowercased() else { return false }
-        return ["color-scheme", "supported-color-schemes"].contains(name) && includesDark(tag["content"] ?? "")
+        namesColourSchemes(tag) && includesDark(tag["content"] ?? "")
     }
 
     /// The same in CSS, in a style attribute or a style sheet.
     private static func isDarkColourScheme(_ declaration: CSS.Declaration) -> Bool {
-        ["color-scheme", "supported-color-schemes"].contains(declaration.property) && includesDark(declaration.value)
+        colourSchemeNames.contains(declaration.property) && includesDark(declaration.value)
     }
 
     private static func includesDark(_ schemes: String) -> Bool {
