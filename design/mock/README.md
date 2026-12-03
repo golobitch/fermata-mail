@@ -1,6 +1,6 @@
 # UI mock sources
 
-Snapshot of the design mock taken on 2026-11-30; Sweep and Find added, and the Sweep button and search link added to the sidebars, on 2026-12-02. The list-only mail layout and the Appearance settings pane added, and "Appearance" added to the two settings sidebars, on 2026-12-03. The dark screens, the palette and the Theme choice in the Appearance pane added later the same day. The live, clickable version is at https://claude.ai/artifact/Rk2YXbLNoH1Vn3dYNvkJQp (private to the owner).
+Snapshot of the design mock taken on 2026-11-30; Sweep and Find added, and the Sweep button and search link added to the sidebars, on 2026-12-02. The list-only mail layout and the Appearance settings pane added, and "Appearance" added to the two settings sidebars, on 2026-12-03. The dark screens, the palette and the Theme choice in the Appearance pane added later the same day. The send delay screens added, and "Compose" added to the settings sidebars, the same day. The live, clickable version is at https://claude.ai/artifact/Rk2YXbLNoH1Vn3dYNvkJQp (private to the owner).
 
 These `.dc.html` files do not render on their own: they need the design canvas they were made in. They are here as a reference to read, not to open. Every size, colour, spacing value and piece of sample data is inline in the markup, and the script block at the bottom of each file holds the fixture data and the interactions.
 
@@ -19,6 +19,10 @@ These `.dc.html` files do not render on their own: they need the design canvas t
 | `DarkCompose.dc.html` | Dark: Compose | 760 x 700 |
 | `DarkAppearance.dc.html` | Dark: Settings, appearance | 1000 x 740 |
 | `DarkPalette.dc.html` | Every colour by name, with its light and dark value. The table in spec section 13 is the source; this is the same list drawn | 1000 x 1008 |
+| `MainSending.dc.html` | Mail just after Send: the banner with Undo, Edit and Send now, and Outbox in the sidebar (spec section 14) | 1440 x 940 |
+| `Outbox.dc.html` | Mail: the Outbox, with a waiting send and one that could not be sent yet | 1440 x 940 |
+| `ComposeSettings.dc.html` | Settings: compose, the send delay | 1000 x 740 |
+| `SendQuit.dc.html` | What Fermata asks when you quit with a message waiting | 460 x 236 |
 | `Subscriptions.dc.html` | Subscriptions: unsubscribe that sticks | 1440 x 940 |
 | `Sweep.dc.html` | Sweep: one message at a time, four actions (spec section 11) | 1440 x 940 |
 | `Find.dc.html` | Find: search results (spec section 12) | 1440 x 940 |

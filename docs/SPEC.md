@@ -23,7 +23,7 @@ Done when the owner uses it as his only mail and calendar client on the Mac for 
 
 - **Accounts:** two Google Workspace, one iCloud, generic IMAP/SMTP/CalDAV. Add, remove, choose what each syncs.
 - **Mail:** unified inbox, threads, read/unread, archive, delete, flag, snooze, search, attachments, HTML rendering with remote content blocked by default.
-- **Compose:** reply, reply all, forward, new, drafts, account picker, send with a 10 second undo.
+- **Compose:** reply, reply all, forward, new, drafts, account picker, send with a delay that can be undone, 10 seconds unless changed (section 14).
 - **Calendar:** week, day, month across all accounts, plus a built-in local calendar that needs no account.
 - **Invites:** accept, maybe, decline, propose a new time, from the email itself.
 - **Bridge:** clash detection on invites, dates detected in mail offered as events, free-times block in Compose, Today rail.
@@ -80,7 +80,7 @@ Secrets (refresh tokens, app-specific passwords) live in the macOS Keychain, one
 Mail and events go only between the provider and this Mac. There is no Fermata server. Consequences:
 
 - Snooze, sender rules and the unsubscribe watch run only while the app is open. A blocked sender's mail can still show on the phone until the Mac processes it.
-- Undo send is a local delay. Quitting inside the window sends on next launch.
+- The send delay (section 14) is local. A message still waiting when Fermata quits is sent on the next launch.
 - No push when the Mac is asleep.
 
 ## 4. Providers and sign-in
@@ -371,3 +371,39 @@ A darkened email:
 **Not included.** A choice of accent colour, a high-contrast variant, and switching on a schedule (System does that through the Mac).
 
 **First thing to prove.** On real mail from the owner's accounts, the background rule sorts correctly: mail written by people in Gmail, Apple Mail and Outlook is darkened, and newsletters and receipts keep their own colours. If it does not, the rule changes before anything else is built.
+
+## 14. Send delay
+
+Send waits before it sends, and the wait can be set. Added by the owner on 2026-12-03, from GitHub issue 5. It replaces the fixed ten-second undo. Layout: `MainSending.dc.html`, `Outbox.dc.html`, `ComposeSettings.dc.html` and `SendQuit.dc.html` in `design/mock/`.
+
+**The setting.** Settings › Compose, a new pane after Appearance: Off, 10 seconds, 30 seconds, 1 minute, 2 minutes. The default is 10 seconds. It is one value for every account. It is a preference: kept in UserDefaults, never in the store, and it does not sync. A change applies from the next Send; a message already waiting keeps the time it was given.
+
+**Why two minutes is the most.** The Mac cannot send while it is asleep or while Fermata is closed. With a longer delay, a message could sit for hours after the lid closes, and the person would believe it had gone. Sending at a chosen time is "send later", which stays parked (section 2).
+
+**After Send.** The compose window closes. Nothing goes to the provider until the delay ends, so everything here is local and needs no server call.
+
+- A banner at the foot of the main window says "Sending in 0:28", with the subject and the first recipient, and three actions.
+- **Undo** cancels the send. The message is a draft again, in Drafts, and no window opens.
+- **Edit** cancels the send and opens the draft in a compose window as it was: recipients, attachments, From account and thread.
+- **Send now** ends the delay.
+- With several messages waiting, the banner shows the one that goes first and says how many more are waiting; that count opens the Outbox.
+- With the delay Off there is no banner and no undo. The message goes at once.
+- The "Undo Send" shortcut does Undo.
+
+**The Outbox.** A mailbox in the sidebar's favourites, under Drafts, shown only while it holds something. It lists the sends that are waiting, each with the time left, and the sends that failed or keep failing. Selecting a waiting message shows it with the same three actions. While the Outbox is open the banner is hidden, because the same controls are on screen. The notice at the foot of the message list for a failed send stays as it is. An agent's draft that the person approved (section 8) waits out the same delay and appears here like any other send.
+
+**Checks before sending.** Anything that checks a message at Send, such as the wrong-hat guard in the backlog, runs when Send is clicked, before the delay starts. It runs again when an edited message is sent.
+
+**Quitting, sleep and restart.**
+
+- Quitting while a message waits: Fermata asks (`SendQuit.dc.html`). "Send Now and Quit" sends, then quits. "Don't Quit" stays. "Quit" leaves the message waiting.
+- A logout or shutdown that cannot wait for an answer counts as "Quit".
+- A message whose time passed while Fermata was closed or the Mac was asleep is sent as soon as Fermata runs again, and a notice says so: "1 message was sent when Fermata reopened."
+
+**Exactly once.** Undo, Edit and Send now each either win or lose against the send as it starts. None can produce a second copy, and none can cancel a message that has begun to go. When Undo or Edit loses, Fermata says the message was already sent. The race is tested with an injected clock.
+
+**iPhone.** iOS stops an app that is left, so there the delay ends when the app goes to the background: a waiting message is sent at that moment. The setting and the banner are otherwise the same.
+
+**Exact values.** The choices are 0, 10, 30, 60 and 120 seconds, and the default is 10. The ten-second hold on "Never again" in Sweep (section 11) is its own value and does not follow this setting.
+
+**Not included.** A delay per account, a delay over two minutes, and sending at a chosen time.
