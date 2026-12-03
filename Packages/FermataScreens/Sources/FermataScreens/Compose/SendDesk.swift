@@ -130,17 +130,29 @@ public protocol SendLedger: AnyObject {
 }
 
 /// Every send the window knows of, and the one place Undo, Edit and Send now go through (spec
-/// section 14). The banner, the Outbox and the quit question read `sends`. `now` is always passed
-/// in: the fixture instant in fixture mode, the real time in store mode.
+/// section 14). The banner, the Outbox and the quit question read `sends`. `now` is passed in:
+/// the fixture instant in fixture mode, the real time in store mode. Only the line's time stamp
+/// reads the `now` clock, because Undo and Edit take no time.
 @Observable public final class SendDesk {
     /// What the banner, the Outbox and the quit question read: waiting and being sent, in the
     /// order they fall due, then tried again or failed.
     public private(set) var sends: [WaitingSend] = []
     /// The line after an action (plan call 8): "Back in Drafts. Nothing was sent.", "Sending…",
-    /// "Sent to Ana Novak." or "“Re: Q1 roadmap review” was already sent."
-    public var line: String?
+    /// "Sent to Ana Novak." or "“Re: Q1 roadmap review” was already sent." The view reads
+    /// `line(at:)`, which drops it after 4 seconds (owner's answer 5).
+    public var line: String? {
+        didSet { lineSaid = now() }
+    }
+    /// What the reopen or wake notice has counted; `notice` is its text (SendDeskTiming).
+    var awayNotice: AwayNotice?
 
     @ObservationIgnored public var ledger: (any SendLedger)?
+    /// The time `line` is stamped with, since Undo and Edit take no `now`. Tests set it.
+    @ObservationIgnored public var now: () -> Date = Date.init
+    /// When `line` was last set.
+    @ObservationIgnored var lineSaid: Date?
+    /// Quitting, launch and wake (SendDeskTiming).
+    @ObservationIgnored var timing = SendTiming()
     /// Sends hurried with Send now, and who they go to, until they are done or fail.
     @ObservationIgnored private var hurried: [OutboxAction.ID: String] = [:]
     /// Sends this desk withdrew, until a list arrives without them: a list made before the
@@ -152,7 +164,8 @@ public protocol SendLedger: AnyObject {
     }
 
     /// Replaces the list: each store snapshot, or the fixture outbox after it changes. A hurried
-    /// send that has left the list, neither withdrawn here nor failed, was sent.
+    /// send that has left the list, neither withdrawn here nor failed, was sent; so was an
+    /// overdue send the notice waits for.
     public func show(_ list: [WaitingSend]) {
         withdrawn.formIntersection(list.map(\.id))
         let shown = list.filter { !withdrawn.contains($0.id) }
@@ -164,6 +177,7 @@ public protocol SendLedger: AnyObject {
             }
             if case .failed = send.stage { hurried[id] = nil }
         }
+        settleOverdue(shown)
         sends = shown
     }
 
@@ -280,9 +294,11 @@ public protocol SendLedger: AnyObject {
         sends.first { $0.id == id }
     }
 
-    /// Taken back here: off the list, and kept off it until a list arrives without it.
+    /// Taken back here: off the list, and kept off it until a list arrives without it. A notice
+    /// never counts it: nothing was sent.
     private func withdrew(_ id: OutboxAction.ID) {
         sends.removeAll { $0.id == id }
         withdrawn.insert(id)
+        timing.overdue[id] = nil
     }
 }

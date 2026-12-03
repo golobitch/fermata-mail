@@ -1,0 +1,289 @@
+import FermataCore
+import Foundation
+import Testing
+@testable import FermataScreens
+
+/// Send delay, task 6: what quitting, launch and wake do with waiting sends, decided without the
+/// app (spec section 14; owner's answers 2, 3 and 5). Every time is passed in or injected.
+struct SendDeskTimingTests {
+    typealias FakeLedger = SendDeskTests.FakeLedger
+    static let t0 = SendDeskTests.t0
+
+    static func send(_ stage: WaitingSend.Stage, subject: String = "Re: Q1 roadmap review", to recipient: String = "Ana Novak",
+                     tried: Bool = false) -> WaitingSend {
+        SendDeskTests.send(stage, subject: subject, to: recipient, tried: tried)
+    }
+
+    static func counting(_ seconds: TimeInterval, subject: String = "Re: Q1 roadmap review", to recipient: String = "Ana Novak") -> WaitingSend {
+        SendDeskTests.counting(seconds, subject: subject, to: recipient)
+    }
+
+    static func desk(_ sends: [WaitingSend], ledger: FakeLedger = FakeLedger()) -> SendDesk {
+        SendDeskTests.desk(sends, ledger: ledger)
+    }
+
+    /// The same send, at a later stage.
+    static func again(_ send: WaitingSend, _ stage: WaitingSend.Stage) -> WaitingSend {
+        WaitingSend(id: send.id, draftID: send.draftID, accountID: send.accountID, subject: send.subject,
+                    firstRecipient: send.firstRecipient, stage: stage, tried: send.tried)
+    }
+
+    // MARK: Quitting
+
+    @Test func noWaitingSendQuits() {
+        #expect(Self.desk([]).quitDecision(at: Self.t0, reason: .person) == .quit)
+        let notWaiting = Self.desk([Self.send(.sending), Self.send(.failed(reason: "Refused."))])
+        #expect(notWaiting.quitDecision(at: Self.t0, reason: .person) == .quit, "being sent, or failed: the notice reports it")
+    }
+
+    /// Spec section 14: a logout, restart or shutdown never asks; it counts as Quit.
+    @Test func logoutNeverAsks() {
+        let ledger = FakeLedger()
+        let desk = Self.desk([Self.counting(28), Self.send(.due)], ledger: ledger)
+
+        #expect(desk.quitDecision(at: Self.t0, reason: .logoutOrShutdown) == .quit)
+        #expect(ledger.hurried.isEmpty && ledger.withdrawn.isEmpty, "the sends stay queued")
+    }
+
+    @Test func asksWithTheMockText() {
+        let first = Self.counting(28)
+        let one = Self.desk([first])
+        #expect(one.quitDecision(at: Self.t0, reason: .person) == .ask(QuitQuestion(
+            title: "1 message is still waiting to be sent",
+            detail: "“Re: Q1 roadmap review” to Ana Novak sends in 0:28. If you quit now, it is sent the next time Fermata opens.")))
+        #expect(one.quitDecision(at: Self.t0.addingTimeInterval(0.5), reason: .person) == .ask(QuitQuestion(
+            title: "1 message is still waiting to be sent",
+            detail: "“Re: Q1 roadmap review” to Ana Novak sends in 0:28. If you quit now, it is sent the next time Fermata opens.")),
+                "the banner's clock, rounded up")
+
+        let two = Self.desk([Self.send(.stalled, subject: "Re: Invoice 2026-118", to: "Eva Petek", tried: true), first,
+                             Self.counting(55, subject: "Invoice", to: "Eva Petek")])
+        #expect(two.quitDecision(at: Self.t0, reason: .person) == .ask(QuitQuestion(
+            title: "2 messages are still waiting to be sent",
+            detail: "“Re: Q1 roadmap review” to Ana Novak sends in 0:28, and 1 more waiting. "
+                + "If you quit now, they are sent the next time Fermata opens.")),
+                "names the first waiting send; a stalled send isn't counted")
+    }
+
+    /// Owner's answer 3: a send whose time is up but that hasn't begun to go asks too.
+    @Test func dueButNotSentAsks() {
+        let waitingForAConnection = QuitDecision.ask(QuitQuestion(
+            title: "1 message is still waiting to be sent",
+            detail: "“Re: Q1 roadmap review” to Ana Novak is waiting for a connection. "
+                + "If you quit now, it is sent the next time Fermata opens."))
+        #expect(Self.desk([Self.send(.due)]).quitDecision(at: Self.t0, reason: .person) == waitingForAConnection)
+        #expect(Self.desk([Self.counting(28)]).quitDecision(at: Self.t0.addingTimeInterval(28), reason: .person)
+                == waitingForAConnection, "its count ran out")
+
+        let both = Self.desk([Self.send(.due), Self.counting(28, subject: "Invoice", to: "Eva Petek")])
+        #expect(both.quitDecision(at: Self.t0, reason: .person) == .ask(QuitQuestion(
+            title: "2 messages are still waiting to be sent",
+            detail: "“Re: Q1 roadmap review” to Ana Novak is waiting for a connection, and 1 more waiting. "
+                + "If you quit now, they are sent the next time Fermata opens.")))
+
+        #expect(Self.desk([Self.send(.stalled, tried: true)]).quitDecision(at: Self.t0, reason: .person) == .quit,
+                "a send that keeps failing doesn't ask: the notice reports it")
+    }
+
+    @Test func answers() {
+        let ledger = FakeLedger()
+        let counting = Self.counting(28), due = Self.send(.due)
+        let others = [Self.send(.sending), Self.send(.stalled, tried: true), Self.send(.failed(reason: "Refused."))]
+        let desk = Self.desk([counting, due] + others, ledger: ledger)
+
+        #expect(desk.answer(.dontQuit, at: Self.t0) == .stay)
+        #expect(desk.answer(.quit, at: Self.t0) == .quitNow)
+        #expect(ledger.hurried.isEmpty && ledger.withdrawn.isEmpty && ledger.retriesWithdrawn.isEmpty, "Quit leaves them queued")
+        #expect(desk.sends == [counting, due] + others)
+
+        #expect(desk.answer(.sendNowAndQuit, at: Self.t0) == .waitThenQuit(deadline: Self.t0.addingTimeInterval(10)))
+        #expect(ledger.hurried == [counting.id, due.id], "every waiting send is due now")
+        #expect(SendDesk.quitWait == 10)
+    }
+
+    /// RF-S5: Send Now and Quit quits once each send is done or failed.
+    @Test func readyToQuitWhenEachIsDoneOrFailed() {
+        let counting = Self.counting(28), due = Self.send(.due), sending = Self.send(.sending)
+        let stalled = Self.send(.stalled, subject: "Re: Invoice 2026-118", to: "Eva Petek", tried: true)
+        let desk = Self.desk([counting, due, sending, stalled])
+        #expect(desk.readyToQuit(at: Self.t0), "nothing asked to wait")
+
+        _ = desk.answer(.sendNowAndQuit, at: Self.t0)
+        let soon = Self.t0.addingTimeInterval(2)
+        #expect(!desk.readyToQuit(at: soon))
+
+        desk.show([Self.again(counting, .sending), Self.again(due, .sending), sending, stalled])
+        #expect(!desk.readyToQuit(at: soon), "still going")
+        desk.show([Self.again(due, .sending), stalled])
+        #expect(!desk.readyToQuit(at: soon), "one done, one still going")
+        desk.show([Self.again(due, .failed(reason: "Refused.")), stalled])
+        #expect(desk.readyToQuit(at: soon), "done, done and failed; the stalled send was never waited for")
+    }
+
+    /// RF-S5: without a network, Send Now and Quit doesn't hang. A send the runner tried and put
+    /// back isn't done: the quit waits for the deadline.
+    @Test func readyToQuitAtTheDeadline() {
+        let offline = Self.counting(28)
+        let desk = Self.desk([offline])
+        guard case .waitThenQuit(let deadline) = desk.answer(.sendNowAndQuit, at: Self.t0) else {
+            Issue.record("Send Now and Quit should wait")
+            return
+        }
+        desk.show([Self.again(offline, .due)])
+        #expect(!desk.readyToQuit(at: deadline.addingTimeInterval(-0.1)))
+        #expect(desk.readyToQuit(at: deadline))
+
+        let tried = Self.counting(28)
+        let other = Self.desk([tried])
+        _ = other.answer(.sendNowAndQuit, at: Self.t0)
+        other.show([Self.again(tried, .stalled)])
+        #expect(!other.readyToQuit(at: Self.t0.addingTimeInterval(5)), "put back as stalled: not done yet")
+        #expect(other.readyToQuit(at: Self.t0.addingTimeInterval(10)))
+    }
+
+    // MARK: The notices
+
+    /// A send whose time passed while Fermata was closed is reported once it is done.
+    @Test func reopenNotice() {
+        let ledger = FakeLedger()
+        let desk = SendDesk(ledger: ledger)
+        let overdue = Self.counting(-30), interrupted = Self.send(.stalled, tried: true), claimed = Self.send(.sending)
+        let later = Self.counting(20, subject: "Invoice", to: "Eva Petek")
+        desk.didLaunch(at: Self.t0)
+
+        desk.show([overdue, interrupted, claimed, later])
+        #expect(desk.notice == nil, "none is done yet")
+        desk.show([Self.again(interrupted, .sending), claimed, later])
+        #expect(desk.notice == "1 message was sent when Fermata reopened.")
+        desk.show([claimed, later])
+        #expect(desk.notice == "2 messages were sent when Fermata reopened.")
+        desk.show([later])
+        #expect(desk.notice == "3 messages were sent when Fermata reopened.")
+        desk.show([])
+        #expect(desk.notice == "3 messages were sent when Fermata reopened.", "its time hadn't passed at launch")
+    }
+
+    /// Only a send that ends done counts: not one that fails, one taken back, or one first
+    /// listed after the launch's first list.
+    @Test func reopenNoticeCountsOnlyWhatWasSent() {
+        let failing = Self.send(.due)
+        let failed = Self.desk([])
+        failed.didLaunch(at: Self.t0)
+        failed.show([failing])
+        failed.show([Self.again(failing, .failed(reason: "Refused."))])
+        failed.show([])
+        #expect(failed.notice == nil, "the failure notice reports it; dismissing it sends nothing")
+
+        let ledger = FakeLedger()
+        let undone = Self.send(.due)
+        let taken = SendDesk(ledger: ledger)
+        taken.didLaunch(at: Self.t0)
+        taken.show([undone])
+        ledger.withdrawal = .withdrawn(draftID: undone.draftID)
+        #expect(taken.undo(undone.id) == .backInDrafts)
+        taken.show([])
+        #expect(taken.notice == nil, "Undo won: nothing was sent")
+
+        let late = SendDesk(ledger: FakeLedger())
+        late.didLaunch(at: Self.t0)
+        late.show([])
+        late.show([Self.send(.due)])
+        late.show([])
+        #expect(late.notice == nil, "not in the first list")
+    }
+
+    /// RF-S6: a send that fell due while the Mac was asleep is reported once, after the wake.
+    @Test func wakeNotice() {
+        let slept = Self.t0, woke = Self.t0.addingTimeInterval(3600)
+        let before = Self.counting(-5), atSleep = Self.counting(0)
+        let during = Self.counting(60, subject: "Invoice", to: "Eva Petek"), atWake = Self.counting(3600)
+        let after = Self.counting(3630)
+        let desk = Self.desk([before, atSleep, during, atWake, after])
+
+        desk.willSleep(at: slept)
+        desk.didWake(at: woke)
+        desk.show([before, atSleep, Self.again(during, .sending), atWake, after])
+        #expect(desk.notice == nil)
+        desk.show([Self.again(atWake, .sending), after])
+        #expect(desk.notice == "1 message was sent when your Mac woke.", "due before the sleep isn't counted")
+        desk.show([after])
+        #expect(desk.notice == "2 messages were sent when your Mac woke.")
+        desk.show([])
+        #expect(desk.notice == "2 messages were sent when your Mac woke.", "due after the wake isn't counted")
+
+        desk.dismissNotice()
+        desk.didLaunch(at: woke.addingTimeInterval(60))
+        desk.show([during, atWake])
+        desk.show([])
+        #expect(desk.notice == nil, "counted once: not again at the next launch")
+    }
+
+    /// Owner's answer 5: a notice stays until it is clicked away. Then the next send counts from
+    /// one, and so does the first send after a wake.
+    @Test func noticeStaysUntilDismissed() {
+        let first = Self.send(.due), second = Self.send(.stalled, tried: true)
+        let desk = SendDesk(ledger: FakeLedger())
+        desk.now = { Self.t0 }
+        desk.didLaunch(at: Self.t0)
+        desk.show([first, second])
+        desk.show([second])
+        #expect(desk.notice == "1 message was sent when Fermata reopened.")
+
+        desk.now = { Self.t0.addingTimeInterval(3600) }
+        desk.show([second, Self.counting(7200)])
+        #expect(desk.notice == "1 message was sent when Fermata reopened.", "no time limit")
+
+        desk.dismissNotice()
+        #expect(desk.notice == nil)
+        let asleep = Self.counting(4000)
+        desk.show([asleep])
+        #expect(desk.notice == "1 message was sent when Fermata reopened.", "a new count")
+
+        desk.willSleep(at: Self.t0.addingTimeInterval(3900))
+        desk.didWake(at: Self.t0.addingTimeInterval(4100))
+        desk.show([])
+        #expect(desk.notice == "1 message was sent when your Mac woke.", "a wake starts a new count")
+    }
+
+    /// A send overdue at launch that is still going at a wake, landing with one the wake made
+    /// overdue: the wake's notice, however the sends are kept.
+    @Test func launchAndWakeLandingTogetherReportTheWake() {
+        for _ in 0..<20 {
+            let interrupted = Self.send(.stalled, tried: true), asleep = Self.counting(60)
+            let desk = SendDesk(ledger: FakeLedger())
+            desk.didLaunch(at: Self.t0)
+            desk.show([interrupted, asleep])
+            desk.willSleep(at: Self.t0.addingTimeInterval(30))
+            desk.didWake(at: Self.t0.addingTimeInterval(90))
+            desk.show([])
+            #expect(desk.notice == "1 message was sent when your Mac woke.")
+        }
+    }
+
+    /// Owner's answer 5: the line after an action goes after 4 seconds.
+    @Test func actionLineGoesAfterFourSeconds() {
+        let ledger = FakeLedger()
+        let undone = Self.counting(28), hurried = Self.counting(40)
+        ledger.withdrawal = .withdrawn(draftID: undone.draftID)
+        let desk = Self.desk([undone, hurried], ledger: ledger)
+        desk.now = { Self.t0 }
+
+        #expect(desk.undo(undone.id) == .backInDrafts)
+        #expect(desk.line(at: Self.t0.addingTimeInterval(3.9)) == "Back in Drafts. Nothing was sent.")
+        #expect(desk.line(at: Self.t0.addingTimeInterval(4)) == nil)
+        #expect(desk.line == "Back in Drafts. Nothing was sent.", "still readable")
+
+        let pressed = Self.t0.addingTimeInterval(10)
+        desk.now = { pressed }
+        #expect(desk.sendNow(hurried.id, at: pressed) == .sending)
+        #expect(desk.line(at: pressed.addingTimeInterval(3)) == "Sending…")
+        #expect(desk.line(at: pressed.addingTimeInterval(4)) == nil)
+
+        let done = Self.t0.addingTimeInterval(20)
+        desk.now = { done }
+        desk.show([])
+        #expect(desk.line(at: done.addingTimeInterval(3.9)) == "Sent to Ana Novak.")
+        #expect(desk.line(at: done.addingTimeInterval(4)) == nil)
+        #expect(SendDesk.lineLasts == 4)
+    }
+}

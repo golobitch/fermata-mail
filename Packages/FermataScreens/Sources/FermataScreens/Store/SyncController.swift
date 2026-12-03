@@ -157,6 +157,12 @@ public final class SyncController {
         Task { await engine.outboxChanged(account: account) }
     }
 
+    /// After the Mac wakes, every account's runner looks again at once, rather than waiting
+    /// for a timer set before the sleep (plan call 12).
+    public func wakeOutboxes() {
+        for account in (try? store.accounts()) ?? [] { wake(account.id) }
+    }
+
     // MARK: Drafts (task 2.5b)
 
     public func saveDraft(_ draft: Draft) {
@@ -227,7 +233,7 @@ extension SyncController: SendLedger {
     /// The runner is waiting for the old time, so every account's runner looks again.
     public func sendNow(_ id: OutboxAction.ID, at now: Date) -> Bool {
         guard (try? store.sendNow(id, at: now)) == true else { return false }
-        for account in (try? store.accounts()) ?? [] { wake(account.id) }
+        wakeOutboxes()
         return true
     }
 
