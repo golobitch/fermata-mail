@@ -12,6 +12,8 @@ nonisolated struct LinkCase: Sendable, CustomTestStringConvertible {
     let screen: Screen
     var pane: SettingsPane? = nil
     var selectedMessageID: UUID? = nil
+    /// List only shows the message in place of the list (spec section 6).
+    var opensMessage = false
     var effect: WindowEffect? = nil
     var testDescription: String { "row \(row)" }
 }
@@ -25,7 +27,7 @@ nonisolated let linkTable: [LinkCase] = [
     LinkCase(row: 6, startPane: .agents, link: .addAccount, screen: .approvals, pane: .accounts, effect: .openSettings),
     LinkCase(row: 7, link: .openCalendar, screen: .calendar),
     LinkCase(row: 8, start: .calendar, startPane: .agents, link: .addCalendarAccount, screen: .calendar, pane: .accounts, effect: .openSettings),
-    LinkCase(row: 9, start: .calendar, link: .openThread(FixtureIDs.anaMessage), screen: .mail(.allInboxes), selectedMessageID: FixtureIDs.anaMessage),
+    LinkCase(row: 9, start: .calendar, link: .openThread(FixtureIDs.anaMessage), screen: .mail(.allInboxes), selectedMessageID: FixtureIDs.anaMessage, opensMessage: true),
     LinkCase(row: 10, link: .closeCompose, screen: .approvals, effect: .closeCompose),
     LinkCase(row: 11, link: .closeCompose, screen: .approvals, effect: .closeCompose),
     LinkCase(row: 12, link: .settingsPane(.agents), screen: .approvals, pane: .agents),
@@ -34,6 +36,7 @@ nonisolated let linkTable: [LinkCase] = [
     LinkCase(row: 15, start: .calendar, link: .backToApprovals, screen: .approvals, effect: .closeSettingsAndShowMain),
     LinkCase(row: 16, start: .subscriptions, link: .mailbox(.allInboxes), screen: .mail(.allInboxes)),
     LinkCase(row: 17, link: .agentSettings, screen: .approvals, pane: .agents, effect: .openSettings),
+    LinkCase(row: 18, link: .settingsPane(.appearance), screen: .approvals, pane: .appearance),
 ]
 
 struct NavigatorTests {
@@ -54,6 +57,7 @@ struct NavigatorTests {
         #expect(navigator.screen == testCase.screen)
         #expect(navigator.settingsPane == (testCase.pane ?? testCase.startPane))
         #expect(navigator.selectedMessageID == testCase.selectedMessageID)
+        #expect(navigator.isMessageOpen == testCase.opensMessage)
     }
 
     @Test func launchScreensOpenWhereNamed() {
@@ -87,5 +91,53 @@ struct NavigatorTests {
         #expect(navigator.applyLaunch(screen: "inbox") == nil)
         #expect(navigator.screen == .calendar)
         #expect(navigator.settingsPane == .accounts)
+    }
+}
+
+/// List only (spec section 6): an opened message takes the list's place until Back or Esc.
+struct OpenMessageTests {
+    @Test func openingSelectsAndClosingKeepsTheSelection() {
+        let navigator = Navigator()
+        navigator.openMessage(FixtureIDs.lukaMessage)
+        #expect(navigator.isMessageOpen)
+        #expect(navigator.selectedMessageID == FixtureIDs.lukaMessage)
+
+        navigator.closeMessage()
+        #expect(!navigator.isMessageOpen)
+        #expect(navigator.selectedMessageID == FixtureIDs.lukaMessage)
+    }
+
+    /// A mailbox in the sidebar shows its list, even the mailbox already on screen.
+    @Test func choosingAMailboxShowsTheList() {
+        for target: MailboxSelection in [.allInboxes, .flagged] {
+            let navigator = Navigator()
+            navigator.openMessage(FixtureIDs.anaMessage)
+            _ = navigator.follow(.mailbox(target))
+            #expect(!navigator.isMessageOpen, "\(target)")
+        }
+    }
+
+    @Test func leavingMailClosesTheMessage() {
+        let navigator = Navigator()
+        navigator.openMessage(FixtureIDs.anaMessage)
+        _ = navigator.follow(.mode(.calendar))
+        _ = navigator.follow(.mode(.mail))
+        #expect(!navigator.isMessageOpen)
+        #expect(navigator.selectedMessageID == FixtureIDs.anaMessage)
+    }
+
+    /// Settings over Mail and back again leaves the open message where it was.
+    @Test func backToMailFromSettingsKeepsItOpen() {
+        let navigator = Navigator()
+        navigator.openMessage(FixtureIDs.anaMessage)
+        _ = navigator.follow(.settingsPane(.appearance))
+        _ = navigator.follow(.backToMail)
+        #expect(navigator.isMessageOpen)
+    }
+
+    @Test func appearanceLaunchOpensItsPane() {
+        let navigator = Navigator()
+        #expect(navigator.applyLaunch(screen: "appearance") == .openSettings)
+        #expect(navigator.settingsPane == .appearance)
     }
 }

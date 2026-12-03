@@ -73,6 +73,19 @@ import Observation
     public var calendarNavigation: CalendarNavigation
 
     public let navigator = Navigator()
+    /// The Mail layout and any later preferences (spec section 9). In memory unless the app
+    /// passes a store, so tests never touch the real defaults.
+    public let preferences: AppPreferences
+
+    /// The Mail layout (spec section 6). Changing it closes an open message, so the new layout
+    /// starts at its list with the selection kept.
+    public var mailLayout: MailLayout {
+        get { preferences.mailLayout }
+        set {
+            preferences.mailLayout = newValue
+            navigator.closeMessage()
+        }
+    }
 
     /// The fixture set's accounts. In store mode the screens of later phases (Calendar,
     /// Subscriptions, Needs approval) still show fixture data and find its accounts here.
@@ -86,7 +99,8 @@ import Observation
 
     /// `syntheticMessageCount` extra messages go into the first account's inbox (the 100,000-row check).
     /// `now` replaces the fixture set's instant in store mode, where mail is real.
-    public init(fixtures: FixtureSet, syntheticMessageCount: Int = 0, now: Date? = nil) {
+    public init(fixtures: FixtureSet, syntheticMessageCount: Int = 0, now: Date? = nil, preferences: AppPreferences? = nil) {
+        self.preferences = preferences ?? AppPreferences(store: MemoryPreferenceStore())
         var calendar = Calendar(identifier: .gregorian)
         calendar.firstWeekday = 2
         calendar.timeZone = fixtures.timeZone

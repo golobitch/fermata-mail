@@ -13,8 +13,11 @@ struct ShortcutsSettings: View {
                 VStack(spacing: 0) {
                     ForEach(Array(Self.rows.enumerated()), id: \.element.id) { index, entry in
                         if index > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
-                        HStack {
+                        HStack(spacing: 8) {
                             Text(entry.action).font(Theme.body)
+                            if let note = entry.note {
+                                Text(note).font(Theme.label).foregroundStyle(Theme.secondary)
+                            }
                             Spacer()
                             Text(entry.display).font(.system(size: 13, design: .rounded)).foregroundStyle(Theme.secondary)
                         }
