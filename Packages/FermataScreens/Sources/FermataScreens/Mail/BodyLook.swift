@@ -245,11 +245,11 @@ nonisolated struct Painted {
         return nil
     }
 
-    /// Whether a background value draws an image: a `url()` or a gradient, outside any string.
+    /// Whether a background value may draw an image: it holds a `url()` or a gradient anywhere,
+    /// inside an `image-set()` or `-webkit-image-set()` too, as DM1's rule reads it.
     static func isImage(_ value: String) -> Bool {
-        CSS.tokens(value.lowercased()).contains { token in
-            !token.hasPrefix("\"") && !token.hasPrefix("'") && (token.hasPrefix("url(") || token.contains("gradient("))
-        }
+        let value = value.lowercased()
+        return value.contains("url(") || value.contains("gradient(")
     }
 
     /// A colour as a body's CSS gives one. `light-dark()` draws its first colour on a page with no

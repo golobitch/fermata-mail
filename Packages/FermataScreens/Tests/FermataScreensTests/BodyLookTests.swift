@@ -119,6 +119,49 @@ struct BodyLookTests {
     }
 }
 
+extension BodyLookTests {
+    /// DM5 fix round 2: the rule sorts every fixture, the four bodies the re-review found, and
+    /// `image-set()` in its forms as DM1's rule did, probed at 4554fba. A background holding a
+    /// `url()` or a gradient anywhere, in an `image-set()` too, is an image.
+    @Test func looksAreDM1s() throws {
+        let fixtures: [String: BodyLook] = [
+            "apple-mail": .darkened, "coloured-link": .darkened, "gmail-reply": .darkened, "highlight": .darkened,
+            "hostile-dark-box": .darkened, "hostile-near-white": .darkened, "media-prefers-dark": .ownDark,
+            "meta-color-scheme": .ownDark, "near-line-grey": .ownColours(.backgroundColour), "near-white-body": .darkened,
+            "newsletter-table-bgcolor": .ownColours(.backgroundColour), "outlook-desktop": .darkened, "outlook-web": .darkened,
+            "outlook-web-new": .darkened, "receipt-background-image": .ownColours(.backgroundImage),
+            "style-block-hero": .ownColours(.styleRule), "supported-color-schemes": .ownDark,
+            "fixture-set-newsletter": .ownColours(.backgroundColour), "fixture-set-plain-email": .darkened,
+        ]
+        #expect(Set(try BodyFixtures.allNames()) == Set(fixtures.keys))
+        for (name, look) in fixtures {
+            #expect(try BodyFixtures.look(name) == look, "\(name)")
+        }
+        let image = "url(data:image/png;base64,AAAA)"
+        let bodies: [(String, BodyLook)] = [
+            (#"<div style="background:#fff &#00000059;background-image:\#(image)">t</div>"#, .ownColours(.backgroundImage)),
+            (#"<div style="background:#fff &foo;background-image:\#(image)">t</div>"#, .ownColours(.backgroundImage)),
+            (#"<td style="background:#ffffff -webkit-image-set(\#(image) 1x)">t</td>"#, .ownColours(.backgroundImage)),
+            (#"<div style="background-color:#fff;background-image:image-set(\#(image) 1x)">t</div>"#, .ownColours(.backgroundImage)),
+            (#"<div style="background-image:image-set(\#(image) 1x)">t</div>"#, .ownColours(.backgroundImage)),
+            (#"<div style="background-image:-webkit-image-set(\#(image) 1x, url(data:image/png;base64,BBBB) 2x)">t</div>"#,
+             .ownColours(.backgroundImage)),
+            (#"<table style="background:-webkit-image-set(\#(image) 1x) #fff"><tr><td>t</td></tr></table>"#, .ownColours(.backgroundImage)),
+            (#"<div style="background:#fff image-set(\#(image) 1x, url(data:image/png;base64,BBBB) 2x) no-repeat">t</div>"#,
+             .ownColours(.backgroundImage)),
+            (#"<style>.hero{background-image:image-set(\#(image) 1x)}</style><div class="hero">t</div>"#, .ownColours(.styleRule)),
+            (#"<style>td{background:-webkit-image-set(\#(image) 1x)}</style><table><tr><td>t</td></tr></table>"#, .ownColours(.styleRule)),
+            (#"<div style="background-image:image-set('data:image/png;base64,AAAA' 1x)">t</div>"#, .darkened),
+            (#"<div style="background:#fff &ampx;background-image:\#(image)">t</div>"#, .ownColours(.backgroundImage)),
+            (#"<div style="background:#fff &#0000000059;background-image:\#(image)">t</div>"#, .ownColours(.backgroundImage)),
+            (#"<div style="background:#fff &#x000003B;background-image:\#(image)">t</div>"#, .ownColours(.backgroundImage)),
+        ]
+        for (raw, look) in bodies {
+            #expect(BodyLookRule.look(ofSanitisedHTML: HTMLSanitizer.sanitize(raw)) == look, "\(raw)")
+        }
+    }
+}
+
 /// The invented message bodies in Fixtures/Bodies, and the two the fixture set holds for dark mode.
 nonisolated enum BodyFixtures {
     /// The fixture set's plain email from a person and its newsletter (mail.json), by name.
