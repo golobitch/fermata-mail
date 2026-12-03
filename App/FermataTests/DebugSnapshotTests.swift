@@ -25,33 +25,56 @@ struct DebugSnapshotTests {
     /// never shows, as when a snapshot launch opens behind another app's window, WebKit lets the
     /// painting go, and the take would have the body blank (DM7: every message body, in every set).
     /// The red here is a box the page paints, not the page's background, which stays.
-    @Test func webViewContentIsInTheImage() async throws {
+    ///
+    /// Final review, M5: when WebKit lets go is its own timing. So the take is tried from a window
+    /// ordered in, off every screen, whose painting WebKit holds, and from one never shown, after
+    /// waiting up to 15 s for WebKit to let its painting go. Held or let go, the take has the page.
+    @Test(arguments: Painting.allCases)
+    func webViewContentIsInTheImage(_ painting: Painting) async throws {
         let frame = NSRect(x: 0, y: 0, width: 400, height: 300)
         let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
         let content = NSView(frame: frame)
         window.contentView = content
         let webView = WKWebView(frame: NSRect(x: 100, y: 50, width: 200, height: 150))
         content.addSubview(webView)
+        if painting == .held {
+            window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+            window.orderFrontRegardless()
+        }
+        defer { window.orderOut(nil) }
         webView.loadHTMLString("<body style=\"margin:0\"><div style=\"height:150px;background:#FF0000\"></div></body>", baseURL: nil)
         let deadline = ContinuousClock.now + .seconds(10)
         while webView.isLoading, ContinuousClock.now < deadline { try await Task.sleep(for: .milliseconds(50)) }
         let isRed = { (colour: NSColor) in colour.redComponent > 0.8 && colour.greenComponent < 0.3 && colour.blueComponent < 0.3 }
         let centre = { (image: NSBitmapImageRep) in image.colorAt(x: image.pixelsWide / 2, y: image.pixelsHigh / 2)?.usingColorSpace(.sRGB) }
-        let letGo = ContinuousClock.now + .seconds(15)
-        while ContinuousClock.now < letGo, let painted = Self.cached(content).flatMap(centre), isRed(painted) {
-            try await Task.sleep(for: .milliseconds(250))
+        let isPainted = { Self.cached(content).flatMap(centre).map(isRed) == true }
+        switch painting {
+        case .held:
+            let painted = ContinuousClock.now + .seconds(10)
+            while ContinuousClock.now < painted, !isPainted() { try await Task.sleep(for: .milliseconds(50)) }
+        case .letGo:
+            let letGo = ContinuousClock.now + .seconds(15)
+            while ContinuousClock.now < letGo, isPainted() { try await Task.sleep(for: .milliseconds(250)) }
         }
-        try #require(Self.cached(content).flatMap(centre).map(isRed) == false, "WebKit has let the painting go")
+        let held = isPainted()
 
         let image = try #require(await DebugSnapshot.image(of: window))
 
         // The web view's centre is the page's red, give or take the display's colour space; a
         // point of the window outside it is not.
         let inside = try #require(centre(image))
-        #expect(isRed(inside))
+        #expect(isRed(inside), held ? "WebKit held the painting" : "WebKit had let the painting go")
         let outside = try #require(image.colorAt(x: 10, y: 10)?.usingColorSpace(.sRGB))
         #expect(!isRed(outside))
         #expect(webView.subviews.allSatisfy { !($0 is NSImageView) }, "the web view is left as it was")
+    }
+
+    /// How the web view's painting stands when the window is taken.
+    enum Painting: CaseIterable {
+        /// The window is ordered in, off every screen, and taken once WebKit has painted the page.
+        case held
+        /// The window is never shown, and taken once WebKit lets go, or after 15 s.
+        case letGo
     }
 
     /// The view as `cacheDisplay` alone takes it.
