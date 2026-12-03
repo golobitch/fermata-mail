@@ -40,8 +40,9 @@ struct SendDeskTests {
     }
 
     static func send(_ stage: WaitingSend.Stage, subject: String = "Re: Q1 roadmap review",
-                     to recipient: String = "Ana Novak") -> WaitingSend {
-        WaitingSend(id: UUID(), draftID: UUID(), accountID: FixtureIDs.work, subject: subject, firstRecipient: recipient, stage: stage)
+                     to recipient: String = "Ana Novak", tried: Bool = false) -> WaitingSend {
+        WaitingSend(id: UUID(), draftID: UUID(), accountID: FixtureIDs.work, subject: subject, firstRecipient: recipient, stage: stage,
+                    tried: tried)
     }
 
     static func counting(_ seconds: TimeInterval, subject: String = "Re: Q1 roadmap review", to recipient: String = "Ana Novak") -> WaitingSend {
@@ -146,7 +147,7 @@ struct SendDeskTests {
     /// unless the runner is sending it.
     @Test func editOnATriedSend() {
         let ledger = FakeLedger()
-        let stalled = Self.send(.stalled, subject: "Re: Invoice 2026-118", to: "Eva Petek")
+        let stalled = Self.send(.stalled, subject: "Re: Invoice 2026-118", to: "Eva Petek", tried: true)
         let desk = Self.desk([stalled], ledger: ledger)
 
         #expect(desk.undo(stalled.id) == .nothingWaiting)
@@ -163,6 +164,45 @@ struct SendDeskTests {
         #expect(ledger.retriesWithdrawn == [stalled.id, stalled.id])
         #expect(ledger.withdrawn.isEmpty, "never the plain withdrawal")
         #expect(ledger.savedToDrafts.isEmpty)
+    }
+
+    /// Owner's answer 4: a tried send that the runner is trying again at this moment is being
+    /// sent; a first try the runner has was already sent.
+    @Test func editWhileTheRunnerTriesAgain() {
+        let ledger = FakeLedger()
+        let retrying = Self.send(.sending, subject: "Re: Invoice 2026-118", to: "Eva Petek", tried: true)
+        let first = Self.send(.sending)
+        let desk = Self.desk([retrying, first], ledger: ledger)
+        ledger.retryWithdrawal = .started
+        ledger.withdrawal = .started
+
+        #expect(desk.edit(retrying.id) == .alreadySent(subject: "Re: Invoice 2026-118"))
+        #expect(desk.line == "“Re: Invoice 2026-118” is being sent.")
+        #expect(ledger.retriesWithdrawn == [retrying.id], "the retry, not the plain withdrawal")
+        #expect(desk.undo(retrying.id) == .nothingWaiting, "no Undo for a tried send")
+
+        #expect(desk.edit(first.id) == .alreadySent(subject: "Re: Q1 roadmap review"))
+        #expect(desk.line == "“Re: Q1 roadmap review” was already sent.")
+        #expect(ledger.withdrawn == [first.id])
+    }
+
+    /// A ledger that can't decide (no such row, or a database error) leaves the send listed:
+    /// the next snapshot says what happened, and nothing claims it was taken back.
+    @Test func undecidedLeavesTheSendListed() {
+        let ledger = FakeLedger()
+        ledger.withdrawal = .missing
+        ledger.retryWithdrawal = .missing
+        let send = Self.counting(28), stalled = Self.send(.stalled, tried: true)
+        let desk = Self.desk([send, stalled], ledger: ledger)
+
+        #expect(desk.undo(send.id) == .nothingWaiting)
+        #expect(desk.edit(send.id) == .nothingWaiting)
+        #expect(desk.edit(stalled.id) == .nothingWaiting)
+
+        #expect(desk.sends == [send, stalled])
+        #expect(desk.line == nil, "no “Back in Drafts”")
+        #expect(ledger.savedToDrafts.isEmpty)
+        #expect(desk.banner(at: Self.t0, outboxOpen: false)?.sendID == send.id, "the banner stays")
     }
 
     /// Call 8: "Sending…" until the runner is done, then who it went to.
@@ -215,7 +255,8 @@ struct SendDeskTests {
     @Test func sendAllNowHurriesWhatHasNotBegun() {
         let ledger = FakeLedger()
         let counting = Self.counting(28), due = Self.send(.due)
-        let desk = Self.desk([counting, due, Self.send(.stalled), Self.send(.sending), Self.send(.failed(reason: "Refused."))],
+        let desk = Self.desk([counting, due, Self.send(.stalled, tried: true), Self.send(.sending),
+                              Self.send(.failed(reason: "Refused."))],
                              ledger: ledger)
 
         desk.sendAllNow(at: Self.t0)
@@ -223,26 +264,34 @@ struct SendDeskTests {
         #expect(ledger.hurried == [counting.id, due.id])
     }
 
-    /// Call 9: Undo Send acts on the Outbox's selection while it is open, else on the banner's send.
+    /// Call 9: Undo Send acts on the Outbox's selection while it is open, else on the banner's
+    /// send. It never cancels a send the person can't see.
     @Test func undoSendTarget() {
-        let first = Self.counting(28), second = Self.counting(55), stalled = Self.send(.stalled)
+        let first = Self.counting(28), second = Self.counting(55), stalled = Self.send(.stalled, tried: true)
         let desk = Self.desk([first, second, stalled])
 
-        #expect(desk.undoSendTarget(selectedInOutbox: second.id, at: Self.t0) == second.id)
-        #expect(desk.undoSendTarget(selectedInOutbox: nil, at: Self.t0) == first.id)
-        #expect(desk.undoSendTarget(selectedInOutbox: stalled.id, at: Self.t0) == nil, "no Undo for a tried send")
-        #expect(desk.undoSendTarget(selectedInOutbox: nil, at: Self.t0.addingTimeInterval(60)) == nil, "no banner")
+        #expect(desk.undoSendTarget(outboxOpen: true, selectedInOutbox: second.id, at: Self.t0) == second.id, "the selection")
+        #expect(desk.undoSendTarget(outboxOpen: true, selectedInOutbox: stalled.id, at: Self.t0) == nil, "no Undo for a tried send")
+        #expect(desk.undoSendTarget(outboxOpen: true, selectedInOutbox: nil, at: Self.t0) == nil, "the banner is hidden")
+
+        #expect(desk.undoSendTarget(outboxOpen: false, selectedInOutbox: nil, at: Self.t0) == first.id, "the banner's send")
+        #expect(desk.undoSendTarget(outboxOpen: false, selectedInOutbox: second.id, at: Self.t0) == first.id,
+                "a selection kept from the Outbox isn't on screen")
+        #expect(desk.undoSendTarget(outboxOpen: false, selectedInOutbox: nil, at: Self.t0.addingTimeInterval(60)) == nil, "no banner")
     }
 
     // MARK: The list
 
     /// R3: a send's stage, from the outbox row.
     @Test func stageFollowsTheSend() throws {
-        func stage(_ state: OutboxAction.State, notBefore: Date?, attempts: Int = 0) -> WaitingSend.Stage? {
+        func listed(_ state: OutboxAction.State, notBefore: Date?, attempts: Int = 0) -> WaitingSend? {
             let action = OutboxAction(id: UUID(), accountID: FixtureIDs.work, kind: .send(draftID: UUID()), origin: .user,
                                       needsApproval: false, approvedAt: nil, state: state, createdAt: Self.t0, modifiedAt: Self.t0,
                                       notBefore: notBefore, attempts: attempts)
-            return WaitingSend(action, subject: "", recipients: [], at: Self.t0)?.stage
+            return WaitingSend(action, subject: "", recipients: [], at: Self.t0)
+        }
+        func stage(_ state: OutboxAction.State, notBefore: Date?, attempts: Int = 0) -> WaitingSend.Stage? {
+            listed(state, notBefore: notBefore, attempts: attempts)?.stage
         }
         let later = Self.t0.addingTimeInterval(10)
 
@@ -253,6 +302,9 @@ struct SendDeskTests {
         #expect(stage(.queued, notBefore: later, attempts: 1) == .stalled)
         #expect(stage(.failed(reason: "Refused."), notBefore: nil, attempts: 1) == .failed(reason: "Refused."))
         #expect(stage(.done, notBefore: nil) == nil)
+        #expect(listed(.running, notBefore: nil, attempts: 1)?.tried == true, "the runner is trying it again")
+        #expect(listed(.running, notBefore: nil)?.tried == false, "its first try")
+        #expect(listed(.queued, notBefore: later)?.tried == false)
 
         let send = Self.counting(10)
         #expect(send.stage(at: Self.t0.addingTimeInterval(9)) == .counting(until: later))
@@ -330,7 +382,10 @@ struct SendDeskTests {
         let setup = try StoreDesk()
         #expect(try setup.compose().send())
         let first = try #require(try setup.sends().first)
-        guard case .send(let draftID) = first.kind else { return }
+        guard case .send(let draftID) = first.kind else {
+            Issue.record("expected a send, got \(first.kind)")
+            return
+        }
         try setup.show(at: first.createdAt)
         setup.model.preferences.sendDelay = .thirtySeconds
 
@@ -407,7 +462,10 @@ struct SendDeskTests {
         let setup = try StoreDesk()
         #expect(try setup.compose().send())
         let send = try #require(try setup.sends().first)
-        guard case .send(let draftID) = send.kind else { return }
+        guard case .send(let draftID) = send.kind else {
+            Issue.record("expected a send, got \(send.kind)")
+            return
+        }
         try setup.show(at: send.createdAt)
 
         #expect(setup.desk.undo(send.id) == .backInDrafts)
@@ -415,6 +473,25 @@ struct SendDeskTests {
         #expect(try setup.store.outbox(account: setup.account.id).map(\.kind) == [.saveDraft(draftID: draftID)])
         #expect(try setup.store.draft(draftID) != nil)
         #expect(setup.desk.undo(send.id) == .nothingWaiting, "gone from the list")
+    }
+
+    /// The store refuses a second live send for a draft. Compose then stays open and says so,
+    /// rather than closing as if the message had gone.
+    @Test func refusedSendKeepsComposeOpen() throws {
+        let setup = try StoreDesk()
+        let compose = try setup.compose()
+        #expect(compose.send())
+        let waiting = try #require(try setup.sends().first)
+        let draftID = try #require(compose.draftID)
+        let again = try setup.reopen(draftID)
+
+        #expect(!again.send())
+
+        #expect(again.sendProblem == "Couldn't send this message. It may already be waiting in the Outbox.")
+        #expect(try setup.sends().map(\.id) == [waiting.id], "still one send")
+        again.close()
+        #expect(try setup.store.outbox(account: setup.account.id).last?.kind == .saveDraft(draftID: draftID),
+                "the window is still open: closing it saves the draft")
     }
 
     @Test func storeSendNowMakesItDue() throws {

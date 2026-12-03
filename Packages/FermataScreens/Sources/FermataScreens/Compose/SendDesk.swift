@@ -28,15 +28,19 @@ public nonisolated struct WaitingSend: Identifiable, Equatable, Sendable {
     public let firstRecipient: String
     /// The stage when the list was made; `stage(at:)` for a later time.
     public let stage: Stage
+    /// Tried at least once before: an earlier try may have reached the server, so it has no
+    /// Undo, and Edit takes back only the retry (owner's answer 4). A stalled send always has.
+    public let tried: Bool
 
     public init(id: OutboxAction.ID, draftID: Draft.ID, accountID: Account.ID, subject: String, firstRecipient: String,
-                stage: Stage) {
+                stage: Stage, tried: Bool = false) {
         self.id = id
         self.draftID = draftID
         self.accountID = accountID
         self.subject = subject
         self.firstRecipient = firstRecipient
         self.stage = stage
+        self.tried = tried || stage == .stalled
     }
 
     /// The stage at `now`: a count that has run out is due.
@@ -67,7 +71,7 @@ public nonisolated struct WaitingSend: Identifiable, Equatable, Sendable {
         }
         let first = recipients.first.map { recipient in recipient.name.flatMap { $0.isEmpty ? nil : $0 } ?? recipient.address }
         self.init(id: action.id, draftID: draftID, accountID: action.accountID, subject: subject.isEmpty ? "(No subject)" : subject,
-                  firstRecipient: first ?? "", stage: stage)
+                  firstRecipient: first ?? "", stage: stage, tried: action.attempts > 0)
     }
 
     /// Store mode: the snapshot's waiting sends, then its failed ones, whose drafts `draft` reads.
@@ -189,28 +193,30 @@ public protocol SendLedger: AnyObject {
         return "\(seconds / 60):\(rest < 10 ? "0" : "")\(rest)"
     }
 
-    /// Undo Send (plan call 9): the Outbox's selection while it is open (pass `nil` otherwise),
-    /// else the banner's send.
-    public func undoSendTarget(selectedInOutbox: OutboxAction.ID?, at now: Date) -> OutboxAction.ID? {
-        guard let selected = selectedInOutbox else { return banner(at: now, outboxOpen: false)?.sendID }
-        return send(selected)?.isWaiting(at: now) == true ? selected : nil
+    /// Undo Send (plan call 9). With the Outbox open, its selected send if Undo applies to it,
+    /// else nothing; with it closed, the banner's send. It never cancels a send that isn't on screen.
+    public func undoSendTarget(outboxOpen: Bool, selectedInOutbox: OutboxAction.ID?, at now: Date) -> OutboxAction.ID? {
+        guard outboxOpen else { return banner(at: now, outboxOpen: false)?.sendID }
+        guard let selected = selectedInOutbox, send(selected)?.isWaiting(at: now) == true else { return nil }
+        return selected
     }
 
     // MARK: Undo, Edit and Send now
 
     /// The send goes back to Drafts if it hasn't begun to go. A send that has been tried has no
     /// Undo: an earlier try may have reached the server (owner's answer 4).
+    ///
+    /// When the ledger can't decide (no such send, or the database refused), the send stays
+    /// listed and nothing is said: the next snapshot shows what happened.
     @discardableResult
     public func undo(_ id: OutboxAction.ID) -> SendOutcome {
-        guard let send = send(id), let ledger else { return .nothingWaiting }
-        switch send.stage {
-        case .stalled, .failed: return .nothingWaiting
-        case .counting, .due, .sending: break
-        }
-        hurried[id] = nil
+        guard let send = send(id), !send.tried, let ledger else { return .nothingWaiting }
+        if case .failed = send.stage { return .nothingWaiting }
+        // Forgotten first: the fixture outbox lists its change before the ledger returns.
+        let hurriedTo = hurried.removeValue(forKey: id)
         switch ledger.withdraw(id) {
         case .withdrawn(let draftID):
-            drop(id, withdrawn: true)
+            withdrew(id)
             ledger.saveToDrafts(draftID)
             line = "Back in Drafts. Nothing was sent."
             return .backInDrafts
@@ -218,31 +224,27 @@ public protocol SendLedger: AnyObject {
             line = "“\(send.subject)” was already sent."
             return .alreadySent(subject: send.subject)
         case .missing:
-            drop(id, withdrawn: false)
+            hurried[id] = hurriedTo
             return .nothingWaiting
         }
     }
 
     /// The send is taken back and its draft is to be opened. A send that has been tried is
-    /// taken back unless the runner is sending it at that moment (owner's answer 4).
+    /// taken back unless the runner is sending it at that moment (owner's answer 4). As with
+    /// Undo, a ledger that can't decide leaves the send listed.
     public func edit(_ id: OutboxAction.ID) -> SendOutcome {
         guard let send = send(id), let ledger else { return .nothingWaiting }
-        let tried: Bool
-        switch send.stage {
-        case .failed: return .nothingWaiting
-        case .stalled: tried = true
-        case .counting, .due, .sending: tried = false
-        }
-        hurried[id] = nil
-        switch tried ? ledger.withdrawRetry(id) : ledger.withdraw(id) {
+        if case .failed = send.stage { return .nothingWaiting }
+        let hurriedTo = hurried.removeValue(forKey: id)
+        switch send.tried ? ledger.withdrawRetry(id) : ledger.withdraw(id) {
         case .withdrawn(let draftID):
-            drop(id, withdrawn: true)
+            withdrew(id)
             return .editing(draftID)
         case .started:
-            line = tried ? "“\(send.subject)” is being sent." : "“\(send.subject)” was already sent."
+            line = send.tried ? "“\(send.subject)” is being sent." : "“\(send.subject)” was already sent."
             return .alreadySent(subject: send.subject)
         case .missing:
-            drop(id, withdrawn: false)
+            hurried[id] = hurriedTo
             return .nothingWaiting
         }
     }
@@ -259,7 +261,7 @@ public protocol SendLedger: AnyObject {
         }
         if let index = sends.firstIndex(where: { $0.id == id }) {
             sends[index] = WaitingSend(id: send.id, draftID: send.draftID, accountID: send.accountID, subject: send.subject,
-                                       firstRecipient: send.firstRecipient, stage: .due)
+                                       firstRecipient: send.firstRecipient, stage: .due, tried: send.tried)
             line = "Sending…"
         }
         return .sending
@@ -278,8 +280,9 @@ public protocol SendLedger: AnyObject {
         sends.first { $0.id == id }
     }
 
-    private func drop(_ id: OutboxAction.ID, withdrawn: Bool) {
+    /// Taken back here: off the list, and kept off it until a list arrives without it.
+    private func withdrew(_ id: OutboxAction.ID) {
         sends.removeAll { $0.id == id }
-        if withdrawn { self.withdrawn.insert(id) }
+        withdrawn.insert(id)
     }
 }

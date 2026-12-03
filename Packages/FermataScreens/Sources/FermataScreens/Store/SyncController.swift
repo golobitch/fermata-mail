@@ -168,8 +168,7 @@ public final class SyncController {
     }
 
     /// Send delay: held for `delay` whole seconds, then sent; with 0 it is due at once. `nil`
-    /// when the draft already has a send waiting (plan call 2).
-    @discardableResult
+    /// when the draft already has a send waiting (plan call 2), or the database refused it.
     func send(draftID: Draft.ID, account: Account.ID, delay: Int) -> OutboxAction.ID? {
         guard let id = try? store.enqueueSend(draftID: draftID, account: account, origin: .user, needsApproval: false,
                                               at: now(), delay: delay) else { return nil }
@@ -213,7 +212,9 @@ public final class SyncController {
     }
 }
 
-/// Send delay: the store decides Undo, Edit and Send now, each in one write (plan call 15).
+/// Send delay: the store decides Undo, Edit and Send now, each in one write (plan call 15). A
+/// database that refuses the write answers `.missing`, never a withdrawal: the desk then leaves
+/// the send listed, and the screen unchanged.
 extension SyncController: SendLedger {
     public func withdraw(_ id: OutboxAction.ID) -> SendWithdrawal {
         (try? store.withdrawSend(id)) ?? .missing

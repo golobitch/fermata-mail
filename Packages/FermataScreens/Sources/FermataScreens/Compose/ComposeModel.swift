@@ -151,9 +151,13 @@ public struct AccountOption: Identifiable, Hashable {
         sendProblem = nil
         saveTask?.cancel()
         saveNow()
+        // The delay set now; a message already waiting keeps its own (spec section 14). The store
+        // refuses a second send of a draft that has one waiting: the window stays open and says so.
+        guard controller.send(draftID: draftID, account: fromAccountID, delay: model.preferences.sendDelay.rawValue) != nil else {
+            sendProblem = "Couldn't send this message. It may already be waiting in the Outbox."
+            return false
+        }
         finished = true
-        // The delay set now; a message already waiting keeps its own (spec section 14).
-        controller.send(draftID: draftID, account: fromAccountID, delay: model.preferences.sendDelay.rawValue)
         return true
     }
 
