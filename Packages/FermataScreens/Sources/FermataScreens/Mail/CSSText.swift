@@ -13,6 +13,10 @@ nonisolated struct CSSText {
         let delimits: Bool
         /// The bytes it was written as.
         let source: Range<Int>
+        /// A comment, read as a space where it separates tokens; a selector reads it as nothing.
+        var isComment = false
+        /// An escape: a character of a name, whatever it is.
+        var isEscape = false
     }
 
     let characters: [Character]
@@ -121,14 +125,23 @@ nonisolated struct CSSText {
     func rules(_ rule: (_ selectors: String, _ block: Range<Int>) -> Void, condition: (String) -> Void) {
         var index = 0
         while index < characters.count {
-            readRules(&index, rule, condition)
+            readRules(&index, { selectors, _, block in rule(selectors, block) }, condition)
+        }
+    }
+
+    /// Every style rule of a sheet, found as `rules` finds them: its selectors as CSS read them,
+    /// character by character, and the bytes of its declaration block.
+    func selectorRules(_ rule: (_ selectors: ArraySlice<Character>, _ block: Range<Int>) -> Void) {
+        var index = 0
+        while index < characters.count {
+            readRules(&index, { _, selectors, block in rule(characters[selectors], block) }, { _ in })
         }
     }
 
     private static let grouping: Set<String> = ["media", "supports", "document", "-moz-document", "container", "layer", "scope"]
 
     /// Rules up to the end of the enclosing block, or of the sheet, leaving `index` after its "}".
-    private func readRules(_ index: inout Int, _ rule: (String, Range<Int>) -> Void, _ condition: (String) -> Void) {
+    private func readRules(_ index: inout Int, _ rule: (String, Range<Int>, Range<Int>) -> Void, _ condition: (String) -> Void) {
         while index < characters.count {
             let start = index
             while index < characters.count, !(characters[index].delimits && "{;}".unicodeScalars.contains(characters[index].scalar)) {
@@ -151,9 +164,10 @@ nonisolated struct CSSText {
                     skipBlock(&index)
                 }
             } else {
+                let selectors = start..<(index - 1)
                 let blockStart = characters[index - 1].source.upperBound
                 let blockEnd = skipBlock(&index) ? characters[index - 1].source.lowerBound : bytes.count
-                rule(prelude, blockStart..<max(blockStart, blockEnd))
+                rule(prelude, selectors, blockStart..<max(blockStart, blockEnd))
             }
         }
     }
@@ -193,7 +207,7 @@ nonisolated struct CSSText {
                     while index < input.count, !(input[index].scalar == "*" && next(1) == "/") { index += 1 }
                     if index >= input.count { endsClean = false }
                     index = min(index + 2, input.count)
-                    emit(" ", delimits: true, from: start)
+                    emit(" ", delimits: true, from: start, comment: true)
                 } else if scalar == "\\" {
                     escape()
                 } else if scalar == "\"" || scalar == "'" {
@@ -211,9 +225,10 @@ nonisolated struct CSSText {
             index + offset < input.count ? input[index + offset].scalar : nil
         }
 
-        private mutating func emit(_ scalar: Unicode.Scalar, delimits: Bool, from start: Int) {
+        private mutating func emit(_ scalar: Unicode.Scalar, delimits: Bool, from start: Int, comment: Bool = false, escape: Bool = false) {
             let end = max(index, start + 1)
-            output.append(Character(scalar: scalar, delimits: delimits, source: input[start].source.lowerBound..<input[min(end, input.count) - 1].source.upperBound))
+            output.append(Character(scalar: scalar, delimits: delimits, source: input[start].source.lowerBound..<input[min(end, input.count) - 1].source.upperBound,
+                                    isComment: comment, isEscape: escape))
         }
 
         private static func isNewline(_ scalar: Unicode.Scalar?) -> Bool { scalar == "\n" || scalar == "\r" || scalar == "\u{0C}" }
@@ -243,7 +258,7 @@ nonisolated struct CSSText {
             } else {
                 index += 1
             }
-            emit(scalar, delimits: false, from: start)
+            emit(scalar, delimits: false, from: start, escape: true)
         }
 
         /// A string up to its closing quote, or up to a newline, which ends it unclosed.

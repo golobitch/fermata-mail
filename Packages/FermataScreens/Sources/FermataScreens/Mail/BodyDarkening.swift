@@ -8,7 +8,8 @@ import Foundation
 /// - has black, `windowtext` and the dark greys mail programs write by default turned into `text`;
 /// - keeps the hue of any other text colour, lightened until it reads at 4.5:1;
 /// - shows links in `accentText`, unless the sender coloured them;
-/// - keeps a highlight (a background on a run of text), with the text on it left dark;
+/// - keeps a highlight (a background on a run of text), with the text on it left dark, whether
+///   a style attribute paints it or a rule of the sender's;
 /// - has its white and near-white backgrounds dropped, so no text goes light on a white box;
 /// - never has an image or a background image changed. Nothing is inverted.
 public nonisolated enum BodyDarkening {
@@ -23,16 +24,26 @@ public nonisolated enum BodyDarkening {
     /// is read as the browser reads it (`CSSText`): a declaration is changed or dropped whole, and
     /// the one CSS applies is the one read, `!important` first.
     public static func darkened(_ html: String) -> String {
-        var setsFill = false
-        SanitisedHTML.read(html, tag: { _ in }, styleSheet: { sheet in
-            CSS.read(sheet: sheet) { _, block in
-                if CSS.declarations(block).contains(where: { $0.property == Declarations.fill }) { setsFill = true }
-            } condition: { _ in }
+        // What the walk needs to know of the sheets before it starts: whether they set a text fill
+        // colour, and which of their rules keep a background (a highlight) and may pick what.
+        var sheetsSetFill = false
+        var stylesSetFill = false
+        var highlights: [LooseSelector] = []
+        SanitisedHTML.read(html, tag: { tag in
+            if tag.style.contains(where: { $0.property == Declarations.fill }) { stylesSetFill = true }
+        }, styleSheet: { sheet in
+            let text = CSSText(sheet)
+            text.selectorRules { selectors, block in
+                var declarations = Declarations(text.written(block), attribute: false)
+                if declarations.parsed.contains(where: { $0.property == Declarations.fill }) { sheetsSetFill = true }
+                if declarations.droppingNearWhiteBackground() != nil { highlights += LooseSelector.list(selectors) }
+            }
         })
-        var walk = Walk(sheetsSetFill: setsFill)
+        var walk = Walk(sheetsSetFill: sheetsSetFill, highlights: highlights)
+        let setsFill = sheetsSetFill || stylesSetFill
         return SanitisedHTML.rewrite(html, tag: { walk.start($0, source: $1) }, endTag: { walk.end($0) },
                                      styleSheet: { sheet in
-            let rewritten = CSS.rewriting(sheet: sheet, block: rewrittenRule)
+            let rewritten = CSS.rewriting(sheet: sheet) { rewrittenRule($0, fillIsSet: setsFill) }
             return rewritten == sheet ? nil : rewritten
         })
     }
@@ -90,41 +101,73 @@ public nonisolated enum BodyDarkening {
         own.alpha < 1 || shown != written(own)
     }
 
-    /// One rule of a sender's style sheet. Its selector is not matched to the page, so a colour is
-    /// made to read on the rule's own background if it keeps one, else on the page; a text fill
-    /// colour, which paints over the colour, the same way. A rule that keeps a background (a
-    /// highlight, in a darkened email) and sets no colour is given one that reads on it, the text
-    /// left dark as in light where it can be.
-    private static func rewrittenRule(_ block: String) -> String? {
+    /// One rule of a sender's style sheet. A colour is made to read on the page; a text fill
+    /// colour, which paints over the colour, the same way.
+    ///
+    /// A rule that keeps a background paints a highlight, in a darkened email, wherever it applies.
+    /// Its colour is made to read on that background, or it is given one, the text left dark as in
+    /// light where it can be, and the colour is made important, so it wins over the colours the
+    /// walk writes for the page in the styles of the elements the rule may pick (`Walk`). Its text
+    /// fill colour, if it sets one or anything does (`fillIsSet`), is made to read or follows the
+    /// colour, important too. A transparent colour, text the sender hid, stays as written.
+    private static func rewrittenRule(_ block: String, fillIsSet: Bool) -> String? {
         var declarations = Declarations(block, attribute: false)
-        let background = declarations.droppingNearWhiteBackground()
-        for property in Declarations.textColours {
-            guard let own = declarations.colour(property), own.alpha > 0 else { continue }
-            let shown = background.map { readable(own, on: $0) } ?? onPage(own)
-            if replaces(own, with: shown) { declarations.set(property, shown.cssHex, important: declarations.isImportant(property)) }
+        guard let background = declarations.droppingNearWhiteBackground() else {
+            for property in Declarations.textColours {
+                guard let own = declarations.colour(property), own.alpha > 0 else { continue }
+                let shown = onPage(own)
+                if replaces(own, with: shown) { declarations.set(property, shown.cssHex, important: declarations.isImportant(property)) }
+            }
+            return declarations.isChanged ? declarations.text : nil
         }
-        if let background, declarations.colour("color") == nil {
-            declarations.set("color", readable(PaletteColour.text.light, on: background).cssHex, important: false)
+        let colour = declarations.colour("color")
+        if colour?.alpha != 0 {
+            declarations.set("color", readable(colour ?? PaletteColour.text.light, on: background).cssHex, important: true)
+        }
+        let fill = declarations.colour(Declarations.fill)
+        if let fill, fill.alpha > 0 {
+            declarations.set(Declarations.fill, readable(fill, on: background).cssHex, important: true)
+        } else if fill == nil, fillIsSet || declarations.sets(Declarations.fill) {
+            declarations.set(Declarations.fill, "currentcolor", important: true)
         }
         return declarations.isChanged ? declarations.text : nil
     }
 
     /// The elements open at each tag, so the text on a highlight is known for what it is.
+    ///
+    /// A highlight a style attribute paints (or `bgcolor`, or a `mark`) is certain: the text on it
+    /// gets important colours that read on it. One a sender's rule paints may or may not apply,
+    /// since the rule's selector isn't matched to the page as the browser matches it. So an
+    /// element the rule may pick (`LooseSelector`) keeps, in its style, a colour for where the
+    /// rule doesn't apply that the rule's important colour beats where it does
+    /// (`rewrittenRule`), and every element inside it follows its colour, `inherit !important`:
+    /// the text reads either way.
     private struct Walk {
         struct Open {
             let name: String
-            /// What the text inside sits on when a highlight lies under it, made opaque; nil on the page.
+            let element: LooseSelector.Element
+            /// What the text inside sits on when a highlight lies under it, made opaque; nil on the
+            /// page. Under a rule's highlight, what it sits on where the rule doesn't apply.
             let highlight: RGBA?
             /// The colour the text inside had in light, its own or inherited: what text on a
             /// highlight keeps, as far as it reads.
             let lightColour: RGBA
             /// Whether a style here or above sets a text fill colour, which paints over the colour.
             let fills: Bool
+            /// Whether a rule's highlight may lie under the text inside.
+            let underRule: Bool
         }
 
         /// Whether a sender's rule sets a text fill colour, which may pick any element.
         let sheetsSetFill: Bool
+        /// The selectors of the sender's rules that keep a background.
+        let highlights: [LooseSelector]
         private var open: [Open] = []
+
+        init(sheetsSetFill: Bool, highlights: [LooseSelector]) {
+            self.sheetsSetFill = sheetsSetFill
+            self.highlights = highlights
+        }
 
         /// The start tag rewritten, or nil to keep it as written. Only its colour attributes change:
         /// `style`, `bgcolor`, and `font`'s `color` and `body`'s `text`. Its name and every other
@@ -135,6 +178,7 @@ public nonisolated enum BodyDarkening {
             let parent = open.last
             let attributes = SanitisedHTML.attributes(ofStartTag: source)
             var style = Declarations(attributes.first { $0.name == "style" }?.value ?? "", attribute: true)
+            let element = LooseSelector.Element(name: tag.name, classes: tag["class"], id: tag["id"])
 
             // A white background goes, `bgcolor` with it, since a style's would have hidden it. What
             // still paints is a highlight.
@@ -146,12 +190,24 @@ public nonisolated enum BodyDarkening {
                 paints = Painted(style.parsed).colour
             }
             var highlight = parent?.highlight
+            var paintsHere = false
             if let colour = paints, colour.alpha > 0 {
                 highlight = colour.flattened(onto: highlight ?? page)
+                paintsHere = true
             } else if tag.name == "mark", paints == nil {
                 // WebKit draws a mark on yellow, CSS's Mark.
                 highlight = Self.markBackground.flattened(onto: highlight ?? page)
+                paintsHere = true
             }
+
+            // A rule that keeps a background may pick it. The rule's background shows unless the
+            // style sets one, over `bgcolor` and a mark's; the rule's colour wins unless the style's
+            // is important.
+            let picked = !Self.void.contains(tag.name)
+                && highlights.contains { $0.mayPick(element, inside: open.map(\.element)) }
+            let styleSetsBackground = Painted(style.parsed).setsColour
+            let underRuleHere = picked && !styleSetsBackground
+            let inRule = parent?.underRule == true
 
             // A colour attribute counts where the style sets none, as in CSS.
             let colourAttribute = style.colour == nil ? ["font": "color", "body": "text"][tag.name] : nil
@@ -160,25 +216,61 @@ public nonisolated enum BodyDarkening {
             let lightColour = own ?? parent?.lightColour ?? PaletteColour.text.light
             let ownFill = style.colour(Declarations.fill).flatMap { $0.alpha > 0 ? $0 : nil }
             let fills = style.colour(Declarations.fill) != nil || parent?.fills == true
+            let followsFill = ownFill != nil || parent?.fills == true || sheetsSetFill
 
             // On a highlight every element's colour is set in its style, over any rule of the
             // sender's: its own colour or the one it had in light, made to read on the highlight,
             // or else whatever it inherits. A text fill colour is made to read there too, or told to
             // follow the colour. Elements with no content hold no text.
             var shown: RGBA?
+            var underRule = false
             if !Self.void.contains(tag.name) {
-                if let highlight {
+                if underRuleHere {
+                    // A rule's highlight, where it applies; else what lies under it. The colour for
+                    // there is not important, so the rule's wins where it applies.
+                    underRule = true
+                    if let highlight, paintsHere || !inRule {
+                        if let own {
+                            shown = readable(own, on: highlight)
+                        } else if highlight != parent?.highlight {
+                            shown = readable(lightColour, on: highlight)
+                        }
+                        style.set("color", shown?.cssHex ?? "inherit", important: false)
+                        setFill(&style, ownFill.map { readable($0, on: highlight) }, follows: followsFill, important: false)
+                    } else if inRule {
+                        style.set("color", "inherit", important: false)
+                        setFill(&style, nil, follows: followsFill, important: false)
+                    } else {
+                        if let own {
+                            shown = onPage(own)
+                            if style.colour != nil, replaces(own, with: shown!) || style.isImportant("color") {
+                                style.set("color", shown!.cssHex, important: false)
+                            }
+                        }
+                        if let ownFill, case let fill = onPage(ownFill), replaces(ownFill, with: fill) || style.isImportant(Declarations.fill) {
+                            style.set(Declarations.fill, fill.cssHex, important: false)
+                        }
+                    }
+                } else if inRule, !paintsHere {
+                    // Inside a rule's highlight, or in a style that hides the rule's background
+                    // while its colour still applies: the colour of the element outside.
+                    underRule = true
+                    style.set("color", "inherit", important: true)
+                    setFill(&style, nil, follows: followsFill, important: true)
+                } else if let highlight {
                     if let own {
                         shown = readable(own, on: highlight)
                     } else if highlight != parent?.highlight {
                         shown = readable(lightColour, on: highlight)
                     }
                     style.set("color", shown?.cssHex ?? "inherit", important: true)
-                    if let ownFill {
-                        style.set(Declarations.fill, readable(ownFill, on: highlight).cssHex, important: true)
-                    } else if parent?.fills == true || sheetsSetFill {
-                        style.set(Declarations.fill, "currentcolor", important: true)
-                    }
+                    setFill(&style, ownFill.map { readable($0, on: highlight) }, follows: followsFill, important: true)
+                } else if picked {
+                    // On the page, in a style that hides the rule's background: its colour wins
+                    // over the rule's.
+                    shown = own.map(onPage)
+                    style.set("color", shown?.cssHex ?? "inherit", important: true)
+                    setFill(&style, ownFill.map(onPage), follows: followsFill, important: true)
                 } else {
                     if let own {
                         shown = onPage(own)
@@ -190,7 +282,8 @@ public nonisolated enum BodyDarkening {
                         style.set(Declarations.fill, fill.cssHex, important: style.isImportant(Declarations.fill))
                     }
                 }
-                open.append(Open(name: tag.name, highlight: highlight, lightColour: lightColour, fills: fills))
+                open.append(Open(name: tag.name, element: element, highlight: highlight, lightColour: lightColour, fills: fills,
+                                 underRule: underRule))
             }
 
             guard Self.isRewritable(tag.name), dropsBgcolor || style.isChanged || (attributeColour != nil && shown != nil) else {
@@ -208,6 +301,16 @@ public nonisolated enum BodyDarkening {
             }
             let rewritten = SanitisedHTML.editing(source, edits)
             return rewritten == source ? nil : rewritten
+        }
+
+        /// The text fill colour set to `colour`; or, where the element sets one or may inherit or
+        /// be given one (`follows`), told to follow the colour.
+        private func setFill(_ style: inout Declarations, _ colour: RGBA?, follows: Bool, important: Bool) {
+            if let colour {
+                style.set(Declarations.fill, colour.cssHex, important: important)
+            } else if follows {
+                style.set(Declarations.fill, "currentcolor", important: important)
+            }
         }
 
         /// A name of plain ASCII letters, digits, "-" and ":", starting with a letter, that the
@@ -282,6 +385,8 @@ private nonisolated struct Declarations {
     var colour: RGBA? { colour("color") }
 
     func isImportant(_ property: String) -> Bool { CSS.winning(property, in: parsed)?.important ?? false }
+
+    func sets(_ property: String) -> Bool { parsed.contains { $0.property == property } }
 
     /// `property` set to `value` in place of the declaration CSS applies, the others of that
     /// property gone; or added.

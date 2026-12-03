@@ -112,7 +112,8 @@ struct BodyDarkeningTests {
     }
 
     /// A sender's style sheet is darkened rule by rule, in place: its comments, at-rules and spacing
-    /// stay. A rule that keeps a background and sets no colour gets one that reads on it.
+    /// stay. A rule that keeps a background gets a colour that reads on it, pinned, so it wins
+    /// wherever the rule applies (I1).
     @Test func styleSheetRulesAreRewrittenInPlace() throws {
         let link = BodyDarkening.readable(try #require(RGBA(css: "#1155CC")), on: page).cssHex
         let tag = BodyDarkening.readable(PaletteColour.text.light, on: try #require(RGBA(css: "#FFF59D"))).cssHex
@@ -121,7 +122,7 @@ struct BodyDarkeningTests {
             @font-face{font-family:Brand} a:link{color:#1155CC !important} span.tag{background:#FFF59D}</style><p class="note">Hi</p>
             """) == """
             <style>/* brand */ p.note{color:\(text.cssHex); margin:0} @media (max-width:600px){ .card{padding:4px} } \
-            @font-face{font-family:Brand} a:link{color:\(link) !important} span.tag{background:#FFF59D;color:\(tag)}</style><p class="note">Hi</p>
+            @font-face{font-family:Brand} a:link{color:\(link) !important} span.tag{background:#FFF59D;color:\(tag) !important}</style><p class="note">Hi</p>
             """)
     }
 
@@ -132,7 +133,7 @@ struct BodyDarkeningTests {
         let darkened = try BodyFixtures.allNames().filter { try BodyFixtures.look($0) == .darkened }
         #expect(Set(["hostile-dark-box", "hostile-near-white", "fixture-set-plain-email", "gmail-reply", "outlook-desktop"])
             .isSubset(of: darkened))
-        let bodies = try darkened.map { ($0, try BodyFixtures.stored($0)) } + Self.hostileColours.map { ($0, $0) }
+        let bodies = try darkened.map { ($0, try BodyFixtures.stored($0)) } + (Self.hostileColours + Self.hostileHighlights).map { ($0, $0) }
         for (name, html) in bodies {
             #expect(BodyLookRule.look(ofSanitisedHTML: html) == .darkened, "\(name)")
             let check = TextContrastCheck(darkenedBody: BodyDarkening.darkened(html))
@@ -162,6 +163,77 @@ struct BodyDarkeningTests {
         #"<style>p.note{-webkit-text-fill-color:#111}</style><p class="note">Minutes attached.</p>"#,
         #"<style>p.note{color:light-dark(#111,#EEE)}</style><p class="note">Minutes attached.</p>"#,
     ]
+
+    /// I1: invented bodies with a highlight a sender's rule paints, and text inside it that sets
+    /// its own colour or is a link: the review's pale orange, a dark navy tag, a highlight on hover,
+    /// one in a media query, one inside an inline highlight, important colours on both sides, a
+    /// text fill colour from outside, a style that hides the rule's background, a `font` colour, a
+    /// mark the rule paints over, and one rule's highlight inside another's.
+    static let hostileHighlights = [
+        #"<style>span.hl{background:#FCE8B2}</style><p>Please <span class="hl">see <a href="https://example.test/plan">the plan</a> and <i style="color:#555">this</i></span>.</p>"#,
+        #"<style>span.tag{background:#14213D}</style><p>Due <span class="tag">on <b style="color:#1F2A44">Friday</b></span>.</p>"#,
+        #"<style>a:hover{background:yellow}</style><p>Read <a href="https://example.test/">the <b style="color:#555">plan</b></a>.</p>"#,
+        #"<style>b.x{background:#14213D}</style><p><span style="background:yellow">Bring <b class="x">the <i>form</i></b> now</span>.</p>"#,
+        #"<style>@media (min-width:1px){ span.hl{background:#FCE8B2} }</style><p>See <span class="hl">the <a href="https://example.test/">agenda</a></span>.</p>"#,
+        #"<style>span.hl{background:#FCE8B2;color:#555 !important}</style><p>See <span class="hl" style="color:#999 !important">the <u>agenda</u></span>.</p>"#,
+        #"<style>span.hl{background:#FCE8B2}</style><p style="-webkit-text-fill-color:#555">See <span class="hl">the <u>agenda</u></span>.</p>"#,
+        #"<style>span.hl{background:#FCE8B2}</style><p>See <span class="hl" style="background:transparent;color:#555">the <u>agenda</u></span>.</p>"#,
+        ##"<style>span.hl{background:#FCE8B2}</style><p>See <span class="hl"><font color="#555">the agenda</font></span>.</p>"##,
+        #"<style>mark.x{background:#14213D}</style><p><mark class="x">Due <a href="https://example.test/">today</a></mark>.</p>"#,
+        #"<style>span.a{background:#14213D} span.b{background:#FCE8B2}</style><p><span class="a">Due <span class="b">on <a href="https://example.test/">Friday</a></span></span>.</p>"#,
+    ]
+
+    /// I1: a sender's selector is read loosely, and never says no where the browser could pick the
+    /// element: escapes and comments as CSS reads them, classes and ids in any ASCII case (a
+    /// document with no doctype), `>` as a space, a sibling's compound passed over, pseudo-classes
+    /// and attribute tests met, elements the parser adds unwritten met. A pseudo-element other than
+    /// the first line or letter picks no text of the page.
+    @Test func ruleSelectorsAreReadLoosely() {
+        func picks(_ selectors: String, _ name: String, _ classes: String? = nil, id: String? = nil,
+                   inside open: [(String, String?)] = []) -> Bool {
+            var found = false
+            CSSText(selectors + "{color:red}").selectorRules { characters, _ in
+                let element = LooseSelector.Element(name: name, classes: classes, id: id)
+                let ancestors = open.map { LooseSelector.Element(name: $0.0, classes: $0.1, id: nil) }
+                found = LooseSelector.list(characters).contains { $0.mayPick(element, inside: ancestors) }
+            }
+            return found
+        }
+        #expect(picks("span.hl", "span", "hl"))
+        #expect(picks("SPAN.HL", "span", "hl"))
+        #expect(picks("span.hl", "span", "x HL y"))
+        #expect(picks(#"sp\61 n.h\6c"#, "span", "hl"))
+        #expect(picks(#"span.a\.b"#, "span", "a.b"))
+        #expect(!picks(#"span.a\.b"#, "span", "a b"))
+        #expect(picks("span/**/.hl", "span", "hl"))
+        #expect(picks("span#Tag", "span", id: "tag"))
+        #expect(picks("a:hover", "a"))
+        #expect(picks("span[title='a, b'].hl:not(.x)", "span", "hl x"))
+        #expect(picks("p, span.hl", "span", "hl"))
+        #expect(picks("div.card > span.hl", "span", "hl", inside: [("div", "card"), ("p", nil)]))
+        #expect(!picks("div.card span.hl", "span", "hl", inside: [("div", "other")]))
+        #expect(picks("h1 + span.hl", "span", "hl", inside: [("div", nil)]))
+        #expect(picks("div.card h1 ~ span.hl", "span", "hl", inside: [("div", "card")]))
+        #expect(!picks("div.card h1 ~ span.hl", "span", "hl", inside: [("div", "other")]))
+        #expect(picks("body table tbody tr span.hl", "span", "hl", inside: [("table", nil)]))
+        #expect(picks("span.hl::first-line", "span", "hl"))
+        #expect(picks("<!-- span.hl", "span", "hl"))
+        #expect(!picks("span.hl::before", "span", "hl"))
+        #expect(!picks("span.hl:after", "span", "hl"))
+        #expect(!picks("span.hl", "b", "hl"))
+        #expect(!picks("span.hl", "span", "h"))
+    }
+
+    /// I1: a rule's highlight keeps its own colour, pinned, and the text inside follows it, links
+    /// and coloured text included, so all of it reads whether the rule applies or not.
+    @Test func ruleHighlightPinsItsColourAndTheTextInside() {
+        let html = #"<style>span.hl{background:#FCE8B2}</style><span class="hl">see <a href="https://example.test/">the plan</a> and <i style="color:#555">this</i></span>"#
+        let dark = PaletteColour.text.light.cssHex
+        #expect(BodyDarkening.darkened(html) == #"""
+            <style>span.hl{background:#FCE8B2;color:\#(dark) !important}</style><span class="hl">see \#
+            <a href="https://example.test/" style="color:inherit !important">the plan</a> and <i style="color:inherit !important">this</i></span>
+            """#)
+    }
 
     /// I2: CSS is read as WebKit read it in a dark web view (probe, DM5 fix round 1): character
     /// references in a style attribute are decoded first; comments, strings, escapes and `url()`
@@ -289,7 +361,11 @@ struct BodyDarkeningTests {
 /// - a colour comes from a style attribute, then from any rule of the sender's whose selector may
 ///   pick the element, then from a colour attribute, else it is inherited. Where a rule may pick it,
 ///   each colour such a rule sets is one the text may take, unless an inline colour wins;
-/// - a background comes from the element's style or `bgcolor`, drawn over what lies beneath.
+/// - a background comes from the element's style, else from the last rule that may pick it and
+///   paints one, else from `bgcolor`, drawn over what lies beneath. A style that sets any
+///   background hides a rule's. On a rule's background the rules that may pick the element are
+///   taken to apply, and CSS's order decides its colour and its text fill colour: an important
+///   inline one, then important rules', then the inline one, then the rules'.
 /// A rule that keeps a background must also set a colour that reads on it (`unreadableRules`).
 struct TextContrastCheck {
     struct Run {
@@ -320,6 +396,8 @@ struct TextContrastCheck {
         /// The text fill colour it sets, as written, which paints over the colour.
         let fill: String?
         let fillImportant: Bool
+        /// The background it paints.
+        let background: RGBA?
     }
 
     private enum Value: Equatable {
@@ -339,7 +417,7 @@ struct TextContrastCheck {
                 let fill = Self.winning("-webkit-text-fill-color", in: declarations)
                 rules.append(Rule(selectors: selectors.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) },
                                   colour: colour.flatMap { Self.value($0.value) }, important: colour?.important ?? false,
-                                  fill: fill?.value, fillImportant: fill?.important ?? false))
+                                  fill: fill?.value, fillImportant: fill?.important ?? false, background: Self.background(declarations)))
                 if let background = Self.background(declarations) {
                     let backdrop = background.flattened(onto: Self.page)
                     let painted = [fill, colour].compactMap { $0 }.first { $0.value.lowercased() != "currentcolor" }
@@ -389,8 +467,13 @@ struct TextContrastCheck {
         let classes = Set((attributes["class"] ?? "").split(whereSeparator: \.isWhitespace).map(String.init))
         let id = attributes["id"]
 
+        let ancestors = Array(open.dropFirst())
+        let picking = rules.filter { rule in rule.selectors.contains { selects($0, name: name, classes: classes, id: id, ancestors: ancestors) } }
+        let styleSetsBackground = style.contains { $0.property == "background" || $0.property == "background-color" }
+        let paintingRule = styleSetsBackground ? nil : picking.last(where: { $0.background != nil })
         var backdrop = parent.backdrop
-        if let background = background(style) ?? attributes["bgcolor"].flatMap({ RGBA(css: $0) ?? RGBA(css: "#" + $0) }) {
+        if let background = background(style) ?? paintingRule?.background
+            ?? attributes["bgcolor"].flatMap({ RGBA(css: $0) ?? RGBA(css: "#" + $0) }) {
             backdrop = background.flattened(onto: parent.backdrop)
         } else if name == "mark" {
             backdrop = RGBA(css: "yellow")!.flattened(onto: parent.backdrop)
@@ -403,12 +486,17 @@ struct TextContrastCheck {
             }
         }
         let inline = winning("color", in: style)
-        let ancestors = Array(open.dropFirst())
-        let picking = rules.filter { rule in rule.selectors.contains { selects($0, name: name, classes: classes, id: id, ancestors: ancestors) } }
         let matching = picking.filter { $0.colour != nil }
         let attribute = ["font": "color", "basefont": "color", "body": "text"][name].flatMap { attributes[$0] }.flatMap { RGBA(css: $0) }
+        let inlineValue = inline.flatMap { value($0.value) }
         var colours: [RGBA]
-        if let inline, let value = value(inline.value) {
+        if paintingRule != nil, let inline, inline.important, let inlineValue {
+            colours = resolved(inlineValue)
+        } else if paintingRule != nil, matching.contains(where: \.important) {
+            colours = matching.filter(\.important).flatMap { resolved($0.colour!) }
+        } else if paintingRule != nil, let inlineValue {
+            colours = resolved(inlineValue)
+        } else if let inline, let value = value(inline.value) {
             colours = resolved(value) + matching.filter { $0.important && !inline.important }.flatMap { resolved($0.colour!) }
         } else if !matching.isEmpty {
             colours = matching.flatMap { resolved($0.colour!) } + (name == "a" ? [PaletteColour.accentText.dark] : [])
@@ -434,7 +522,20 @@ struct TextContrastCheck {
         let inlineFill = winning("-webkit-text-fill-color", in: style)
         let fillRules = picking.filter { $0.fill != nil }
         let fills: [RGBA?]
-        if let inlineFill {
+        if paintingRule != nil {
+            // On a rule's background, as for the colour.
+            if let inlineFill, inlineFill.important {
+                fills = fill(inlineFill.value)
+            } else if fillRules.contains(where: \.fillImportant) {
+                fills = fillRules.filter(\.fillImportant).flatMap { fill($0.fill!) }
+            } else if let inlineFill {
+                fills = fill(inlineFill.value)
+            } else if !fillRules.isEmpty {
+                fills = fillRules.flatMap { fill($0.fill!) }
+            } else {
+                fills = parent.fills
+            }
+        } else if let inlineFill {
             fills = fill(inlineFill.value) + fillRules.filter { $0.fillImportant && !inlineFill.important }.flatMap { fill($0.fill!) }
         } else if !fillRules.isEmpty {
             fills = fillRules.flatMap { fill($0.fill!) } + parent.fills
