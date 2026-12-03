@@ -83,6 +83,28 @@ struct BodyLookTests {
         #expect(!BodyLookRule.isNearWhite(rgba(255, 255, 0)), "yellow is bright, but far from white")
         #expect(BodyLookRule.isNearWhite(rgba(0, 0, 0, 0.02)), "almost clear, so the white page shows through")
     }
+
+    /// The limits are the rule's parameters, so the body report can ask what moving one would do.
+    @Test func nearWhiteLimitsCanMove() {
+        #expect(!BodyLookRule.isNearWhite(rgba(240, 240, 240)), "luminance 0.87")
+        #expect(BodyLookRule.isNearWhite(rgba(240, 240, 240), limits: NearWhiteLimits(luminance: 0.85)))
+        #expect(!BodyLookRule.isNearWhite(rgba(244, 244, 244), limits: NearWhiteLimits(luminance: 0.95)), "luminance 0.905")
+        #expect(!BodyLookRule.isNearWhite(rgba(255, 250, 240), limits: NearWhiteLimits(chroma: 0.01)), "chroma 0.014")
+        #expect(BodyLookRule.isNearWhite(rgba(255, 244, 224), limits: NearWhiteLimits(chroma: 0.04)), "chroma 0.029")
+        #expect(NearWhiteLimits.standard == NearWhiteLimits(luminance: 0.9, chroma: 0.02))
+        #expect(NearWhiteLimits() == .standard)
+    }
+
+    /// `#F0F0F0` sits between the luminance limits 0.85 and 0.9: its colours are kept now, and
+    /// it would be darkened only if the luminance limit came down to 0.85.
+    @Test func greyBetweenTheLuminanceLimitsMovesOnlyWhenTheLimitComesDown() throws {
+        let html = try BodyFixtures.stored("near-line-grey")
+        #expect(BodyLookRule.look(ofSanitisedHTML: html) == .ownColours(.backgroundColour))
+        #expect(BodyLookRule.look(ofSanitisedHTML: html, nearWhite: NearWhiteLimits(luminance: 0.85)) == .darkened)
+        for limits in [NearWhiteLimits(luminance: 0.95), NearWhiteLimits(chroma: 0.01), NearWhiteLimits(chroma: 0.04)] {
+            #expect(BodyLookRule.look(ofSanitisedHTML: html, nearWhite: limits) == .ownColours(.backgroundColour))
+        }
+    }
 }
 
 /// The invented message bodies in Fixtures/Bodies.

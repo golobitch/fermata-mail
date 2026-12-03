@@ -19,57 +19,85 @@ public nonisolated enum OwnColoursReason: String, Sendable, CaseIterable {
     case styleRule
 }
 
+/// What counts as near-white, so a darkened email can drop it: a colour on the light page with
+/// relative luminance of at least `luminance` and OKLCH chroma under `chroma` (plan call 5). The
+/// standard limits may move once the owner has read the body report on their mail (gate 2); the
+/// report shows what moving each would do.
+public nonisolated struct NearWhiteLimits: Hashable, Sendable {
+    public var luminance: Double
+    public var chroma: Double
+
+    public init(luminance: Double = 0.9, chroma: Double = 0.02) {
+        self.luminance = luminance
+        self.chroma = chroma
+    }
+
+    /// Luminance at least 0.9, chroma under 0.02.
+    public static let standard = NearWhiteLimits()
+}
+
 /// The rule that sorts an email into one of the three looks, read from its sanitised HTML
 /// (plan call 5): its attributes, inline styles and `<style>` text. It runs no script and
 /// fetches nothing.
 public nonisolated enum BodyLookRule {
     /// A dark version of its own wins over colours of its own. Otherwise the first background
     /// on a block that is an image, or a colour that is not white or near-white, keeps the
-    /// email in its own colours. Anything else is darkened.
-    public static func look(ofSanitisedHTML html: String) -> BodyLook {
-        var reader = Reader()
+    /// email in its own colours. Anything else is darkened. `limits` say what near-white is.
+    public static func look(ofSanitisedHTML html: String, nearWhite limits: NearWhiteLimits = .standard) -> BodyLook {
+        var reader = Reader(limits: [limits])
         SanitisedHTML.read(html, tag: { reader.read($0) }, styleSheet: { reader.read(sheet: $0) })
-        return reader.look
+        return reader.looks[0]
     }
 
     /// The rule fed one document's tags and style sheets as they come, so the body report can
-    /// read a body once for both its look and its writing program.
+    /// read a body once for its look, its writing program, and its look under other limits.
     struct Reader {
+        /// What near-white is, once for each look wanted.
+        let limits: [NearWhiteLimits]
         private var ownDark = false
-        private var ownColours: OwnColoursReason?
+        /// The first background that counts under each of `limits`.
+        private var ownColours: [OwnColoursReason?]
 
-        var look: BodyLook {
-            if ownDark { return .ownDark }
-            return ownColours.map(BodyLook.ownColours) ?? .darkened
+        init(limits: [NearWhiteLimits] = [.standard]) {
+            self.limits = limits
+            ownColours = Array(repeating: nil, count: limits.count)
+        }
+
+        /// The look under each of `limits`, in their order.
+        var looks: [BodyLook] {
+            ownColours.map { reason in ownDark ? .ownDark : reason.map(BodyLook.ownColours) ?? .darkened }
         }
 
         mutating func read(_ tag: SanitisedHTML.Tag) {
             let style = tag["style"].map(CSS.declarations) ?? []
             if declaresDarkVersion(tag) || style.contains(where: isDarkColourScheme) { ownDark = true }
-            if ownColours == nil, blocks.contains(tag.name) { ownColours = Painted(tag, style: style).reason }
+            guard ownColours.contains(nil), blocks.contains(tag.name) else { return }
+            let painted = Painted(tag, style: style)
+            for index in ownColours.indices where ownColours[index] == nil {
+                ownColours[index] = painted.reason(limits[index])
+            }
         }
 
         mutating func read(sheet: String) {
             CSS.read(sheet: sheet) { selectors, block in
                 let declarations = CSS.declarations(block)
                 if declarations.contains(where: isDarkColourScheme) { ownDark = true }
-                if ownColours == nil, selectsABlock(selectors), Painted(declarations).reason != nil { ownColours = .styleRule }
+                guard ownColours.contains(nil), selectsABlock(selectors) else { return }
+                let painted = Painted(declarations)
+                for index in ownColours.indices where ownColours[index] == nil && painted.reason(limits[index]) != nil {
+                    ownColours[index] = .styleRule
+                }
             } condition: { prelude in
                 if prelude.lowercased().filter({ !$0.isWhitespace }).contains("prefers-color-scheme:dark") { ownDark = true }
             }
         }
     }
 
-    /// Relative luminance of at least 0.9, and OKLCH chroma under 0.02 (plan call 5). Either may
-    /// move once the owner has read the body report on their mail (gate 2).
-    static let nearWhiteLuminance = 0.9
-    static let nearWhiteChroma = 0.02
-
     /// White, or close enough that a darkened email can drop it. A colour with alpha is taken as
     /// it shows on the light page, which is white.
-    public static func isNearWhite(_ colour: RGBA) -> Bool {
+    public static func isNearWhite(_ colour: RGBA, limits: NearWhiteLimits = .standard) -> Bool {
         let seen = colour.flattened(onto: lightPage)
-        return ColourMath.relativeLuminance(of: seen) >= nearWhiteLuminance && ColourMath.oklab(of: seen).chroma < nearWhiteChroma
+        return ColourMath.relativeLuminance(of: seen) >= limits.luminance && ColourMath.oklab(of: seen).chroma < limits.chroma
     }
 
     private static let lightPage = RGBA(red: 1, green: 1, blue: 1)
@@ -144,10 +172,10 @@ private nonisolated struct Painted {
         if !setsColour { colour = tag["bgcolor"].flatMap(Self.legacyColour) }
     }
 
-    /// An image always counts; a colour counts unless it is white or near-white.
-    var reason: OwnColoursReason? {
+    /// An image always counts; a colour counts unless it is white or near-white under `limits`.
+    func reason(_ limits: NearWhiteLimits) -> OwnColoursReason? {
         if image == true { return .backgroundImage }
-        if let colour, !BodyLookRule.isNearWhite(colour) { return .backgroundColour }
+        if let colour, !BodyLookRule.isNearWhite(colour, limits: limits) { return .backgroundColour }
         return nil
     }
 

@@ -8,8 +8,9 @@ public nonisolated enum WritingProgram: String, Sendable, CaseIterable {
 
     /// A reply quotes the mail it answers, marks and all, so the marks on the whole document
     /// count first: Apple Mail's body style, then Outlook's Word namespace. Then Gmail's
-    /// `gmail_` classes, which wrap its own quote. Last, the class names a quote can carry:
-    /// Apple Mail's `Apple-` and Outlook's `MsoNormal` and `WordSection1`.
+    /// `gmail_` classes, which wrap its own quote. Last, the marks a quote can carry: Apple Mail's
+    /// `Apple-` classes, Outlook's `MsoNormal` and `WordSection1`, and Outlook on the web's
+    /// `elementToProof` class and `divRplyFwdMsg` id.
     public init(sanitisedHTML html: String) {
         var reader = Reader()
         SanitisedHTML.read(html, tag: { reader.read($0) }, styleSheet: { _ in })
@@ -29,18 +30,20 @@ public nonisolated enum WritingProgram: String, Sendable, CaseIterable {
                 if name.hasPrefix("gmail_") { marks.insert(.gmailClass) }
                 if name.hasPrefix("apple-") { marks.insert(.appleClass) }
                 if name == "msonormal" || name == "wordsection1" { marks.insert(.wordClass) }
+                if name == "elementtoproof" { marks.insert(.outlookWebMark) }
             }
+            if tag["id"]?.lowercased() == "divrplyfwdmsg" { marks.insert(.outlookWebMark) }
         }
     }
 
     /// In the order they count.
     fileprivate enum Mark: CaseIterable {
-        case appleMailBody, wordDocument, gmailClass, appleClass, wordClass
+        case appleMailBody, wordDocument, gmailClass, appleClass, wordClass, outlookWebMark
 
         var program: WritingProgram {
             switch self {
             case .appleMailBody, .appleClass: .appleMail
-            case .wordDocument, .wordClass: .outlook
+            case .wordDocument, .wordClass, .outlookWebMark: .outlook
             case .gmailClass: .gmail
             }
         }
@@ -66,8 +69,9 @@ public nonisolated enum WritingProgram: String, Sendable, CaseIterable {
 
 /// The body report (dark mode, DM1; spec section 13, "First thing to prove"): how the stored
 /// bodies would show in dark, counted by look, by the reason for own colours, by writing
-/// program, and by sender. It prints counts, and sender names with counts, and nothing else: no
-/// subject, no body text, no date, and no address for a sender who has a name.
+/// program, and by sender, and how many would change look if a near-white limit moved. It prints
+/// counts, and sender names with counts, and nothing else: no subject, no body text, no date, and
+/// no address for a sender who has a name.
 public nonisolated struct BodyReport: Sendable {
     /// The three looks, in the order the report lists them.
     enum Group: CaseIterable {
@@ -90,7 +94,28 @@ public nonisolated struct BodyReport: Sendable {
         }
     }
 
+    /// One near-white limit moved, the other left as it is (plan call 5: "The DM1 report shows how
+    /// many emails sit close to that line, so the threshold can move before DM5").
+    struct WhatIf: Sendable {
+        let title: String
+        let limits: NearWhiteLimits
+    }
+
+    static let whatIfs: [WhatIf] = [0.85, 0.95].map { WhatIf(title: "luminance limit \($0)", limits: NearWhiteLimits(luminance: $0)) }
+        + [0.01, 0.04].map { WhatIf(title: "chroma limit \($0)", limits: NearWhiteLimits(chroma: $0)) }
+
+    /// A body's look moving from one group to another under a what-if.
+    struct Move: Hashable {
+        let from: Group
+        let to: Group
+    }
+
+    /// The moves a near-white limit can make, in the order the report lists them.
+    static let moves = [Move(from: .darkened, to: .ownColours), Move(from: .ownColours, to: .darkened)]
+
     static let peopleHeading = "Written in Gmail, Apple Mail or Outlook and kept in own colours (section 13 expects none)"
+    static let nearTheLineHeading = "Near the line: HTML bodies whose look would change if one near-white limit moved "
+        + "(now luminance at least \(NearWhiteLimits.standard.luminance), chroma under \(NearWhiteLimits.standard.chroma))"
 
     private var stored = 0
     private var html = 0
@@ -101,6 +126,9 @@ public nonisolated struct BodyReport: Sendable {
     private var senders: [Group: [String: Int]] = [:]
     /// "Name (program, reason)": people's mail the rule kept in its own colours.
     private var peopleInOwnColours: [String: Int] = [:]
+    /// By what-if, as in `whatIfs`: the bodies that would move, and whose they are.
+    private var nearTheLine: [Int: [Move: Int]] = [:]
+    private var nearTheLineSenders: [Int: [String: Int]] = [:]
 
     /// Reads the rows once, keeping only counts.
     public init(rows: some Sequence<BodyReportRow>) {
@@ -118,8 +146,8 @@ public nonisolated struct BodyReport: Sendable {
             look = .darkened
         case .html(let text):
             html += 1
-            // One pass over the body for both: a store's bodies can run to gigabytes.
-            var lookReader = BodyLookRule.Reader()
+            // One pass over the body for all of it: a store's bodies can run to gigabytes.
+            var lookReader = BodyLookRule.Reader(limits: [.standard] + Self.whatIfs.map(\.limits))
             var programReader = WritingProgram.Reader()
             SanitisedHTML.read(text) { tag in
                 lookReader.read(tag)
@@ -127,7 +155,12 @@ public nonisolated struct BodyReport: Sendable {
             } styleSheet: { sheet in
                 lookReader.read(sheet: sheet)
             }
-            look = lookReader.look
+            let looks = lookReader.looks
+            look = looks[0]
+            for (index, whatIf) in looks.dropFirst().enumerated() where Group(whatIf) != Group(look) {
+                nearTheLine[index, default: [:]][Move(from: Group(look), to: Group(whatIf)), default: 0] += 1
+                nearTheLineSenders[index, default: [:]][sender, default: 0] += 1
+            }
             let program = programReader.program
             programs[program, default: [:]][Group(look), default: 0] += 1
             if case .ownColours(let reason) = look, program != .other {
@@ -168,19 +201,28 @@ public nonisolated struct BodyReport: Sendable {
         }
         lines += ["", Self.peopleHeading] + Self.listing(peopleInOwnColours, limit: nil) + [""]
         for group in Group.allCases {
-            let counts = senders[group, default: [:]]
-            let shown = min(sendersPerGroup ?? counts.count, counts.count)
-            let heading = "Senders, \(group.title)"
-            if counts.isEmpty {
-                lines.append(heading)
-            } else if shown < counts.count {
-                lines.append("\(heading) (\(shown) of \(counts.count), most first)")
-            } else {
-                lines.append("\(heading) (all \(counts.count))")
-            }
-            lines += Self.listing(counts, limit: shown) + [""]
+            lines += Self.senderSection("Senders, \(group.title)", senders[group, default: [:]], limit: sendersPerGroup) + [""]
+        }
+        lines.append(Self.nearTheLineHeading)
+        for (index, whatIf) in Self.whatIfs.enumerated() {
+            let counts = nearTheLine[index, default: [:]]
+            let split = Self.moves.map { "\(counts[$0, default: 0]) \($0.from.title) → \($0.to.title)" }.joined(separator: ", ")
+            lines.append(Self.line(counts.values.reduce(0, +), "\(whatIf.title): \(split)"))
+        }
+        lines.append("")
+        for (index, whatIf) in Self.whatIfs.enumerated() {
+            let counts = nearTheLineSenders[index, default: [:]]
+            lines += Self.senderSection("Senders near the line, \(whatIf.title)", counts, limit: sendersPerGroup) + [""]
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// A heading that says how many of the senders follow, then the `limit` most frequent, or all.
+    private static func senderSection(_ heading: String, _ counts: [String: Int], limit: Int?) -> [String] {
+        let shown = min(limit ?? counts.count, counts.count)
+        if counts.isEmpty { return [heading] + listing(counts, limit: shown) }
+        if shown < counts.count { return ["\(heading) (\(shown) of \(counts.count), most first)"] + listing(counts, limit: shown) }
+        return ["\(heading) (all \(counts.count))"] + listing(counts, limit: shown)
     }
 
     /// A count right-aligned in eight columns, then its label.

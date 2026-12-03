@@ -19,6 +19,11 @@ struct BodyReportTests {
         BodyReportRow(from: address, body: .plainText)
     }
 
+    /// A body that is one table painted `hex`.
+    static func painted(_ hex: String, from address: EmailAddress) -> BodyReportRow {
+        BodyReportRow(from: address, body: .html(HTMLSanitizer.sanitize("<table bgcolor=\"\(hex)\"><tr><td>Notes</td></tr></table>")))
+    }
+
     @Test func countsByLookReasonAndProgram() throws {
         let rows = [
             try Self.row("gmail-reply", from: "Bor Kralj"),
@@ -54,8 +59,8 @@ struct BodyReportTests {
         #expect(Self.section("HTML bodies by writing program", in: text) == [
             "       1  Gmail: 1 darkened, 0 own colours, 0 own dark",
             "       1  Apple Mail: 1 darkened, 0 own colours, 0 own dark",
-            "       1  Outlook: 1 darkened, 0 own colours, 0 own dark",
-            "       7  other: 2 darkened, 3 own colours, 2 own dark",
+            "       2  Outlook: 2 darkened, 0 own colours, 0 own dark",
+            "       6  other: 1 darkened, 3 own colours, 2 own dark",
         ])
         #expect(Self.section(BodyReport.peopleHeading, in: text) == ["          none"])
     }
@@ -102,19 +107,95 @@ struct BodyReportTests {
         ("gmail-reply", WritingProgram.gmail),
         ("apple-mail", .appleMail),
         ("outlook-desktop", .outlook),
-        ("outlook-web", .other),
+        ("outlook-web", .outlook),
+        ("outlook-web-new", .outlook),
         ("newsletter-table-bgcolor", .other),
     ])
     func writingProgramIsReadFromItsMarkers(_ fixture: String, _ expected: WritingProgram) throws {
         #expect(WritingProgram(sanitisedHTML: try BodyFixtures.stored(fixture)) == expected)
     }
 
+    /// Outlook on the web marks its paragraphs `elementToProof` and the header above a quoted
+    /// message `divRplyFwdMsg`. Its mail is people's mail, so it is darkened.
+    @Test(arguments: ["outlook-web", "outlook-web-new"])
+    func outlookOnTheWebIsOutlookAndDarkened(_ fixture: String) throws {
+        let html = try BodyFixtures.stored(fixture)
+        #expect(WritingProgram(sanitisedHTML: html) == .outlook)
+        #expect(BodyLookRule.look(ofSanitisedHTML: html) == .darkened)
+    }
+
+    @Test func eachOutlookOnTheWebMarkerIsEnough() {
+        let paragraph = #"<div class="elementToProof">Yes.</div>"#
+        let replyHeader = #"<div dir="ltr">Yes.</div><div id="divRplyFwdMsg" dir="ltr"><b>From:</b> Eva</div><div>Can we?</div>"#
+        #expect(WritingProgram(sanitisedHTML: HTMLSanitizer.sanitize(paragraph)) == .outlook)
+        #expect(WritingProgram(sanitisedHTML: HTMLSanitizer.sanitize(replyHeader)) == .outlook)
+    }
+
     /// A reply quotes the mail it answers, markers and all: the program that wrote the outside wins.
     @Test func replyIsReadAsTheProgramThatWroteIt() {
         let gmailQuotingOutlook = #"<div dir="ltr">Yes.</div><div class="gmail_quote"><p class="MsoNormal">Can we?</p></div>"#
+        let gmailQuotingOutlookWeb = #"<div dir="ltr">Yes.</div><div class="gmail_quote"><div class="elementToProof">Can we?</div></div>"#
         let appleQuotingGmail = #"<body style="-webkit-nbsp-mode: space">Yes.<blockquote type="cite"><div class="gmail_quote">Can we?</div></blockquote></body>"#
         #expect(WritingProgram(sanitisedHTML: HTMLSanitizer.sanitize(gmailQuotingOutlook)) == .gmail)
+        #expect(WritingProgram(sanitisedHTML: HTMLSanitizer.sanitize(gmailQuotingOutlookWeb)) == .gmail)
         #expect(WritingProgram(sanitisedHTML: HTMLSanitizer.sanitize(appleQuotingGmail)) == .appleMail)
+    }
+
+    /// Plan call 5: `#F0F0F0` (luminance 0.87) keeps its colours now, and is counted near the line
+    /// under the 0.85 luminance limit only.
+    @Test func greyBetweenTheLuminanceLimitsIsCountedUnder085Only() throws {
+        let rows = [
+            try Self.row("near-line-grey", from: "Rowing Club"),
+            try Self.row("near-line-grey", from: "Rowing Club"),
+            try Self.row("near-white-body", from: "Ana Novak"),
+            try Self.row("newsletter-table-bgcolor", from: "Garden Notes"),
+            Self.plain(from: Self.bor),
+        ]
+
+        let text = BodyReport(rows: rows).text(sendersPerGroup: nil)
+
+        #expect(Self.section(BodyReport.nearTheLineHeading, in: text) == [
+            "       2  luminance limit 0.85: 0 darkened → own colours, 2 own colours → darkened",
+            "       0  luminance limit 0.95: 0 darkened → own colours, 0 own colours → darkened",
+            "       0  chroma limit 0.01: 0 darkened → own colours, 0 own colours → darkened",
+            "       0  chroma limit 0.04: 0 darkened → own colours, 0 own colours → darkened",
+        ])
+        #expect(Self.section("Senders near the line, luminance limit 0.85 (all 1)", in: text) == ["       2  Rowing Club"])
+        for whatIf in ["luminance limit 0.95", "chroma limit 0.01", "chroma limit 0.04"] {
+            #expect(Self.section("Senders near the line, \(whatIf)", in: text) == ["          none"], "\(whatIf)")
+        }
+    }
+
+    /// Each what-if moves one limit, one way: each colour here sits just across one of them.
+    @Test func nearTheLineCountsEachWhatIfAndItsSenders() throws {
+        let offers = EmailAddress(name: nil, address: "offers@example.test")
+        let rows = [
+            try Self.row("near-line-grey", from: "Rowing Club"),
+            Self.painted("#F4F4F4", from: EmailAddress(name: "Hill Walkers", address: "walks@example.test")),
+            Self.painted("#FFFAF0", from: EmailAddress(name: "Tea Room", address: "tea@example.test")),
+            Self.painted("#FFF4E0", from: offers),
+            Self.painted("#FFF4E0", from: offers),
+            Self.painted("#FFF4E0", from: EmailAddress(name: "Book Club", address: "books@example.test")),
+        ]
+        let report = BodyReport(rows: rows)
+        let all = report.text(sendersPerGroup: nil)
+
+        #expect(Self.section(BodyReport.nearTheLineHeading, in: all) == [
+            "       1  luminance limit 0.85: 0 darkened → own colours, 1 own colours → darkened",
+            "       1  luminance limit 0.95: 1 darkened → own colours, 0 own colours → darkened",
+            "       1  chroma limit 0.01: 1 darkened → own colours, 0 own colours → darkened",
+            "       3  chroma limit 0.04: 0 darkened → own colours, 3 own colours → darkened",
+        ])
+        #expect(Self.section("Senders near the line, luminance limit 0.95 (all 1)", in: all) == ["       1  Hill Walkers"])
+        #expect(Self.section("Senders near the line, chroma limit 0.01 (all 1)", in: all) == ["       1  Tea Room"])
+        #expect(Self.section("Senders near the line, chroma limit 0.04 (all 2)", in: all) == [
+            "       2  offers@example.test",
+            "       1  Book Club",
+        ])
+        #expect(Self.section("Senders near the line, chroma limit 0.04 (1 of 2, most first)", in: report.text(sendersPerGroup: 1)) == [
+            "       2  offers@example.test",
+        ])
+        #expect(!all.contains("walks@example.test") && !all.contains("books@example.test"))
     }
 
     /// RF-DM-5: over an invented store, the report holds no subject, no body text, no date and
@@ -135,6 +216,13 @@ struct BodyReportTests {
         try store.add(from: EmailAddress(name: nil, address: "orders@example.test"), subject: "Order 41 shipped",
                       plainText: "Order 41 is on its way.")
         try store.add(from: EmailAddress(name: "Luka Zupan", address: "luka@example.test"), subject: "Ridge walk")
+        try store.add(from: EmailAddress(name: "Tina Zajc", address: "tina@example.test"), subject: "November invoice",
+                      html: "outlook-web")
+        // Near the line: kept in its own colours now, darkened if the luminance limit came down to 0.85.
+        try store.add(from: EmailAddress(name: "Rowing Club", address: "club@example.test"), subject: "Spring regatta",
+                      html: "near-line-grey")
+        try store.add(from: EmailAddress(name: nil, address: "regatta@example.test"), subject: "Regatta crews",
+                      html: "near-line-grey")
 
         let text = try BodyReportQueries(store.database).withRows { BodyReport(rows: $0) }.text(sendersPerGroup: nil)
 
@@ -144,16 +232,24 @@ struct BodyReportTests {
             "The migration window on Sunday night is confirmed", "Frost arrives early this year",
             "Two sourdough loaves and a seeded rye", "The choir rehearses in the east hall",
             "Could we meet on Thursday", "Order 41 is on its way",
+            "The November invoice is attached", "Entries for the spring regatta close on Friday", "Enter a crew",
         ] {
             #expect(!text.contains(sentence), "body text: \(sentence)")
         }
-        for address in ["ana@example.test", "bor@example.test", "news@example.test", "luka@example.test"] {
-            #expect(!text.contains(address), "the address of a sender with a name: \(address)")
+        for address in [
+            "ana@example.test", "bor@example.test", "news@example.test", "luka@example.test", "tina@example.test",
+            "eva@example.test", "club@example.test", "club.example.test",
+        ] {
+            #expect(!text.contains(address), "the address of a sender with a name, or one in a body: \(address)")
         }
         #expect(!text.contains("2026"), "no date")
         #expect(text.contains("Ana Novak") && text.contains("Garden Notes"), "named senders show by name")
         #expect(text.contains("orders@example.test"), "a sender with no name shows by address")
         #expect(text.contains("       1  not downloaded yet"))
+        #expect(Self.section("Senders near the line, luminance limit 0.85 (all 2)", in: text) == [
+            "       1  regatta@example.test",
+            "       1  Rowing Club",
+        ], "near the line, by name, or by address when there is no name")
     }
 
     /// The lines under `heading`, up to the blank line that ends its section.
