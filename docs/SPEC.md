@@ -23,7 +23,7 @@ Done when the owner uses it as his only mail and calendar client on the Mac for 
 
 - **Accounts:** two Google Workspace, one iCloud, generic IMAP/SMTP/CalDAV. Add, remove, choose what each syncs.
 - **Mail:** unified inbox, threads, read/unread, archive, delete, flag, snooze, search, attachments, HTML rendering with remote content blocked by default.
-- **Compose:** reply, reply all, forward, new, drafts, account picker, send with a 10 second undo.
+- **Compose:** reply, reply all, forward, new, drafts, account picker, send with a delay that can be undone, 10 seconds unless changed (section 14).
 - **Calendar:** week, day, month across all accounts, plus a built-in local calendar that needs no account.
 - **Invites:** accept, maybe, decline, propose a new time, from the email itself.
 - **Bridge:** clash detection on invites, dates detected in mail offered as events, free-times block in Compose, Today rail.
@@ -60,7 +60,7 @@ Two things are done during the MVP so v2 is not a rewrite (they are constraints 
 - Unsubscribe through footer links and web forms.
 - Microsoft 365, Exchange, Yahoo, Proton and Fastmail presets.
 - Google OAuth verification, onboarding, localisation. (Notarised release builds and updates are no longer parked: see "Release builds" and "Updates" in section 9.)
-- Server-side send later, rules beyond sender rules, contacts sync, dark mode.
+- Server-side send later, rules beyond sender rules, contacts sync. (Dark mode is no longer parked: see section 13.)
 
 ## 3. Architecture
 
@@ -80,7 +80,7 @@ Secrets (refresh tokens, app-specific passwords) live in the macOS Keychain, one
 Mail and events go only between the provider and this Mac. There is no Fermata server. Consequences:
 
 - Snooze, sender rules and the unsubscribe watch run only while the app is open. A blocked sender's mail can still show on the phone until the Mac processes it.
-- Undo send is a local delay. Quitting inside the window sends on next launch.
+- The send delay (section 14) is local. A message still waiting when Fermata quits is sent on the next launch.
 - No push when the Mac is asleep.
 
 ## 4. Providers and sign-in
@@ -290,3 +290,120 @@ The filters show as chips that can be removed, and one line repeats what was typ
 **Ask the server too.** One button repeats the search on the provider and merges anything the Mac does not hold.
 
 **Narrowing.** A rail with date presets, kinds, accounts and the people in the results.
+
+## 13. Dark mode
+
+Fermata has a light and a dark appearance. Added by the owner on 2026-12-03, from GitHub issue 2; dark mode was parked until then, and every window was fixed to light. Layout: the `Dark*.dc.html` files and `Appearance.dc.html` in `design/mock/`.
+
+**The setting.** Settings › Appearance has a Theme choice above the Mail layout: System, Light and Dark, shown as three cards. System is the default. It follows the Mac and changes with it, live. Light and Dark hold, whatever the Mac is set to. A change applies to every open window at once, with no restart. Like the mail layout, it is a preference: kept in UserDefaults, never in the store, and it does not sync.
+
+**What follows the Mac and not the setting.** The app icon. macOS picks its light, dark or tinted variant from the Mac's own appearance. Everything inside Fermata's windows, menus and panels follows the setting.
+
+**The palette.** Every colour has one name and two values. The table below is the source, and the app's palette is written from it. Views, AppKit cells and the stylesheet for message bodies use a name, never a value, and `scripts/check.sh` fails on a colour written anywhere else. A colour that is data (an account's or a calendar's) is not a palette entry; the rule further down covers it.
+
+| Name | Light | Dark | Used for |
+| --- | --- | --- | --- |
+| `content` | `#FFFFFF` | `#1C1C1E` | Window content: list, reading pane, compose body |
+| `sidebar` | `#ECECEE` | `#262628` | Sidebars |
+| `sidebarBorder` | `#D9D9DE` | `#38383B` | Edge of a sidebar |
+| `rail` | `#F7F7F9` | `#232325` | Today rail, inspector, bars |
+| `panel` | `#FAFAFB` | `#222224` | Inset panel, such as the day strip in the invite card |
+| `elevated` | `#FFFFFF` | `#2C2C2F` | Cards and buttons that sit on another surface |
+| `field` | `#F0F0F3` | `#343437` | Search field, chips, quiet buttons |
+| `hairline` | `#E3E3E7` | `#323235` | Dividers and card edges |
+| `hourLine` | `#E9E9ED` | `#2C2C2F` | Hour lines in the calendar |
+| `control` | `#D0D0D6` | `#48484C` | Edge of a button or input |
+| `dashed` | `#B9B9C0` | `#5A5A60` | Dashed edge of a suggestion or a free slot |
+| `selectedRow` | `#D3D3D9` | `#3E3E42` | Selected row in a sidebar |
+| `segmentTrack` | `#DCDCE1` | `#141416` | Track of a segmented control |
+| `segmentPill` | `#FFFFFF` | `#48484C` | Selected segment |
+| `text` | `#1D1D1F` | `#F2F2F4` | Primary text |
+| `secondary` | `#5E5E63` | `#A6A6AD` | Secondary text and quiet icons |
+| `toolbarIcon` | `#3A3A3F` | `#C9C9CF` | Toolbar icons |
+| `accent` | `#0A7C86` | `#0A7C86` | Filled accent: primary buttons, the selected message. White text on it |
+| `accentText` | `#0A7C86` | `#30B4C0` | Accent used as text, an icon, an outline or the unread dot. The dark value is the app icon's teal |
+| `accentTint` | `#E4F2F3` | `#12393D` | Tinted accent background |
+| `chipOnSelection` | `#FFFFFF` | `#075A62` | A chip on the selected message |
+| `warningBackground` | `#FFF4E0` | `#3A2E14` | Clash notice |
+| `warningText` | `#5C3A00` | `#F5C97A` | Text on the clash notice |
+| `nowLine` | `#D93025` | `#FF6B5E` | The current-time line |
+| `accountBlue` | `#3B6FE0` | `#6C96F2` | Account and calendar colour (sample: Work) |
+| `accountOrange` | `#F09A1A` | `#F09A1A` | Account and calendar colour (sample: Personal) |
+| `accountPurple` | `#5B2A86` | `#A77BD6` | Account and calendar colour (sample: third account) |
+| `eventBlue` | `#DCE6FB` | `#1F2F52` | Event block, blue calendar |
+| `eventBlueText` | `#1B3A80` | `#BFD2FF` | Text on it |
+| `eventOrange` | `#FDE9C8` | `#44321A` | Event block, orange calendar |
+| `eventOrangeText` | `#5C3A00` | `#F5C97A` | Text on it |
+| `eventPurple` | `#E9DDF5` | `#36264A` | Event block, purple calendar |
+| `eventPurpleText` | `#46206B` | `#DCC4F5` | Text on it |
+
+- There are two accents. `accent` is a fill, the same in both appearances, with white text on it. `accentText` is the accent as text, an icon, an outline or the unread dot; its dark value is the teal of the dark app icon.
+- Surfaces get lighter as they rise: `content` is the darkest, then `rail` and `sidebar`, then `elevated` and `field`.
+- The palette records which text colours go on which surfaces. A headless test checks every such pair in both appearances: 4.5:1 for text, 3:1 for icons and other marks.
+
+**Account and calendar colours.** They keep their hue. In dark, a colour that falls below 3:1 against `content` is lightened until it reaches it. An event block is a dark tint of the calendar's colour with light text of the same hue. Both are worked out by rule, not looked up, because calendars arrive with any colour. The blue, orange and purple rows in the palette show the result to aim for.
+
+**Message bodies.** In light, nothing changes. In dark, each email is shown one of three ways, decided by reading its sanitised HTML when it is shown. No script runs and nothing is fetched to decide.
+
+| The email | Shown |
+| --- | --- |
+| Plain text, or HTML that sets no background of its own | Darkened |
+| Sets a background of its own: a background colour that is not white or near-white, or a background image, on the body, a table, a cell or any block | In its own colours, on a light page inside the dark pane (`DarkOriginal.dc.html`), with one line saying why |
+| Declares a dark version of its own (a `color-scheme` or `supported-color-schemes` that includes dark, or a `prefers-color-scheme: dark` rule) | Its own dark version |
+
+A darkened email:
+
+- sits on `content`, and text with no colour of its own is `text`;
+- has the black and dark-grey text that mail programs write by default turned into `text`;
+- keeps the hue of any other text colour, lightened until it reaches 4.5:1;
+- shows links in `accentText`, unless the sender coloured them;
+- keeps a highlight (a background on a run of text), with the text on it left dark;
+- never has an image changed. Nothing is inverted.
+
+**Show original.** A darkened email has a "Show original" button in its header. It shows that email in its own colours on a light page, and a bar offers "Always for" the sender. "Back to dark" undoes it for the email, and the same bar undoes it for the sender. The per-sender choice is Fermata-only state, kept by address like the remote-content allow list, with a UUID key and a modified-at time so that v2 can sync it.
+
+**Compose.** The editor follows the theme. The message that is sent never does: text the person did not colour is sent with no colour at all, and the theme's background is never written into the message. The same draft written in light and in dark produces the same HTML, and a test holds that. A quoted message is sent as it was received.
+
+**Snapshots.** A launch option forces the theme, as one forces the mail layout. The snapshot set covers, in both appearances: Mail in both layouts, a darkened email, an email kept in its own colours, the invite card, Calendar, Compose and the Appearance pane.
+
+**Scope.** Every screen the Mac app has today, including the ones still running on fixtures. Screens built later use the palette from their first commit. The iOS app uses the same palette and the same rules for message bodies; until it has a settings screen of its own it follows the system.
+
+**Not included.** A choice of accent colour, a high-contrast variant, and switching on a schedule (System does that through the Mac).
+
+**First thing to prove.** On real mail from the owner's accounts, the background rule sorts correctly: mail written by people in Gmail, Apple Mail and Outlook is darkened, and newsletters and receipts keep their own colours. If it does not, the rule changes before anything else is built.
+
+## 14. Send delay
+
+Send waits before it sends, and the wait can be set. Added by the owner on 2026-12-03, from GitHub issue 5. It replaces the fixed ten-second undo. Layout: `MainSending.dc.html`, `Outbox.dc.html`, `ComposeSettings.dc.html` and `SendQuit.dc.html` in `design/mock/`.
+
+**The setting.** Settings › Compose, a new pane after Appearance: Off, 10 seconds, 30 seconds, 1 minute, 2 minutes. The default is 10 seconds. It is one value for every account. It is a preference: kept in UserDefaults, never in the store, and it does not sync. A change applies from the next Send; a message already waiting keeps the time it was given.
+
+**Why two minutes is the most.** The Mac cannot send while it is asleep or while Fermata is closed. With a longer delay, a message could sit for hours after the lid closes, and the person would believe it had gone. Sending at a chosen time is "send later", which stays parked (section 2).
+
+**After Send.** The compose window closes. Nothing goes to the provider until the delay ends, so everything here is local and needs no server call.
+
+- A banner at the foot of the main window says "Sending in 0:28", with the subject and the first recipient, and three actions.
+- **Undo** cancels the send. The message is a draft again, in Drafts, and no window opens.
+- **Edit** cancels the send and opens the draft in a compose window as it was: recipients, attachments, From account and thread.
+- **Send now** ends the delay.
+- With several messages waiting, the banner shows the one that goes first and says how many more are waiting; that count opens the Outbox.
+- With the delay Off there is no banner and no undo. The message goes at once.
+- The "Undo Send" shortcut does Undo.
+
+**The Outbox.** A mailbox in the sidebar's favourites, under Drafts, shown only while it holds something. It lists the sends that are waiting, each with the time left, and the sends that failed or keep failing. Selecting a waiting message shows it with the same three actions. While the Outbox is open the banner is hidden, because the same controls are on screen. The notice at the foot of the message list for a failed send stays as it is. An agent's draft that the person approved (section 8) waits out the same delay and appears here like any other send.
+
+**Checks before sending.** Anything that checks a message at Send, such as the wrong-hat guard in the backlog, runs when Send is clicked, before the delay starts. It runs again when an edited message is sent.
+
+**Quitting, sleep and restart.**
+
+- Quitting while a message waits: Fermata asks (`SendQuit.dc.html`). "Send Now and Quit" sends, then quits. "Don't Quit" stays. "Quit" leaves the message waiting.
+- A logout or shutdown that cannot wait for an answer counts as "Quit".
+- A message whose time passed while Fermata was closed or the Mac was asleep is sent as soon as Fermata runs again, and a notice says so: "1 message was sent when Fermata reopened."
+
+**Exactly once.** Undo, Edit and Send now each either win or lose against the send as it starts. None can produce a second copy, and none can cancel a message that has begun to go. When Undo or Edit loses, Fermata says the message was already sent. The race is tested with an injected clock.
+
+**iPhone.** iOS stops an app that is left, so there the delay ends when the app goes to the background: a waiting message is sent at that moment. The setting and the banner are otherwise the same.
+
+**Exact values.** The choices are 0, 10, 30, 60 and 120 seconds, and the default is 10. The ten-second hold on "Never again" in Sweep (section 11) is its own value and does not follow this setting.
+
+**Not included.** A delay per account, a delay over two minutes, and sending at a chosen time.

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Palette — light and dark</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;color:#1D1D1F;-webkit-font-smoothing:antialiased}
+</style>
+</helmet>
+<div style="width: 1000px; height: 1008px; box-sizing: border-box; padding: 26px 28px; background: #FFFFFF; font-size: 13px; line-height: 1.35; display: flex; flex-direction: column; gap: 14px">
+  <div style="display: flex; flex-direction: column; gap: 2px">
+    <h1 style="margin: 0; font-size: 20px; font-weight: 700">Palette</h1>
+    <span style="color: #5E5E63">Every colour has one name and two values. Views use the name, never a value.</span>
+  </div>
+  <div style="display: grid; grid-template-columns: 170px 150px 150px minmax(0, 1fr); column-gap: 14px; padding: 0 10px 6px; border-bottom: 1px solid #E3E3E7; font-size: 11px; font-weight: 600; color: #5E5E63">
+    <span>Name</span><span>Light</span><span>Dark</span><span>Used for</span>
+  </div>
+  <div style="display: flex; flex-direction: column">
+    <sc-for list="{{ tokens }}" as="t" hint-placeholder-count="30">
+      <div style="height: 26px; padding: 0 10px; display: grid; grid-template-columns: 170px 150px 150px minmax(0, 1fr); column-gap: 14px; align-items: center">
+        <span style="font-weight: 600">{{ t.name }}</span>
+        <span style="display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums"><span aria-hidden="true" style="flex: none; width: 34px; height: 18px; box-sizing: border-box; border: 1px solid #D0D0D6; border-radius: 4px; background: {{ t.light }}"></span>{{ t.light }}</span>
+        <span style="display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums"><span aria-hidden="true" style="flex: none; width: 34px; height: 18px; box-sizing: border-box; border: 1px solid #D0D0D6; border-radius: 4px; background: {{ t.dark }}"></span>{{ t.dark }}</span>
+        <span style="color: #5E5E63; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ t.use }}</span>
+      </div>
+    </sc-for>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":1008}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { tokens: [
+      { name: 'content', light: '#FFFFFF', dark: '#1C1C1E', use: 'Window content: list, reading pane, compose body' },
+      { name: 'sidebar', light: '#ECECEE', dark: '#262628', use: 'Sidebars' },
+      { name: 'sidebarBorder', light: '#D9D9DE', dark: '#38383B', use: 'Edge of a sidebar' },
+      { name: 'rail', light: '#F7F7F9', dark: '#232325', use: 'Today rail, inspector, bars' },
+      { name: 'panel', light: '#FAFAFB', dark: '#222224', use: 'Inset panel, such as the day strip in the invite card' },
+      { name: 'elevated', light: '#FFFFFF', dark: '#2C2C2F', use: 'Cards and buttons that sit on another surface' },
+      { name: 'field', light: '#F0F0F3', dark: '#343437', use: 'Search field, chips, quiet buttons' },
+      { name: 'hairline', light: '#E3E3E7', dark: '#323235', use: 'Dividers and card edges' },
+      { name: 'hourLine', light: '#E9E9ED', dark: '#2C2C2F', use: 'Hour lines in the calendar' },
+      { name: 'control', light: '#D0D0D6', dark: '#48484C', use: 'Edge of a button or input' },
+      { name: 'dashed', light: '#B9B9C0', dark: '#5A5A60', use: 'Dashed edge of a suggestion or a free slot' },
+      { name: 'selectedRow', light: '#D3D3D9', dark: '#3E3E42', use: 'Selected row in a sidebar' },
+      { name: 'segmentTrack', light: '#DCDCE1', dark: '#141416', use: 'Track of a segmented control' },
+      { name: 'segmentPill', light: '#FFFFFF', dark: '#48484C', use: 'Selected segment' },
+      { name: 'text', light: '#1D1D1F', dark: '#F2F2F4', use: 'Primary text' },
+      { name: 'secondary', light: '#5E5E63', dark: '#A6A6AD', use: 'Secondary text and quiet icons' },
+      { name: 'toolbarIcon', light: '#3A3A3F', dark: '#C9C9CF', use: 'Toolbar icons' },
+      { name: 'accent', light: '#0A7C86', dark: '#0A7C86', use: 'Filled accent: primary buttons, the selected message. White text on it' },
+      { name: 'accentText', light: '#0A7C86', dark: '#30B4C0', use: 'Accent used as text, an icon, an outline or the unread dot. The dark value is the app icon\'s teal' },
+      { name: 'accentTint', light: '#E4F2F3', dark: '#12393D', use: 'Tinted accent background' },
+      { name: 'chipOnSelection', light: '#FFFFFF', dark: '#075A62', use: 'A chip on the selected message' },
+      { name: 'warningBackground', light: '#FFF4E0', dark: '#3A2E14', use: 'Clash notice' },
+      { name: 'warningText', light: '#5C3A00', dark: '#F5C97A', use: 'Text on the clash notice' },
+      { name: 'nowLine', light: '#D93025', dark: '#FF6B5E', use: 'The current-time line' },
+      { name: 'accountBlue', light: '#3B6FE0', dark: '#6C96F2', use: 'Account and calendar colour (sample: Work)' },
+      { name: 'accountOrange', light: '#F09A1A', dark: '#F09A1A', use: 'Account and calendar colour (sample: Personal)' },
+      { name: 'accountPurple', light: '#5B2A86', dark: '#A77BD6', use: 'Account and calendar colour (sample: third account)' },
+      { name: 'eventBlue', light: '#DCE6FB', dark: '#1F2F52', use: 'Event block, blue calendar' },
+      { name: 'eventBlueText', light: '#1B3A80', dark: '#BFD2FF', use: 'Text on it' },
+      { name: 'eventOrange', light: '#FDE9C8', dark: '#44321A', use: 'Event block, orange calendar' },
+      { name: 'eventOrangeText', light: '#5C3A00', dark: '#F5C97A', use: 'Text on it' },
+      { name: 'eventPurple', light: '#E9DDF5', dark: '#36264A', use: 'Event block, purple calendar' },
+      { name: 'eventPurpleText', light: '#46206B', dark: '#DCC4F5', use: 'Text on it' }
+    ] };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calendar, dark — week</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,sans-serif;color:#F2F2F4;color-scheme:dark;-webkit-font-smoothing:antialiased}
+button,input,textarea,select{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+a:hover{color:inherit}
+</style>
+</helmet>
+<div style="display: flex; flex-wrap: wrap; min-height: 940px; background: #1C1C1E; font-size: 13px; line-height: 1.35">
+
+<nav aria-label="Calendars" style="flex: 0 0 220px; box-sizing: border-box; background: #262628; border-right: 1px solid #38383B; display: flex; flex-direction: column; padding: 0 10px 12px">
+  <div aria-hidden="true" style="height: 52px; display: flex; align-items: center; gap: 8px; padding-left: 6px">
+    <span style="width: 12px; height: 12px; border-radius: 50%; background: #FF5F57"></span>
+    <span style="width: 12px; height: 12px; border-radius: 50%; background: #FEBC2E"></span>
+    <span style="width: 12px; height: 12px; border-radius: 50%; background: #28C840"></span>
+  </div>
+  <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 2px; background: #141416; border-radius: 8px">
+    <a href="DarkMain.dc.html" style="display: flex; align-items: center; justify-content: center; height: 26px; border-radius: 6px">Mail</a>
+    <a href="DarkCalendar.dc.html" aria-current="page" style="display: flex; align-items: center; justify-content: center; height: 26px; border-radius: 6px; background: #48484C; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.5)">Calendar</a>
+  </div>
+  <button type="button" style="margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 6px; height: 32px; border: 0; border-radius: 8px; background: {{accent}}; color: #FFFFFF; font-weight: 600; cursor: pointer">
+    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" style="fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round"><path d="M12 5v14M5 12h14"></path></svg>
+    New event
+  </button>
+
+  <div style="margin: 18px 4px 0; display: flex; flex-direction: column; gap: 6px">
+    <div style="display: flex; align-items: center; padding: 0 4px">
+      <span style="flex: 1; font-weight: 600">December 2026</span>
+      <span style="font-size: 11px; color: #A6A6AD">Week 49</span>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 2px; text-align: center; font-size: 11px">
+      <sc-for list="{{dow}}" as="d" hint-placeholder-count="7">
+        <span style="height: 20px; line-height: 20px; color: #A6A6AD">{{d}}</span>
+      </sc-for>
+      <sc-for list="{{month}}" as="c" hint-placeholder-count="35">
+        <span style="height: 24px; background: {{c.rowBg}}; display: flex; align-items: center; justify-content: center">
+          <span style="width: 22px; height: 22px; line-height: 22px; border-radius: 50%; background: {{c.bg}}; color: {{c.fg}}; font-weight: {{c.weight}}">{{c.n}}</span>
+        </span>
+      </sc-for>
+    </div>
+  </div>
+
+  <sc-for list="{{groups}}" as="g" hint-placeholder-count="4">
+    <div style="margin: 16px 8px 4px; display: flex; flex-direction: column">
+      <span style="font-size: 11px; font-weight: 600; color: #A6A6AD">{{g.label}}</span>
+      <span style="font-size: 11px; color: #A6A6AD">{{g.meta}}</span>
+    </div>
+    <sc-for list="{{g.cals}}" as="c" hint-placeholder-count="2">
+      <label style="display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; border-radius: 6px; cursor: pointer">
+        <input type="checkbox" checked="{{c.on}}" readOnly="{{ true }}" style="margin: 0; width: 14px; height: 14px; accent-color: {{c.color}}">
+        <span style="flex: 1">{{c.label}}</span>
+      </label>
+    </sc-for>
+  </sc-for>
+
+  <a href="Accounts.dc.html" style="margin-top: auto; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 6px">
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" style="fill: none; stroke: #A6A6AD; stroke-width: 1.8; stroke-linecap: round"><path d="M12 5v14M5 12h14"></path></svg>
+    Add calendar account
+  </a>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column">
+  <div style="height: 52px; flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 16px; border-bottom: 1px solid #323235">
+    <button type="button" style="height: 28px; padding: 0 12px; border: 1px solid #48484C; border-radius: 7px; background: #2C2C2F; cursor: pointer">Today</button>
+    <button type="button" aria-label="Previous week" style="width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" style="fill: none; stroke: #C9C9CF; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M14 6l-6 6 6 6"></path></svg>
+    </button>
+    <button type="button" aria-label="Next week" style="width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center">
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" style="fill: none; stroke: #C9C9CF; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M10 6l6 6-6 6"></path></svg>
+    </button>
+    <h1 style="flex: 1; margin: 0 0 0 4px; font-size: 17px; font-weight: 700; white-space: nowrap">30 Nov – 6 Dec 2026</h1>
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 2px; background: #262628; border-radius: 8px">
+      <button type="button" style="height: 24px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; cursor: pointer">Day</button>
+      <button type="button" aria-pressed="true" style="height: 24px; padding: 0 12px; border: 0; border-radius: 6px; background: #48484C; font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.5); cursor: pointer">Week</button>
+      <button type="button" style="height: 24px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; cursor: pointer">Month</button>
+    </div>
+  </div>
+
+  <div style="overflow-x: auto">
+  <div style="min-width: 720px">
+    <div style="display: flex; border-bottom: 1px solid #323235">
+      <div style="flex: 0 0 52px"></div>
+      <div style="flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr))">
+        <sc-for list="{{days}}" as="d" hint-placeholder-count="7">
+          <div style="box-sizing: border-box; height: 84px; padding: 8px 8px 6px; border-left: 1px solid #2C2C2F; display: flex; flex-direction: column; gap: 6px">
+            <div style="display: flex; align-items: center; gap: 6px">
+              <span style="font-size: 12px; color: #A6A6AD">{{d.name}}</span>
+              <span style="min-width: 26px; height: 26px; line-height: 26px; text-align: center; border-radius: 13px; background: {{d.numBg}}; color: {{d.numFg}}; font-size: 15px; font-weight: 600">{{d.num}}</span>
+            </div>
+            <sc-if value="{{d.allDay}}" hint-placeholder-val="{{ false }}">
+              <span style="height: 20px; line-height: 20px; padding: 0 6px; border-radius: 5px; background: #36264A; color: #DCC4F5; font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{d.allDay}}</span>
+            </sc-if>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+    <div style="display: flex">
+      <div style="flex: 0 0 52px; position: relative; height: 720px">
+        <sc-for list="{{hours}}" as="h" hint-placeholder-count="11">
+          <span style="position: absolute; right: 8px; top: {{h.top}}px; font-size: 11px; color: #A6A6AD; font-variant-numeric: tabular-nums">{{h.label}}</span>
+        </sc-for>
+      </div>
+      <div style="flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); background-image: linear-gradient(#2C2C2F 1px, transparent 1px); background-size: 100% 60px">
+        <sc-for list="{{days}}" as="d" hint-placeholder-count="7">
+          <div style="position: relative; height: 720px; border-left: 1px solid #2C2C2F; background: {{d.colBg}}">
+            <sc-if value="{{d.today}}" hint-placeholder-val="{{ false }}">
+              <span aria-label="Now, 09:50" role="img" style="position: absolute; left: 0; right: 0; top: 110px; border-top: 2px solid #FF6B5E"></span>
+            </sc-if>
+            <sc-for list="{{d.events}}" as="e" hint-placeholder-count="3">
+              <button type="button" style="position: absolute; top: {{e.top}}px; height: {{e.h}}px; left: {{e.left}}; right: {{e.right}}; box-sizing: border-box; padding: 3px 6px; border: {{e.border}}; border-radius: 6px; background: {{e.bg}}; color: {{e.fg}}; box-shadow: {{e.ring}}; font-size: 11px; line-height: 1.3; text-align: left; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-start">
+                <span style="font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{e.title}}</span>
+                <sc-if value="{{e.showTime}}" hint-placeholder-val="{{ false }}">
+                  <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{e.time}}</span>
+                </sc-if>
+              </button>
+            </sc-for>
+          </div>
+        </sc-for>
+      </div>
+    </div>
+  </div>
+  </div>
+</main>
+
+<aside aria-label="Event details" style="flex: 1 0 280px; max-width: 320px; box-sizing: border-box; background: #232325; border-left: 1px solid #323235; display: flex; flex-direction: column; gap: 14px; padding: 16px 16px 16px">
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <span style="align-self: flex-start; height: 20px; line-height: 20px; padding: 0 8px; border-radius: 10px; background: #3A2E14; color: #F5C97A; font-size: 11px; font-weight: 600">Awaiting your reply</span>
+    <h2 style="margin: 0; font-size: 18px; font-weight: 700">Q1 roadmap review</h2>
+    <span>Thursday 3 December, 14:00 – 15:00</span>
+    <span style="font-size: 12px; color: #A6A6AD">Room Triglav and video · Work calendar</span>
+  </div>
+
+  <div style="display: flex; flex-wrap: wrap; gap: 6px">
+    <button type="button" style="height: 28px; padding: 0 14px; border: 0; border-radius: 7px; background: {{accent}}; color: #FFFFFF; font-weight: 600; cursor: pointer">Accept</button>
+    <button type="button" style="height: 28px; padding: 0 12px; border: 1px solid #48484C; border-radius: 7px; background: #2C2C2F; cursor: pointer">Maybe</button>
+    <button type="button" style="height: 28px; padding: 0 12px; border: 1px solid #48484C; border-radius: 7px; background: #2C2C2F; cursor: pointer">Decline</button>
+  </div>
+
+  <div style="display: flex; align-items: flex-start; gap: 7px; padding: 8px 10px; border-radius: 8px; background: #3A2E14; color: #F5C97A; font-size: 12px">
+    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" style="flex: none; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round"><path d="M12 4l9 16H3l9-16zM12 10v4M12 17h.01"></path></svg>
+    <span>Overlaps 1:1 with Luka at 14:30. Drag either block to move it, or propose 15:00.</span>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <span style="font-size: 11px; font-weight: 600; color: #A6A6AD">People</span>
+    <sc-for list="{{people}}" as="p" hint-placeholder-count="4">
+      <div style="display: flex; align-items: center; gap: 8px">
+        <span aria-hidden="true" style="flex: none; width: 24px; height: 24px; border-radius: 50%; background: #3A3A3E; font-size: 10px; font-weight: 600; display: flex; align-items: center; justify-content: center">{{p.initials}}</span>
+        <span style="flex: 1">{{p.name}}</span>
+        <span style="font-size: 11px; color: #A6A6AD">{{p.status}}</span>
+      </div>
+    </sc-for>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <span style="font-size: 11px; font-weight: 600; color: #A6A6AD">From this thread</span>
+    <a href="DarkMain.dc.html" style="display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 9px; border: 1px solid #323235; background: #2C2C2F">
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" style="flex: none; fill: none; stroke: {{accentText}}; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round"><path d="M4 6h16v12H4zM4 7l8 6 8-6"></path></svg>
+      <span style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+        <span style="font-weight: 600">Ana Novak</span>
+        <span style="font-size: 12px; color: #A6A6AD">Today 09:42 · 1 message</span>
+      </span>
+      <span style="font-size: 12px; font-weight: 600; color: {{accentText}}">Open</span>
+    </a>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <label for="ev-notes" style="font-size: 11px; font-weight: 600; color: #A6A6AD">My notes</label>
+    <textarea id="ev-notes" rows="3" placeholder="Private, stored on this Mac" style="box-sizing: border-box; width: 100%; padding: 8px 10px; border: 1px solid #48484C; border-radius: 8px; background: #2C2C2F; resize: none"></textarea>
+  </div>
+</aside>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#0A7C86","options":["#0A7C86","#2F5BD0","#B4441C","#6B4FBB"]},"$preview":{"width":1440,"height":940}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const accent = this.props.accent ?? '#0A7C86';
+    const accentText = '#30B4C0';
+    const K = {
+      w: { bg: '#1F2F52', fg: '#BFD2FF' },
+      p: { bg: '#44321A', fg: '#F5C97A' },
+      l: { bg: '#36264A', fg: '#DCC4F5' }
+    };
+    const fmt = (t) => { const h = Math.floor(t); const m = Math.round((t - h) * 60); return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; };
+    const ev = (s, e, title, kind, o) => {
+      const x = o || {};
+      const k = K[kind] || { bg: '#1C1C1E', fg: '#F2F2F4' };
+      const h = Math.max(20, (e - s) * 60 - 2);
+      return {
+        top: (s - 8) * 60 + 1, h, title, time: fmt(s) + ' – ' + fmt(e), showTime: h >= 40,
+        bg: k.bg, fg: k.fg,
+        border: kind === 'invite' ? '1.5px dashed ' + accentText : kind === 'mail' ? '1px dashed #7A7A82' : '0',
+        ring: x.selected ? '0 0 0 2px #1C1C1E, 0 0 0 4px ' + accentText : 'none',
+        left: x.left || '2px', right: x.right || '6px'
+      };
+    };
+    const standup = () => ev(9.5, 9.75, 'Standup', 'w');
+    const days = [
+      { name: 'Mon', num: '30', today: true, events: [standup(), ev(11, 12, 'Design review', 'w'), ev(13, 13.75, 'Lunch with Maja', 'p'), ev(16, 16.5, 'Pricing sync', 'w'), ev(18.5, 19.5, 'Climbing gym', 'p')] },
+      { name: 'Tue', num: '1', events: [standup(), ev(10, 11.5, 'Focus: pricing copy', 'l'), ev(14, 15, 'Customer call', 'w')] },
+      { name: 'Wed', num: '2', events: [standup(), ev(12, 13, 'Team lunch', 'w'), ev(15, 17, 'Deep work', 'l')] },
+      { name: 'Thu', num: '3', events: [standup(), ev(13, 13.75, 'Lunch with Hana', 'p'), ev(14, 15, 'Q1 roadmap review', 'invite', { selected: true, right: '50%' }), ev(14.5, 15, '1:1 Luka', 'w', { left: '52%' })] },
+      { name: 'Fri', num: '4', allDay: 'Planning doc due', events: [standup(), ev(10, 11, 'Planning doc review', 'w'), ev(17, 18, 'School concert', 'p')] },
+      { name: 'Sat', num: '5', events: [ev(8, 12, 'Saturday hike?', 'mail')] },
+      { name: 'Sun', num: '6', events: [ev(12.5, 14, 'Family lunch', 'p')] }
+    ].map((d) => ({
+      ...d,
+      numBg: d.today ? accent : 'transparent',
+      numFg: d.today ? '#FFFFFF' : '#F2F2F4',
+      colBg: d.name === 'Sat' || d.name === 'Sun' ? 'rgba(255,255,255,0.035)' : 'transparent'
+    }));
+    days[5].events[0].time = '08:00 – 12:00 · suggested from mail';
+    const hours = [];
+    for (let h = 9; h <= 19; h++) hours.push({ label: (h < 10 ? '0' : '') + h + ':00', top: (h - 8) * 60 - 7 });
+    const dow = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+    const nums = [30, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 1, 2, 3];
+    const month = nums.map((n, i) => {
+      const dim = i === 0 || i > 31;
+      const today = i === 0;
+      return { n, rowBg: i < 7 ? '#343437' : 'transparent', bg: today ? accent : 'transparent', fg: today ? '#FFFFFF' : dim ? '#A6A6AD' : '#F2F2F4', weight: today ? 700 : 400 };
+    });
+    const groups = [
+      { label: 'On this Mac', meta: 'No account needed', cals: [{ label: 'My calendar', color: '#A77BD6', on: true }, { label: 'Focus blocks', color: '#A77BD6', on: true }] },
+      { label: 'Work', meta: 'Google Workspace', cals: [{ label: 'Work', color: '#6C96F2', on: true }, { label: 'Team holidays', color: '#6C96F2', on: true }] },
+      { label: 'Personal', meta: 'iCloud', cals: [{ label: 'Home', color: '#F09A1A', on: true }, { label: 'Family', color: '#F09A1A', on: true }] },
+      { label: 'Subscribed', meta: 'Read-only .ics feeds', cals: [{ label: 'Public holidays', color: '#A6A6AD', on: false }] }
+    ];
+    const people = [
+      { initials: 'AN', name: 'Ana Novak', status: 'Organiser' },
+      { initials: 'LZ', name: 'Luka Zupan', status: 'Accepted' },
+      { initials: 'HK', name: 'Hana Kos', status: 'No reply' },
+      { initials: 'You', name: 'You', status: 'No reply' }
+    ];
+    return { accent, accentText, days, hours, dow, month, groups, people };
+  }
+}
+</script>
+</body>
+</html>
