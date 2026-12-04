@@ -24,7 +24,7 @@ No new package.
 
 **Spec:** [`docs/SPEC.md`](../SPEC.md) section 15, with sections 3, 5 and 8. Layout: `design/mock/MainSummary.dc.html` (its `view` prop holds the other states). The touch mocks are for the iOS app and are out of scope here. GitHub issue 8.
 
-**Status:** approved at gate 1, 2026-12-04 ("Approve as is"). S0 to S4 done; waiting at gate 2 for the owner's ten real threads (Task S4, step 7). During gate 2 the owner asked for a summary language setting: S4b. S5 starts only after gate 2 passes.
+**Status:** approved at gate 1, 2026-12-04 ("Approve as is"). S0 to S4b done. During gate 2 the owner asked for a summary language setting: S4b. Gate 2 passed on 2026-12-04 (owner: "gate 2 passed, start S5").
 - On 2026-12-04 the owner asked for S0 to S4b to go into `main` ("all good. merge to main, commit and push"), merged with the send delay already there. S5 to S8 continue on `feat/summaries`.
 - Branch `feat/summaries` (worktree `.claude/worktrees/summaries`) first started from `main` at 9f1c45f, the owner's spec and mock change, committed on `main` first, as asked.
 - Dark mode was merged into `main` (594c748) after this plan was written. Before S0, with nothing yet committed here, the branch was fast-forwarded to 594c748, so it is built on the palette and on `openReadOnly(at:)` as they are on `main`.
@@ -456,7 +456,7 @@ public struct SummaryParts: Sendable, Equatable, Codable {
 }
 ```
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
 
   `OnDeviceSummaryModelTests`. The wrapper's mapping functions are pure, and the SDK's error and availability types have public initialisers, so these run without Apple Intelligence:
   - `availabilityMaps`: available → `.available`, `deviceNotEligible` → `.noModel`, `appleIntelligenceNotEnabled` → `.turnedOff`, `modelNotReady` → `.notReady`;
@@ -468,12 +468,12 @@ public struct SummaryParts: Sendable, Equatable, Codable {
   `StandInSummaryModelTests`:
   - `scriptsEachOutcome`;
   - `countsTokensByWords`: the stand-in's count is 1 per word plus a fixed overhead per request, so plan tests can predict it.
-- [ ] **Step 2: Run them.** Expected: compile errors, then FAIL.
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run them.** Expected: compile errors, then FAIL.
+- [x] **Step 3: Implement.**
   - The wrapper builds `SystemLanguageModel(useCase: .general, guardrails: .default)` (Q7) and a new `LanguageModelSession(model:tools: [], instructions:)` per request.
   - It generates a `@Generable` type with three optional strings, or the notes, with `maximumResponseTokens` set to the answer limit.
   - Availability, context size, languages and token counts are read from `SystemLanguageModel` at each call.
-- [ ] **Step 4: Extend `scripts/check.sh`** ("boundaries"). It fails if:
+- [x] **Step 4: Extend `scripts/check.sh`** ("boundaries"). It fails if:
   - any file other than `OnDeviceSummaryModel.swift` imports `FoundationModels`;
   - `PrivateCloudComputeLanguageModel` appears under `App/` or `Packages/`;
   - a type conforms to `Tool`;
@@ -481,8 +481,8 @@ public struct SummaryParts: Sendable, Equatable, Codable {
   - `FermataCore/Summaries` uses `URLSession` or imports `Network`.
 
   Prove the check with a temporary file of each kind, then remove it.
-- [ ] **Step 5: Run `scripts/check.sh`.** Expected: exit 0, including the iOS builds of `FermataCore` and `FermataScreens`.
-- [ ] **Step 6: Commit.**
+- [x] **Step 5: Run `scripts/check.sh`.** Expected: exit 0, including the iOS builds of `FermataCore` and `FermataScreens`.
+- [x] **Step 6: Commit.**
   1. `git commit -m "feat(core): add the summary model seam and its stand-in"`
   2. `git commit -m "feat(screens): summarise with the on-device model only"` (the wrapper, the check, and the constraint in `PLAN.md` and `CLAUDE.md`)
 
@@ -506,7 +506,7 @@ public enum SummaryLanguage {
 }
 ```
 
-- [ ] **Step 1: Write the failing tests.** All fixtures are invented, one file per case.
+- [x] **Step 1: Write the failing tests.** All fixtures are invented, one file per case.
 
   `SummaryTextTests`:
   - **RF-S-2:**
@@ -539,10 +539,10 @@ public enum SummaryLanguage {
   - `instructionsNameReaderLanguageAndRules`;
   - `messagesAreMarkedWithSenderAndDate`;
   - `instructionsSayMailIsData`.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement** to calls 3 to 6.
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit.** `git commit -m "feat(core): prepare a thread's text for a summary"`
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement** to calls 3 to 6.
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit.** `git commit -m "feat(core): prepare a thread's text for a summary"`
 
 ## Task S3: Splitting, combining, declining and cleaning
 
@@ -566,7 +566,7 @@ public enum SummaryDecline: Sendable, Equatable {
 }
 ```
 
-- [ ] **Step 1: Write the failing tests** (with the stand-in).
+- [x] **Step 1: Write the failing tests** (with the stand-in).
 
   `SummaryPlanTests`:
   - `fittingThreadIsOneRequest`;
@@ -595,10 +595,10 @@ public enum SummaryDecline: Sendable, Equatable {
   - `twoSentencesKept`;
   - `capAt300CharactersOnAWord` (Q8);
   - `emptyPartsLeftOut`.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement** to calls 7 and 8.
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit.** `git commit -m "feat(core): summarise a thread in parts and combine them"`
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement** to calls 7 and 8.
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit.** `git commit -m "feat(core): summarise a thread in parts and combine them"`
 
 ## Task S4: The proof
 
@@ -613,7 +613,7 @@ Section 15: "Before any screen is built, a debug command summarises a chosen thr
   - `scripts/summarise.sh`.
 - Modify: `FermataApp.swift`. The proof runs first, before anything opens or migrates the store.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `SummaryProofTests`, on an in-memory store and the stand-in:
     - `listShowsRecentThreadsOverTheThreshold`;
     - `listMatchesWords`;
@@ -621,14 +621,14 @@ Section 15: "Before any screen is built, a debug command summarises a chosen thr
     - `showInputPrintsWhatWasSent`;
     - `refusalReasonIsPrinted`;
     - `unknownIDSaysSo`.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement** to call 13. `-summarise` exists only in Debug builds.
-- [ ] **Step 4: Run it on the fixtures with the real model.** `scripts/summarise.sh --fixtures list`, then each invented thread: the Pricing thread, the long report, the Slovenian thread, the hostile email.
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement** to call 13. `-summarise` exists only in Debug builds.
+- [x] **Step 4: Run it on the fixtures with the real model.** `scripts/summarise.sh --fixtures list`, then each invented thread: the Pricing thread, the long report, the Slovenian thread, the hostile email.
   - This uses this Mac's real model on invented mail only.
   - I put the output in my report to you: the real model's summaries, the Slovenian decline, and what the real model wrote for the hostile email.
-- [ ] **Step 5: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 6: Commit.** `git commit -m "chore(app): add the summary proof command"`
-- [ ] **Step 7: Owner, gate 2.**
+- [x] **Step 5: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 6: Commit.** `git commit -m "chore(app): add the summary proof command"`
+- [x] **Step 7: Owner, gate 2.**
   - With Fermata quit, run `scripts/summarise.sh list`. Then run `scripts/summarise.sh <id>` for ten real English threads, at least one of them long. Add `--show-input` when a summary looks wrong, to see what the model was given.
   - Judge them: are they worth reading? Are the three parts right? Does the quote removal leave the right text?
   - If one is wrong, tell me which kind of mail and what was wrong. I add an invented fixture for that case and fix it.
@@ -865,3 +865,4 @@ public struct SummaryCard: Equatable {
 - **2026-12-04, S4b: the summary language** (owner, during gate 2: a German email was summarised in German).
   - The spec and this plan record the owner's answers (6b29315); the summariser and the proof's `--language` followed (2018bd0). `scripts/check.sh`: exit 0, FermataCore 165, FermataScreens 280.
   - With this Mac's model: the Pricing thread with `--language de` came back in German; the Slovenian thread with `--language en` was still declined before any request. A German sample asked for in English came back in English in 4 of 4 direct runs, with the usual slips: "Nina is asked" where it means you, and once "prize page".
+- **2026-12-04, gate 2 passed** (owner: "gate 2 passed, start S5"). S5 starts.
