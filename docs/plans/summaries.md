@@ -702,6 +702,7 @@ public struct ThreadSummary: Sendable, Equatable {
     public let threadID: MailThread.ID
     public let messageIDs: [Message.ID]
     public var parts: SummaryParts
+    public let language: Locale.Language   // S4b
     public var isHidden: Bool
     public let madeAt: Date
 }
@@ -713,7 +714,7 @@ extension SummaryStore {
 }
 ```
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `StoreMigrationTests`:
     - the table exists with a UUID key;
     - `summaryCacheIsNotFermataOnly`: not in `fermataOnlyTables`, no `modified_at`.
@@ -727,10 +728,10 @@ extension SummaryStore {
     - **RF-S-3** `messageArrivingMidRunIsNotKept`;
     - `hiddenIsKept`;
     - `searchIndexUnchanged`: `message_search` is identical before and after keeping.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement** to call 9: one migration, with the table, the triggers and nothing else.
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit.** `git commit -m "feat(store): keep a thread's summary until the thread changes"`. If you choose the split in Q9, this commit goes first, alone, for you to merge to `main`.
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement** to call 9: one migration, with the table, the triggers and nothing else.
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit.** `git commit -m "feat(store): keep a thread's summary until the thread changes"`. If you choose the split in Q9, this commit goes first, alone, for you to merge to `main`.
 
 ## Task S6: The logic behind the screen
 
@@ -866,3 +867,7 @@ public struct SummaryCard: Equatable {
   - The spec and this plan record the owner's answers (6b29315); the summariser and the proof's `--language` followed (2018bd0). `scripts/check.sh`: exit 0, FermataCore 165, FermataScreens 280.
   - With this Mac's model: the Pricing thread with `--language de` came back in German; the Slovenian thread with `--language en` was still declined before any request. A German sample asked for in English came back in English in 4 of 4 direct runs, with the usual slips: "Nina is asked" where it means you, and once "prize page".
 - **2026-12-04, gate 2 passed** (owner: "gate 2 passed, start S5"). S5 starts.
+- **2026-12-04, S5: the cache** (`feat(store): keep a thread's summary until the thread changes`). `scripts/check.sh`: exit 0, FermataCore 182, FermataSync 221, FermataScreens 360, FermataAgent 4, the app 162.
+  - Call 9's three triggers, plus a fourth found while writing the tests: a message the summary left out (a draft, or one only in Trash or Junk) that gains a copy in another mailbox drops it. A reply drafted in another app and then sent becomes the sent message in the same row, and a message taken out of Trash comes back the same way. Neither adds a row, so without it the thread would gain a message and keep its old summary.
+  - A reply drafted in Fermata joins the thread once its draft is saved to the server, so the summary goes when you start the reply, not when you send it (call 9: a message inserted into the thread).
+  - The language is stored as `Locale.Language`'s own JSON: an identifier string reads back with an inferred script ("de" as "de-Latn"), which isn't equal.

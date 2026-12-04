@@ -25,9 +25,37 @@ public struct SummaryMaterial: Sendable, Equatable {
     }
 }
 
-/// What summaries read from the store. Works on a store opened with
-/// `AppDatabase.openReadOnly(at:)`, which the proof uses: nothing here writes, and holding the
-/// database keeps that copy for as long as this reads it.
+/// A thread's kept summary (spec section 15, "Keeping a summary"): derived data, kept until the
+/// thread changes under it, never synced.
+public struct ThreadSummary: Sendable, Equatable {
+    public let id: UUID
+    public let threadID: MailThread.ID
+    /// The messages the summary read, sorted.
+    public let messageIDs: [Message.ID]
+    public var parts: SummaryParts
+    /// What it is written in.
+    public let language: Locale.Language
+    /// "Hide summary" (plan Q5): kept with the summary, so it survives a relaunch.
+    public var isHidden: Bool
+    public let madeAt: Date
+
+    public init(
+        id: UUID, threadID: MailThread.ID, messageIDs: [Message.ID], parts: SummaryParts, language: Locale.Language,
+        isHidden: Bool, madeAt: Date
+    ) {
+        self.id = id
+        self.threadID = threadID
+        self.messageIDs = messageIDs.sorted()
+        self.parts = parts
+        self.language = language
+        self.isHidden = isHidden
+        self.madeAt = madeAt
+    }
+}
+
+/// What summaries read from the store, and the kept summaries. The proof reads a store opened
+/// with `AppDatabase.openReadOnly(at:)` and never keeps a summary; holding the database keeps
+/// that copy for as long as this reads it.
 public struct SummaryStore: Sendable {
     let database: AppDatabase
 
@@ -61,6 +89,36 @@ public struct SummaryStore: Sendable {
                 bodies: Dictionary(bodies.map { ($0.messageID, $0.model) }, uniquingKeysWith: { first, _ in first }),
                 mailboxes: try MailboxRecord.filter(Column("account_id") == thread.accountID).order(sql: "rowid").fetchAll(db).map(\.model),
                 reader: reader)
+        }
+    }
+
+    // MARK: Kept summaries
+
+    /// The thread's kept summary, or `nil` when it has none.
+    public func summary(of thread: MailThread.ID) throws -> ThreadSummary? {
+        try database.writer.read { db in
+            try ThreadSummaryRecord.filter(Column("thread_id") == thread).fetchOne(db)?.model
+        }
+    }
+
+    /// Keeps the summary as its thread's, replacing any kept before, but only if the thread's
+    /// messages are still `startedFrom`, the ones it had when the summary was started. Checked in
+    /// the same transaction as the write, so a message that arrives mid-run is never missed
+    /// (RF-S-3). Returns whether it kept it.
+    public func keep(_ summary: ThreadSummary, startedFrom: Set<Message.ID>) throws -> Bool {
+        try database.writer.write { db in
+            let now = try UUID.fetchSet(db, sql: "SELECT id FROM message WHERE thread_id = ?", arguments: [summary.threadID])
+            guard now == startedFrom, try ThreadRecord.exists(db, key: summary.threadID) else { return false }
+            try ThreadSummaryRecord.filter(Column("thread_id") == summary.threadID).deleteAll(db)
+            try ThreadSummaryRecord(summary).insert(db)
+            return true
+        }
+    }
+
+    /// Hides or shows the thread's kept summary; nothing when it has none.
+    public func setHidden(_ hidden: Bool, for thread: MailThread.ID) throws {
+        try database.writer.write { db in
+            try ThreadSummaryRecord.filter(Column("thread_id") == thread).updateAll(db, Column("is_hidden").set(to: hidden))
         }
     }
 }

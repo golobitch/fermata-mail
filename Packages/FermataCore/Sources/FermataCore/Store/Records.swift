@@ -392,3 +392,44 @@ struct DraftRecord: Codable, FetchableRecord, PersistableRecord {
               modifiedAt: modifiedAt)
     }
 }
+
+/// Summaries, S5: one kept summary. `message_ids` and `language` are JSON: a language's own
+/// coding keeps the parts it was made with, so it reads back equal (an identifier string would
+/// come back with an inferred script, "de-Latn" for "de").
+struct ThreadSummaryRecord: Codable, FetchableRecord, PersistableRecord {
+    static let databaseTableName = "thread_summary"
+    var id: UUID
+    var threadID: UUID
+    var messageIDs: [UUID]
+    var whereItStands: String?
+    var decided: String?
+    var askedOfYou: String?
+    var language: Locale.Language
+    var isHidden: Bool
+    var madeAt: Date
+
+    enum CodingKeys: String, CodingKey {
+        case id, decided, language
+        case threadID = "thread_id", messageIDs = "message_ids", whereItStands = "where_it_stands"
+        case askedOfYou = "asked_of_you", isHidden = "is_hidden", madeAt = "made_at"
+    }
+
+    init(_ summary: ThreadSummary) {
+        id = summary.id
+        threadID = summary.threadID
+        messageIDs = summary.messageIDs
+        whereItStands = summary.parts.whereItStands
+        decided = summary.parts.decided
+        askedOfYou = summary.parts.askedOfYou
+        language = summary.language
+        isHidden = summary.isHidden
+        madeAt = summary.madeAt
+    }
+
+    var model: ThreadSummary {
+        ThreadSummary(
+            id: id, threadID: threadID, messageIDs: messageIDs,
+            parts: SummaryParts(whereItStands: whereItStands, decided: decided, askedOfYou: askedOfYou),
+            language: language, isHidden: isHidden, madeAt: madeAt)
+    }
+}

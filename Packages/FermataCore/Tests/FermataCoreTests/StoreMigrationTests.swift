@@ -7,7 +7,7 @@ import Testing
 struct StoreMigrationTests {
     static let tables = [
         "account", "mailbox", "thread", "message", "message_mailbox", "message_reference",
-        "message_body", "attachment", "sync_state", "snooze",
+        "message_body", "attachment", "sync_state", "snooze", "thread_summary",
     ]
 
     @Test func migratesFromEmpty() throws {
@@ -49,6 +49,33 @@ struct StoreMigrationTests {
                 #expect(Self.keyColumns(columns) == ["id"], "\(table)")
                 #expect(Self.type(of: "id", in: columns) == "BLOB", "\(table)")
             }
+        }
+    }
+
+    /// Summaries (spec section 15): the cache is derived from the mail, so it is not Fermata-only
+    /// state and has nothing for a sync to compare.
+    @Test func summaryCacheIsNotFermataOnly() throws {
+        #expect(!AppDatabase.fermataOnlyTables.contains("thread_summary"))
+        let database = try AppDatabase.inMemory()
+        let columns = try database.writer.read { db in try Row.fetchAll(db, sql: "PRAGMA table_info(thread_summary)") }
+        #expect(!columns.isEmpty)
+        #expect(!columns.contains { ($0["name"] as String) == "modified_at" })
+    }
+
+    /// One summary per thread, deleted with it.
+    @Test func summaryCacheBelongsToItsThread() throws {
+        let database = try AppDatabase.inMemory()
+        try database.writer.read { db in
+            let keys = try Row.fetchAll(db, sql: "PRAGMA foreign_key_list(thread_summary)")
+            #expect(keys.count == 1)
+            #expect(keys.first.map { $0["table"] as String } == "thread")
+            #expect(keys.first.map { $0["from"] as String } == "thread_id")
+            #expect(keys.first.map { $0["on_delete"] as String } == "CASCADE")
+            let unique = try Row.fetchAll(db, sql: "PRAGMA index_list(thread_summary)").filter { ($0["unique"] as Int) == 1 }
+            let uniqueColumns = try unique.map { index in
+                try String.fetchAll(db, sql: "SELECT name FROM pragma_index_info(?)", arguments: [index["name"] as String])
+            }
+            #expect(uniqueColumns.contains(["thread_id"]))
         }
     }
 
