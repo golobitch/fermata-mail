@@ -42,8 +42,9 @@ public struct SummaryRun: Sendable, Equatable {
 public struct Summariser: Sendable {
     /// The longest answer to a whole or combining request, in tokens: Fermata's own number.
     public static let answerLimit = 300
-    /// The longest notes on one part, in tokens: Fermata's own number.
-    public static let noteLimit = 200
+    /// The longest notes on one part, in tokens: Fermata's own number. Notes must carry every
+    /// question with its choices, and at 200 a report's first part was cut off mid-sentence.
+    public static let noteLimit = 400
 
     private let model: any SummaryModel
     private let budgetCeiling: Int?

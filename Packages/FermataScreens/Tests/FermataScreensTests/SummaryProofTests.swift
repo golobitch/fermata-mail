@@ -65,8 +65,9 @@ struct SummaryProofTests {
     }
 
     @Test func budgetOnlyLowers() async throws {
-        let text = try await proof(budget: 500).report(thread: shortID(SummaryFixtures.pricingThread), showInput: false)
-        #expect(text.contains("4,096 tokens a request, budget 500."))
+        // Less than the whole thread needs, room for a part and its notes.
+        let text = try await proof(budget: 700).report(thread: shortID(SummaryFixtures.pricingThread), showInput: false)
+        #expect(text.contains("4,096 tokens a request, budget 700."))
         #expect(text.contains(", part:"), "\(text)")
         #expect(text.contains(", combine:"))
         let raised = try await proof(budget: 9_000).report(thread: shortID(SummaryFixtures.pricingThread), showInput: false)

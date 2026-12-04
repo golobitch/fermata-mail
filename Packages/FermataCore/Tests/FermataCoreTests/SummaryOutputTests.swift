@@ -39,6 +39,15 @@ struct SummaryOutputTests {
         #expect(capped.dropLast().hasSuffix("pricing"))
     }
 
+    /// Two sentences over the cap keep the first one whole, rather than cutting the second short:
+    /// on this Mac's model a long thread's "Where it stands" ended in "…with a…".
+    @Test func overTheCapTheFirstSentenceStaysWhole() {
+        let first = "The thread is about the usage report for October and November, region by region, with seats, storage, support and sign-ups."
+        let second = "Hana asks whether the Starter plan keeps its price for 2027 or rises with the others in January, and she needs the answer by Friday 4 December, because finance plans the year on it."
+        #expect((first + " " + second).count > SummaryOutput.characterCap)
+        #expect(clean(first + " " + second) == first)
+    }
+
     @Test func emptyPartsLeftOut() {
         let parts = SummaryOutput.clean(SummaryParts(whereItStands: "  ", decided: "**", askedOfYou: "Reply to Hana."), language: english)
         #expect(parts == SummaryParts(askedOfYou: "Reply to Hana."))

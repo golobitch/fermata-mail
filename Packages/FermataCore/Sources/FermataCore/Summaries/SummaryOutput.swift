@@ -23,7 +23,7 @@ public enum SummaryOutput {
         guard let text else { return nil }
         let plain = withoutMarks(collapsed(withoutHiddenCharacters(text)))
         guard plain.contains(where: { $0.isLetter || $0.isNumber }) else { return nil }
-        return capped(firstSentences(plain, language: language))
+        return fitted(sentences(plain, language: language))
     }
 
     /// Control characters, bidirectional overrides and isolates, and zero-width characters.
@@ -54,23 +54,31 @@ public enum SummaryOutput {
         return collapsed(text)
     }
 
-    private static func firstSentences(_ text: String, language: Locale.Language?) -> String {
+    /// The first `sentenceCap` sentences.
+    private static func sentences(_ text: String, language: Locale.Language?) -> [String] {
         let tokenizer = NLTokenizer(unit: .sentence)
         tokenizer.string = text
         if let code = language?.languageCode?.identifier {
             tokenizer.setLanguage(NLLanguage(code))
         }
-        var end = text.endIndex
-        var count = 0
+        var sentences: [String] = []
         tokenizer.enumerateTokens(in: text.startIndex..<text.endIndex) { range, _ in
-            count += 1
-            if count == sentenceCap {
-                end = range.upperBound
-                return false
-            }
-            return true
+            let sentence = text[range].trimmingCharacters(in: .whitespaces)
+            if !sentence.isEmpty { sentences.append(sentence) }
+            return sentences.count < sentenceCap
         }
-        return String(text[..<end]).trimmingCharacters(in: .whitespaces)
+        return sentences.isEmpty ? [text] : sentences
+    }
+
+    /// As many whole sentences as fit in the cap; a first sentence longer than the cap is cut.
+    private static func fitted(_ sentences: [String]) -> String {
+        var kept = sentences[0]
+        for sentence in sentences.dropFirst() {
+            let longer = kept + " " + sentence
+            guard longer.count <= characterCap else { break }
+            kept = longer
+        }
+        return capped(kept)
     }
 
     /// Cut at a word, with "…", when longer than the cap.

@@ -94,14 +94,15 @@ struct SummaryPlanTests {
     @Test func budgetComesFromTheModel() async throws {
         let text = thread([600, 600, 600])
         let (roomy, _) = try await plan(text, contextSize: 8_192)
-        let (tight, _) = try await plan(text, contextSize: 1_024)
+        // Room for one message and its notes a request.
+        let (tight, _) = try await plan(text, contextSize: 1_224)
         #expect(roomy.requests.count == 1)
         #expect(tight.requests.count == 3)
     }
 
     @Test func ceilingOnlyLowers() async throws {
         let text = thread([600, 600, 600])
-        #expect(try await plan(text, contextSize: 8_192, ceiling: 1_024).0.requests.count == 3)
+        #expect(try await plan(text, contextSize: 8_192, ceiling: 1_224).0.requests.count == 3)
         #expect(Summariser.budget(contextSize: 4_096, ceiling: 100_000) == 4_096)
         #expect(Summariser.budget(contextSize: 4_096, ceiling: 1_000) == 1_000)
         #expect(Summariser.budget(contextSize: 4_096, ceiling: nil) == 4_096)
