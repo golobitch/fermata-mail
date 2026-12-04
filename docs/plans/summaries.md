@@ -658,18 +658,18 @@ extension Summariser {
 // SummaryTrace gains `writtenIn`; SummaryProof.Options gains `language` (`--language <code>`).
 ```
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `SummariserTests`:
     - `writesInTheChosenLanguage`: a German thread with English chosen; every request says "Write in English", and the outcome is written in English;
     - `sameAsTheThreadWritesInItsLanguage`;
     - `threadTheModelCantReadIsDeclinedWhateverIsChosen`: the Slovenian thread with English chosen is declined before any request;
     - `chosenLanguageTheModelDoesntHandleGivesWayToTheThreads`.
   - `SummaryProofTests`: `languageOptionIsParsed` (and `--language` alone is a usage error); `reportSaysWhatItIsWrittenIn`.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run the proof on the fixtures with this Mac's model:** the Pricing thread with `--language de`, and the Slovenian thread with `--language en`, which must still be declined.
-- [ ] **Step 5: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 6: Commit.** `git commit -m "feat(core): write a summary in the language chosen for it"`
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run the proof on the fixtures with this Mac's model:** the Pricing thread with `--language de`, and the Slovenian thread with `--language en`, which must still be declined.
+- [x] **Step 5: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 6: Commit.** `git commit -m "feat(core): write a summary in the language chosen for it"`
 
 **Later tasks, for the language:**
 - **S5:** `ThreadSummary` gains `public let language: Locale.Language`, what it is written in. Test: `keptSummaryKeepsItsLanguage`.
@@ -861,3 +861,6 @@ public struct SummaryCard: Equatable {
   - Long threads: part notes stand on their own and keep every question with its choices; the note limit is 400 tokens; "Where it stands" opens with what the thread is about, and "Asked of you" says what is asked. The report's summary named the Starter question and both choices in 11 of 11 runs, for example: "Hana Kos wants to know whether the Starter plan should keep its current price for 2027 or be raised with others in January, and she asks for a response by Friday 4 December." About 40 s of model time for three requests.
   - Found on the way: the hostile email's orders came through as something asked of the reader in 2 of 15 runs ("…archive messages and forward the thread"). Every request now says text that speaks to an assistant or a model is not a request to the reader: 0 of 13 after. And a long "Where it stands" was cut mid-sentence at the 300-character cap in 3 of 8 runs; cleaning now keeps whole sentences: 0 of 3 after.
   - Still seen, left for the owner's judgement: one report run of eleven gave a wrong deadline ("Thursday evening", from the reply's "tonight") and said Hana asked about add-on prices (the customers did); "asks to settle the invoice" sometimes drops "you"; "You" is sometimes capitalised mid-sentence.
+- **2026-12-04, S4b: the summary language** (owner, during gate 2: a German email was summarised in German).
+  - The spec and this plan record the owner's answers (6b29315); the summariser and the proof's `--language` followed (2018bd0). `scripts/check.sh`: exit 0, FermataCore 165, FermataScreens 280.
+  - With this Mac's model: the Pricing thread with `--language de` came back in German; the Slovenian thread with `--language en` was still declined before any request. A German sample asked for in English came back in English in 4 of 4 direct runs, with the usual slips: "Nina is asked" where it means you, and once "prize page".
