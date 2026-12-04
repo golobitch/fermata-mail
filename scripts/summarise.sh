@@ -9,13 +9,15 @@
 #   scripts/summarise.sh <id>                summarise that thread (an ID from the list)
 #     --show-input                           also print exactly what was sent to the model
 #     --budget <tokens>                      lower the tokens a request may hold, to see splitting
-#   --fixtures                               the invented fixture threads instead of your store
+#     --language <code>                      write the summary in this language (en, de…), as
+#                                            Settings › Summaries will; the thread's by default
+#   --fixtures                              the invented fixture threads instead of your store
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 usage() {
   echo "usage: scripts/summarise.sh list [words…] [--fixtures]" >&2
-  echo "       scripts/summarise.sh <thread ID> [--show-input] [--budget <tokens>] [--fixtures]" >&2
+  echo "       scripts/summarise.sh <thread ID> [--show-input] [--budget <tokens>] [--language <code>] [--fixtures]" >&2
   exit 2
 }
 [ "$#" -gt 0 ] || usage

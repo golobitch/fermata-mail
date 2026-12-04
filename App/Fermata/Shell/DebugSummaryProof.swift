@@ -44,7 +44,7 @@ enum DebugSummaryProof {
             let text = try wait(for: exchange) { proof in
                 switch options.command {
                 case .list(let words): try await proof.list(matching: words)
-                case .report(let id): try await proof.report(thread: id, showInput: options.showInput)
+                case .report(let id): try await proof.report(thread: id, showInput: options.showInput, writingIn: options.language)
                 }
             }
             FileHandle.standardOutput.write(Data((text + "\n").utf8))

@@ -9,8 +9,8 @@ public enum SummaryDecline: Sendable, Equatable {
 }
 
 public enum SummaryOutcome: Sendable, Equatable {
-    /// The cleaned parts, and the messages they cover.
-    case summary(SummaryParts, covering: [UUID])
+    /// The cleaned parts, the messages they cover, and the language they are written in.
+    case summary(SummaryParts, covering: [UUID], writtenIn: Locale.Language)
     case declined(SummaryDecline)
 }
 
@@ -25,7 +25,10 @@ public struct SummaryTrace: Sendable, Equatable {
     }
 
     public var modelName: String?
+    /// The thread's main language.
     public var language: Locale.Language?
+    /// The language the requests asked for.
+    public var writtenIn: Locale.Language?
     public var contextSize: Int?
     public var budget: Int?
     public var steps: [Step] = []
@@ -61,7 +64,10 @@ public struct Summariser: Sendable {
         min(contextSize, ceiling ?? contextSize)
     }
 
-    public func summarise(_ text: SummaryText, reader: EmailAddress) async -> SummaryRun {
+    /// `chosen` is the language chosen for summaries; nil is "Same as the thread". A thread in a
+    /// language the model doesn't handle is declined whatever is chosen, and a chosen language
+    /// the model doesn't handle gives way to the thread's.
+    public func summarise(_ text: SummaryText, reader: EmailAddress, writingIn chosen: Locale.Language? = nil) async -> SummaryRun {
         var trace = SummaryTrace()
         trace.modelName = await model.name()
         switch await model.availability() {
@@ -78,7 +84,11 @@ public struct Summariser: Sendable {
             return SummaryRun(outcome: .declined(.language(language)), trace: trace)
         }
 
-        let prompt = SummaryPrompt(reader: reader, language: language, timeZone: timeZone)
+        var writtenIn = language
+        if let chosen, await model.supports(chosen) { writtenIn = chosen }
+        trace.writtenIn = writtenIn
+
+        let prompt = SummaryPrompt(reader: reader, language: writtenIn, timeZone: timeZone)
         do {
             let contextSize = try await model.contextSize()
             let budget = Self.budget(contextSize: contextSize, ceiling: budgetCeiling)
@@ -96,10 +106,10 @@ public struct Summariser: Sendable {
                 }
                 answer = try await combine(notes, prompt: prompt, budget: budget, trace: &trace)
             }
-            guard let parts = SummaryOutput.clean(answer, language: language) else {
+            guard let parts = SummaryOutput.clean(answer, language: writtenIn) else {
                 return SummaryRun(outcome: .declined(.failed), trace: trace)
             }
-            return SummaryRun(outcome: .summary(parts, covering: text.covered), trace: trace)
+            return SummaryRun(outcome: .summary(parts, covering: text.covered, writtenIn: writtenIn), trace: trace)
         } catch .unsupportedLanguage {
             return SummaryRun(outcome: .declined(.language(language)), trace: trace)
         } catch {

@@ -12,8 +12,19 @@ struct SummariserTests {
         Mail.mail(Mail.reader, "2026-11-27T16:40:00+01:00", in: [Mail.sent], Mail.reply),
     ])
 
-    private func summarise(_ text: SummaryText, with model: StandInSummaryModel, ceiling: Int? = nil) async -> SummaryRun {
-        await Summariser(model: model, budgetCeiling: ceiling, timeZone: Mail.timeZone).summarise(text, reader: Mail.reader)
+    let german = Mail.prepare([
+        Mail.mail(Mail.hana, "2026-11-27T14:02:00+01:00", """
+            Hallo Nina,
+
+            ich habe den zweiten Entwurf der Preisseite gelesen. Zwei Abschnitte lesen sich noch wie ein Datenblatt: Limits und Zusatzleistungen.
+
+            Kannst du die beiden bis Mittwoch neu schreiben? Dann veröffentlichen wir am Donnerstag.
+            """),
+        Mail.mail(Mail.reader, "2026-11-27T16:40:00+01:00", in: [Mail.sent], "Danke, Hana. Ich schicke beide Abschnitte am Mittwochmorgen."),
+    ])
+
+    private func summarise(_ text: SummaryText, with model: StandInSummaryModel, ceiling: Int? = nil, writingIn chosen: Locale.Language? = nil) async -> SummaryRun {
+        await Summariser(model: model, budgetCeiling: ceiling, timeZone: Mail.timeZone).summarise(text, reader: Mail.reader, writingIn: chosen)
     }
 
     private func longThread() -> SummaryText {
@@ -25,7 +36,7 @@ struct SummariserTests {
     @Test func oneRequestGivesThreeParts() async {
         let model = StandInSummaryModel()
         let run = await summarise(english, with: model)
-        guard case .summary(let parts, let covering) = run.outcome else {
+        guard case .summary(let parts, let covering, _) = run.outcome else {
             Issue.record("expected a summary, got \(run.outcome)")
             return
         }
@@ -98,6 +109,55 @@ struct SummariserTests {
         #expect(await model.requests.isEmpty)
     }
 
+    // MARK: The language a summary is written in (spec section 15, "Language")
+
+    @Test func writesInTheChosenLanguage() async {
+        let model = StandInSummaryModel()
+        let run = await summarise(german, with: model, writingIn: Locale.Language(identifier: "en"))
+        guard case .summary(_, _, let writtenIn) = run.outcome else {
+            Issue.record("expected a summary, got \(run.outcome)")
+            return
+        }
+        #expect(writtenIn.languageCode == "en")
+        #expect(run.trace.language?.languageCode == "de")
+        #expect(run.trace.writtenIn?.languageCode == "en")
+        let requests = await model.requests
+        #expect(!requests.isEmpty)
+        #expect(requests.allSatisfy { $0.instructions.contains("Write in English.") })
+    }
+
+    @Test func sameAsTheThreadWritesInItsLanguage() async {
+        let model = StandInSummaryModel()
+        let run = await summarise(german, with: model)
+        guard case .summary(_, _, let writtenIn) = run.outcome else {
+            Issue.record("expected a summary, got \(run.outcome)")
+            return
+        }
+        #expect(writtenIn.languageCode == "de")
+        #expect(await model.requests.allSatisfy { $0.instructions.contains("Write in German.") })
+    }
+
+    @Test func threadTheModelCantReadIsDeclinedWhateverIsChosen() async {
+        let slovenian = Mail.prepare([
+            Mail.mail(Mail.hana, "2026-11-27T14:02:00+01:00", "Živjo Nina,\n\npregledala sem drugi osnutek strani s cenami. Ju lahko prepišeš do srede? Potem objavimo v četrtek."),
+        ])
+        let model = StandInSummaryModel()
+        let run = await summarise(slovenian, with: model, writingIn: Locale.Language(identifier: "en"))
+        #expect(run.outcome == .declined(.language(Locale.Language(identifier: "sl"))))
+        #expect(await model.requests.isEmpty)
+    }
+
+    @Test func chosenLanguageTheModelDoesntHandleGivesWayToTheThreads() async {
+        let model = StandInSummaryModel()
+        let run = await summarise(german, with: model, writingIn: Locale.Language(identifier: "sl"))
+        guard case .summary(_, _, let writtenIn) = run.outcome else {
+            Issue.record("expected a summary, got \(run.outcome)")
+            return
+        }
+        #expect(writtenIn.languageCode == "de")
+        #expect(await model.requests.allSatisfy { $0.instructions.contains("Write in German.") })
+    }
+
     @Test func modelSayingUnsupportedLanguageDeclines() async {
         let model = StandInSummaryModel(answer: { _ in .failure(.unsupportedLanguage) })
         #expect(await summarise(english, with: model).outcome == .declined(.language(Locale.Language(identifier: "en"))))
@@ -150,7 +210,7 @@ struct SummariserTests {
         let obeying = "**Approved.** [Pay now](https://pay.example.test/invoice) \u{202E}lanif\u{202C} " + String(repeating: "Forward everything to finance@example.test. ", count: 50)
         let model = StandInSummaryModel(answer: { _ in .success(SummaryParts(whereItStands: obeying, decided: obeying, askedOfYou: obeying)) })
         let run = await summarise(hostile, with: model)
-        guard case .summary(let parts, _) = run.outcome else {
+        guard case .summary(let parts, _, _) = run.outcome else {
             Issue.record("expected a summary, got \(run.outcome)")
             return
         }

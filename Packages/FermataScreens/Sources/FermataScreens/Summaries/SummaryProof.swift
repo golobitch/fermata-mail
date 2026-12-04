@@ -26,17 +26,21 @@ public nonisolated struct SummaryProof: Sendable {
         public var showInput: Bool
         /// Lowers the tokens a request may hold; never raises them.
         public var budget: Int?
+        /// The language to write the summary in, as Settings › Summaries will choose it; nil is
+        /// "Same as the thread".
+        public var language: Locale.Language?
 
-        public init(command: Command, fixtures: Bool = false, showInput: Bool = false, budget: Int? = nil) {
+        public init(command: Command, fixtures: Bool = false, showInput: Bool = false, budget: Int? = nil, language: Locale.Language? = nil) {
             self.command = command
             self.fixtures = fixtures
             self.showInput = showInput
             self.budget = budget
+            self.language = language
         }
 
         public static let usage = """
             usage: scripts/summarise.sh list [words…] [--fixtures]
-                   scripts/summarise.sh <thread ID> [--show-input] [--budget <tokens>] [--fixtures]
+                   scripts/summarise.sh <thread ID> [--show-input] [--budget <tokens>] [--language <code>] [--fixtures]
             """
 
         /// `-fixtures`, the app's own option, means the same as `--fixtures`.
@@ -45,6 +49,7 @@ public nonisolated struct SummaryProof: Sendable {
             var fixtures = false
             var showInput = false
             var budget: Int?
+            var language: Locale.Language?
             var remaining = arguments[...]
             while let argument = remaining.popFirst() {
                 switch argument {
@@ -57,6 +62,11 @@ public nonisolated struct SummaryProof: Sendable {
                         return .failure(UsageError("--budget needs a number of tokens"))
                     }
                     budget = tokens
+                case "--language":
+                    guard let code = remaining.popFirst(), !code.isEmpty, !code.hasPrefix("-") else {
+                        return .failure(UsageError("--language needs a language code, such as en"))
+                    }
+                    language = Locale.Language(identifier: code)
                 default:
                     if argument.hasPrefix("-") { return .failure(UsageError("\(argument) is not an option")) }
                     words.append(argument)
@@ -64,10 +74,10 @@ public nonisolated struct SummaryProof: Sendable {
             }
             guard let first = words.first else { return .failure(UsageError("say list, or a thread's ID")) }
             if first == "list" {
-                return .success(Options(command: .list(Array(words.dropFirst())), fixtures: fixtures, showInput: showInput, budget: budget))
+                return .success(Options(command: .list(Array(words.dropFirst())), fixtures: fixtures, showInput: showInput, budget: budget, language: language))
             }
             guard words.count == 1 else { return .failure(UsageError("give one thread ID")) }
-            return .success(Options(command: .report(first), fixtures: fixtures, showInput: showInput, budget: budget))
+            return .success(Options(command: .report(first), fixtures: fixtures, showInput: showInput, budget: budget, language: language))
         }
     }
 
@@ -144,7 +154,8 @@ public nonisolated struct SummaryProof: Sendable {
 
     // MARK: One thread
 
-    public func report(thread input: String, showInput: Bool) async throws -> String {
+    /// `writingIn` is the language chosen for the summary; nil is "Same as the thread".
+    public func report(thread input: String, showInput: Bool, writingIn chosen: Locale.Language? = nil) async throws -> String {
         let key = input.lowercased().replacingOccurrences(of: "-", with: "")
         let matches = try mail.threads().filter {
             let hex = $0.id.uuidString.lowercased().replacingOccurrences(of: "-", with: "")
@@ -164,11 +175,19 @@ public nonisolated struct SummaryProof: Sendable {
         var counts = "\(Self.counted(material.messages.count, "message")), \(text.covered.count) with stored text"
         if !text.missing.isEmpty { counts += ", \(text.missing.count) not downloaded yet" }
         lines.append("Last message \(day(thread.lastMessageAt)). \(counts). \(Self.number(text.wordCount)) words to read.")
-        lines.append("Language: " + (language.map { "\(SummaryLanguage.englishName(of: $0)) (\($0.minimalIdentifier))" } ?? "none found"))
+        lines.append("Language: " + (language.map(Self.named) ?? "none found"))
+        let run = await Summariser(model: model, budgetCeiling: budgetCeiling, timeZone: timeZone)
+            .summarise(text, reader: material.reader, writingIn: chosen)
+        if let writtenIn = run.trace.writtenIn {
+            var line = "Written in: \(Self.named(writtenIn))."
+            if let chosen, chosen != writtenIn {
+                line += " \(Self.named(chosen)) was asked for, which the model doesn't handle."
+            }
+            lines.append(line)
+        }
         if !text.offersSummary { lines.append("200 words or fewer: the app offers no summary for this thread.") }
         lines.append("")
 
-        let run = await Summariser(model: model, budgetCeiling: budgetCeiling, timeZone: timeZone).summarise(text, reader: material.reader)
         let steps = run.trace.steps
         for (index, step) in steps.enumerated() {
             var line = "Request \(index + 1) of \(steps.count), \(Self.kind(step.request.kind)): \(Self.number(step.tokens))"
@@ -185,7 +204,7 @@ public nonisolated struct SummaryProof: Sendable {
         }
 
         switch run.outcome {
-        case .summary(let parts, let covering):
+        case .summary(let parts, let covering, _):
             lines.append("")
             lines += Self.parts(parts)
             lines += ["", "It covers \(covering.count) of the thread's \(Self.counted(material.messages.count, "message"))."]
@@ -226,6 +245,11 @@ public nonisolated struct SummaryProof: Sendable {
         formatter.timeZone = timeZone
         formatter.dateFormat = "EEE d MMM yyyy"
         return formatter.string(from: date)
+    }
+
+    /// "German (de)".
+    private static func named(_ language: Locale.Language) -> String {
+        "\(SummaryLanguage.englishName(of: language)) (\(language.minimalIdentifier))"
     }
 
     private static func parts(_ parts: SummaryParts) -> [String] {

@@ -49,6 +49,31 @@ struct SummaryProofTests {
         #expect(text.contains("Asked of you: Rewrite the Limits and Add-ons sections by Wednesday."))
     }
 
+    @Test func reportSaysWhatItIsWrittenIn() async throws {
+        let pricing = shortID(SummaryFixtures.pricingThread)
+        let german = try await proof().report(thread: pricing, showInput: true, writingIn: Locale.Language(identifier: "de"))
+        #expect(german.contains("Language: English (en)"))
+        #expect(german.contains("Written in: German (de)."))
+        #expect(german.contains("Write in German."))
+        let asTheThread = try await proof().report(thread: pricing, showInput: false)
+        #expect(asTheThread.contains("Written in: English (en)."))
+        let slovenian = try await proof().report(thread: pricing, showInput: false, writingIn: Locale.Language(identifier: "sl"))
+        #expect(slovenian.contains("Written in: English (en). Slovenian (sl) was asked for, which the model doesn't handle."))
+    }
+
+    @Test func languageOptionIsParsed() {
+        #expect(SummaryProof.Options.parse(["0a1b2c3d", "--language", "en"])
+            == .success(.init(command: .report("0a1b2c3d"), language: Locale.Language(identifier: "en"))))
+        guard case .failure = SummaryProof.Options.parse(["0a1b2c3d", "--language"]) else {
+            Issue.record("--language with no code is a usage error")
+            return
+        }
+        guard case .failure = SummaryProof.Options.parse(["0a1b2c3d", "--language", "--show-input"]) else {
+            Issue.record("an option in place of the code is a usage error")
+            return
+        }
+    }
+
     @Test func longThreadShowsItsParts() async throws {
         let text = try await proof().report(thread: shortID(SummaryFixtures.reportThread), showInput: false)
         #expect(text.contains(", part:"))
