@@ -49,4 +49,19 @@ struct OnDeviceSummaryModelTests {
         #expect(OnDeviceSummaryModel.locale(for: Locale.Language(identifier: "sl")).language.languageCode == "sl")
         #expect(OnDeviceSummaryModel.locale(for: Locale.Language(identifier: "en-GB")).language.languageCode == "en")
     }
+
+    /// The model says first whether anything was agreed, and whether anything is asked of the
+    /// reader. A "no" leaves that part out, whatever it wrote there (spec section 15).
+    @Test func partsWithNothingBehindThemAreLeftOut() {
+        let nothingAgreed = ThreadAnswer(
+            whereItStands: "The invoice for the add-on work is due.", agreedOnSomething: false, decided: "No decision was made in the thread.",
+            askedSomethingOfReader: true, askedOfYou: "Settle the invoice this week.")
+        #expect(OnDeviceSummaryModel.parts(of: nothingAgreed)
+            == SummaryParts(whereItStands: "The invoice for the add-on work is due.", askedOfYou: "Settle the invoice this week."))
+        let nothingAsked = ThreadAnswer(
+            whereItStands: "The page is ready.", agreedOnSomething: true, decided: "It goes live on Thursday.",
+            askedSomethingOfReader: false, askedOfYou: "Nothing is asked of you.")
+        #expect(OnDeviceSummaryModel.parts(of: nothingAsked)
+            == SummaryParts(whereItStands: "The page is ready.", decided: "It goes live on Thursday."))
+    }
 }

@@ -53,7 +53,7 @@ public nonisolated struct OnDeviceSummaryModel: SummaryModel {
                 return SummaryParts(notes: notes.notes)
             case .whole, .combine:
                 let answer = try await session.respond(to: request.prompt, generating: ThreadAnswer.self, options: options).content
-                return SummaryParts(whereItStands: answer.whereItStands, decided: answer.decided, askedOfYou: answer.askedOfYou)
+                return Self.parts(of: answer)
             }
         } catch {
             throw Self.summaryError(error)
@@ -97,20 +97,38 @@ public nonisolated struct OnDeviceSummaryModel: SummaryModel {
     }
 }
 
-/// The answer to a whole or combining request: the card's three parts (spec section 15).
+extension OnDeviceSummaryModel {
+    /// The card's parts. A part the model said has nothing behind it is left out, whatever it
+    /// wrote there: the spec leaves a part out when the thread gives nothing for it (section 15),
+    /// and a small model tends to fill it with "No decision was made".
+    static func parts(of answer: ThreadAnswer) -> SummaryParts {
+        SummaryParts(
+            whereItStands: answer.whereItStands,
+            decided: answer.agreedOnSomething ? answer.decided : nil,
+            askedOfYou: answer.askedSomethingOfReader ? answer.askedOfYou : nil)
+    }
+}
+
+/// The answer to a whole or combining request: the card's three parts (spec section 15). The
+/// model writes the properties in this order, so it says whether anything was agreed, or is asked
+/// of the reader, before it writes that part.
 @Generable
 nonisolated struct ThreadAnswer {
-    @Guide(description: "Where the matter stands after the last message. One or two sentences. Leave it out if the thread says nothing about it.")
+    @Guide(description: "What the thread is about in a few words, then where the matter stands after the last message. One or two short sentences.")
     var whereItStands: String?
+    @Guide(description: "Whether the people in the thread agreed on anything.")
+    var agreedOnSomething: Bool
     @Guide(description: "What the people in the thread agreed. One or two sentences. Leave it out if nothing was agreed.")
     var decided: String?
-    @Guide(description: "What someone wants from the reader, and by when if the thread says. One or two sentences. Leave it out if nothing is asked of the reader.")
+    @Guide(description: "Whether someone in the thread wants something from the reader.")
+    var askedSomethingOfReader: Bool
+    @Guide(description: "What someone wants from the reader, saying what it is, and by when if the thread says. One or two sentences. Leave it out if nothing is asked of the reader.")
     var askedOfYou: String?
 }
 
 /// The answer to one part of a long thread: short notes, combined later.
 @Generable
 nonisolated struct PartNotes {
-    @Guide(description: "Short notes on this part: what happened, what was agreed, and what was asked of whom, with any dates.")
+    @Guide(description: "Short notes on this part that make sense without the messages: what it is about, what happened, what was agreed, every question with what it asks and its choices, and what was asked of whom, with any dates.")
     var notes: String
 }
