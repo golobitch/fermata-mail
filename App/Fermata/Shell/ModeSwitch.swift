@@ -23,7 +23,7 @@ struct ModeSwitch: View {
                 .frame(maxWidth: .infinity, minHeight: 26)
                 .background {
                     if isOn {
-                        RoundedRectangle(cornerRadius: 6).fill(.white).shadow(color: .black.opacity(0.12), radius: 1, y: 1)
+                        RoundedRectangle(cornerRadius: 6).fill(Theme.segmentPill).shadow(color: Theme.segmentShadow, radius: 1, y: 1)
                     }
                 }
         }

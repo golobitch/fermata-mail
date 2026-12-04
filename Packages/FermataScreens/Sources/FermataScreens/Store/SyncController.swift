@@ -185,6 +185,11 @@ public final class SyncController {
         try? store.allowRemoteContent(from: address)
     }
 
+    /// Dark mode, DM6: "Always for" a sender's original colours, or "Undo".
+    public func setOriginalColours(_ original: Bool, for address: String) {
+        try? store.setOriginalColours(original, for: address)
+    }
+
     public func references(of message: Message.ID) -> [String] {
         (try? store.references(of: message)) ?? []
     }

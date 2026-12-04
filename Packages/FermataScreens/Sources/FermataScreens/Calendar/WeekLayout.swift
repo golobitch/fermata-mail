@@ -52,14 +52,14 @@ public enum WeekLayout {
 
             let onDay = model.events.filter { visible[$0.calendarID] != nil && $0.start < next && $0.end > day }
             let allDay = onDay.filter(\.isAllDay).map {
-                DayColumn.AllDayItem(title: $0.title, colorHex: visible[$0.calendarID]?.colorHex ?? "#5E5E63")
+                DayColumn.AllDayItem(title: $0.title, colorHex: visible[$0.calendarID]?.colorHex ?? AccountColours.unknown)
             }
 
             var blocks: [(id: UUID, title: String, label: String, style: PlacedEvent.Style, start: Date, end: Date)] = onDay
                 .filter { !$0.isAllDay }
                 .map { event in
                     let style: PlacedEvent.Style = event.myResponse == .needsAction
-                        ? .invite : .calendar(colorHex: visible[event.calendarID]?.colorHex ?? "#5E5E63")
+                        ? .invite : .calendar(colorHex: visible[event.calendarID]?.colorHex ?? AccountColours.unknown)
                     return (event.id, event.title, AppFormat.timeRange(event.start, event.end, calendar), style, event.start, event.end)
                 }
             for suggestion in model.suggestions where suggestion.state == .pending && !suggestion.isAllDay && dayRange.contains(suggestion.start) {

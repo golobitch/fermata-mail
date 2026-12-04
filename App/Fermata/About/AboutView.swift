@@ -58,7 +58,7 @@ struct AboutView: View {
             .padding(.top, 22)
             Link("github.com/golobitch/fermata-mail", destination: Self.projectURL)
                 .font(.system(size: 12))
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(Theme.accentText)
                 .padding(.top, 14)
         }
         .padding(.horizontal, 32)

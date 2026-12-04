@@ -123,7 +123,7 @@ public enum MessageListModel {
                 id: message.id,
                 sender: message.from.name ?? message.from.address,
                 accountLabel: account?.displayName ?? "",
-                accountColorHex: account?.colorHex ?? "#5E5E63",
+                accountColorHex: account?.colorHex ?? AccountColours.unknown,
                 timeLabel: dayStart == today ? AppFormat.time(date, calendar) : dayLabel,
                 subject: message.subject.isEmpty ? "(No subject)" : message.subject,
                 snippet: message.snippet,

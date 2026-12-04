@@ -1,40 +1,61 @@
 import AppKit
+import FermataScreens
 import SwiftUI
 
-/// Colours, sizes and type from design/mock/README.md and the mock's markup.
+/// Colours, sizes and type from design/mock/README.md and the mock's markup. Every colour is a
+/// palette colour (spec section 13), resolved by the appearance it is drawn in.
 enum Theme {
-    // Colours
-    static let text = Color(hex: "#1D1D1F")
-    static let secondary = Color(hex: "#5E5E63")
-    static let toolbarIcon = Color(hex: "#3A3A3F")
-    static let content = Color.white
-    static let sidebar = Color(hex: "#ECECEE")
-    static let sidebarBorder = Color(hex: "#D9D9DE")
-    static let rail = Color(hex: "#F7F7F9")
-    static let hairline = Color(hex: "#E3E3E7")
-    static let field = Color(hex: "#F0F0F3")
-    static let selectedRow = Color(hex: "#D3D3D9")
-    static let segmentTrack = Color(hex: "#DCDCE1")
-    static let control = Color(hex: "#D0D0D6")
-    static let panel = Color(hex: "#FAFAFB")
-    static let dashed = Color(hex: "#B9B9C0")
-    static let accent = Color(hex: "#0A7C86")
-    static let warningBackground = Color(hex: "#FFF4E0")
-    static let warningText = Color(hex: "#5C3A00")
-    static let goodBackground = Color(hex: "#E6F4EA")
-    static let goodText = Color(hex: "#0B3D1E")
-    static let badBackground = Color(hex: "#FDE7E5")
-    static let badText = Color(hex: "#7A1410")
-    static let nowLine = Color(hex: "#D93025")
+    // Colours: surfaces
+    static let content = Color(palette: .content)
+    static let sidebar = Color(palette: .sidebar)
+    static let sidebarBorder = Color(palette: .sidebarBorder)
+    static let rail = Color(palette: .rail)
+    static let panel = Color(palette: .panel)
+    static let elevated = Color(palette: .elevated)
+    static let field = Color(palette: .field)
+    static let hairline = Color(palette: .hairline)
+    static let hourLine = Color(palette: .hourLine)
+    static let weekend = Color(palette: .weekend)
+    static let control = Color(palette: .control)
+    static let dashed = Color(palette: .dashed)
+    static let ring = Color(palette: .ring)
+    static let selectedRow = Color(palette: .selectedRow)
+    static let avatar = Color(palette: .avatar)
+    static let pressed = Color(palette: .pressed)
+    static let segmentTrack = Color(palette: .segmentTrack)
+    static let segmentPill = Color(palette: .segmentPill)
+    static let segmentShadow = Color(palette: .segmentShadow)
+    // Colours: text, icons and the accent
+    static let text = Color(palette: .text)
+    static let secondary = Color(palette: .secondary)
+    static let toolbarIcon = Color(palette: .toolbarIcon)
+    /// A fill: primary buttons, the selected message, today. `onAccent` goes on it.
+    static let accent = Color(palette: .accent)
+    /// The accent as text, an icon, an outline or a mark.
+    static let accentText = Color(palette: .accentText)
+    static let accentTint = Color(palette: .accentTint)
+    static let chipOnSelection = Color(palette: .chipOnSelection)
+    static let onAccent = Color(palette: .onAccent)
+    // Colours: notices
+    static let warningBackground = Color(palette: .warningBackground)
+    static let warningText = Color(palette: .warningText)
+    static let goodBackground = Color(palette: .goodBackground)
+    static let goodText = Color(palette: .goodText)
+    static let badBackground = Color(palette: .badBackground)
+    static let badText = Color(palette: .badText)
+    static let errorText = Color(palette: .errorText)
+    static let allowedText = Color(palette: .allowedText)
+    static let nowLine = Color(palette: .nowLine)
+    // Colours: the small windows drawn on the Appearance cards
+    static let sketchMid = Color(palette: .sketchMid)
+    static let sketchFaint = Color(palette: .sketchFaint)
+    static let sketchSoft = Color(palette: .sketchSoft)
 
-    /// Event block colours, keyed by the calendar's account colour.
-    static func eventTint(_ baseHex: String) -> (background: Color, text: Color) {
-        switch baseHex.uppercased() {
-        case "#3B6FE0": (Color(hex: "#DCE6FB"), Color(hex: "#1B3A80"))
-        case "#F09A1A": (Color(hex: "#FDE9C8"), Color(hex: "#5C3A00"))
-        case "#5B2A86": (Color(hex: "#E9DDF5"), Color(hex: "#46206B"))
-        default: (field, text)
-        }
+    /// An event block's background and text, worked out from its calendar's colour by one rule in
+    /// both appearances (spec section 13, `EventColours`). Views pass their own appearance.
+    static func eventTint(_ calendarHex: String, in appearance: Appearance) -> (background: Color, text: Color) {
+        let block = EventColours.block(for: AccountColours.stored(calendarHex), in: appearance)
+        return (Color(rgba: block.background), Color(rgba: block.text))
     }
 
     // Sizes
@@ -52,28 +73,29 @@ enum Theme {
     static let paneTitle = Font.system(size: 15, weight: .bold)
     static let messageTitle = Font.system(size: 22, weight: .bold)
     static let settingsTitle = Font.system(size: 20, weight: .bold)
+
+    /// The height of `count` lines of the system font at `size`, as AppKit sets them. A field
+    /// that keeps room for several lines takes this height rather than
+    /// `lineLimit(_:reservesSpace:)`, which now and then reserved a point more a line, so the
+    /// field's height changed from one launch to the next (DM2 review, `calendar-week`).
+    static func lines(_ count: Int, ofSize size: CGFloat) -> CGFloat {
+        CGFloat(count) * NSLayoutManager().defaultLineHeight(for: .systemFont(ofSize: size))
+    }
 }
 
 extension Color {
-    /// "#RRGGBB"
-    init(hex: String) {
-        let value = UInt32(hex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) ?? 0
-        self.init(
-            .sRGB,
-            red: Double((value >> 16) & 0xFF) / 255,
-            green: Double((value >> 8) & 0xFF) / 255,
-            blue: Double(value & 0xFF) / 255)
+    /// An account's or a calendar's colour, stored as "#RRGGBB", as it shows in `appearance`: as
+    /// stored in light, raised in dark (spec section 13, `AccountColour`). A view passes its
+    /// colour scheme's appearance.
+    init(account hex: String, in appearance: Appearance) {
+        self.init(rgba: AccountColour.shown(AccountColours.stored(hex), in: appearance))
     }
 }
 
 extension NSColor {
-    /// "#RRGGBB"
-    convenience init(hex: String) {
-        let value = UInt32(hex.trimmingCharacters(in: CharacterSet(charactersIn: "#")), radix: 16) ?? 0
-        self.init(
-            srgbRed: CGFloat((value >> 16) & 0xFF) / 255,
-            green: CGFloat((value >> 8) & 0xFF) / 255,
-            blue: CGFloat(value & 0xFF) / 255,
-            alpha: 1)
+    /// An account's or a calendar's colour as it shows in `appearance`, for AppKit, which passes
+    /// the view's effective appearance.
+    convenience init(account hex: String, in appearance: Appearance) {
+        self.init(rgba: AccountColour.shown(AccountColours.stored(hex), in: appearance))
     }
 }

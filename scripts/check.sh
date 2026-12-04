@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# The one check for this repository: layer boundaries, every package's build
-# and tests, the iOS builds of the shared packages, and the app's build and
-# tests. Exit 0 means everything is green. Run it before every commit that
-# touches code.
+# The one check for this repository: layer boundaries, colours outside the palette, every package's
+# build and tests, the iOS builds of the shared packages, and the app's build and tests. Exit 0
+# means everything is green. Run it before every commit that touches code.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -36,6 +35,13 @@ network='URLSession|^[[:space:]]*import[[:space:]]+Network([[:space:]]|$)'
 if grep -rEn "$network" App/Fermata Packages/FermataScreens/Sources; then
   fail "the App target and FermataScreens must not use a networking API; provider traffic goes through FermataSync"
 fi
+echo "ok"
+
+section "colours"
+# Every colour the app draws is a palette name (spec section 13). The self-test runs first, so a
+# check that has stopped finding anything fails rather than passes.
+scripts/check-colours.sh --self-test || fail "the colour check no longer finds what its fixtures hold"
+scripts/check-colours.sh || fail "a colour is written outside the palette; name a palette colour instead (spec section 13)"
 echo "ok"
 
 section "packages"

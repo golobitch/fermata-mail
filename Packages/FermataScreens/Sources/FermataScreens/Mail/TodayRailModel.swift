@@ -41,7 +41,7 @@ public struct TodayRailModel {
                 time: AppFormat.time(event.start, calendar),
                 title: event.title,
                 meta: [lead, owner].compactMap { $0 }.joined(separator: " · "),
-                colorHex: eventCalendar?.colorHex ?? "#5E5E63")
+                colorHex: eventCalendar?.colorHex ?? AccountColours.unknown)
         }
 
         // Only the few messages suggestions came from, not every message.

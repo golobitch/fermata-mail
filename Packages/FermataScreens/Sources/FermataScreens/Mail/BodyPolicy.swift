@@ -56,13 +56,33 @@ public enum BodyPolicy {
     /// The body with the security policy as the document's very first element (task 2.7): a
     /// meta before anything else starts the head, so WebKit applies it whatever the message
     /// puts first. DNS prefetching is off as well, so a link's host isn't looked up.
-    public static func document(for html: String, remote: RemoteContent = .blocked, imageSchemes: [String] = ["https"],
-                         inline: [InlinePart] = []) -> String {
-        let body = inliningImages(in: html, parts: inline)
+    ///
+    /// Dark mode (DM5): drawn `.light`, the document is the one shown before dark mode, byte for
+    /// byte. A darkened body is rewritten and shown with `BodyDarkening`'s style sheet after the
+    /// two metas. An email's own dark version is not rewritten, but the page it is shown on says,
+    /// right after the policy, that it supports dark, so what the email leaves alone (the canvas,
+    /// the margin round the body, text with no colour) is drawn dark too. If the email says which
+    /// schemes it supports itself, its word stands and nothing is added. The box for a blocked
+    /// image takes the image box's values for the appearance the body is drawn in. Nothing else
+    /// changes, the policy included. A body drawn darkened that darkening can't read as the
+    /// browser does is shown in its own colours instead (DM5 fix round 2).
+    public static func document(for html: String, drawn: BodyDrawing = .light, remote: RemoteContent = .blocked,
+                                imageSchemes: [String] = ["https"], inline: [InlinePart] = []) -> String {
+        let darkened = drawn == .darkened ? BodyDarkening.darkened(html) : nil
+        let drawing = drawn == .darkened && darkened == nil ? .ownColours : drawn
+        let sent = darkened ?? html
+        let body = inliningImages(in: sent, parts: inline)
+        let pageSupportsDark = drawing == .ownDark && !BodyLookRule.saysItsColourSchemes(ofSanitisedHTML: html)
         return "<meta http-equiv=\"Content-Security-Policy\" content=\"\(contentSecurityPolicy(remote, imageSchemes: imageSchemes))\">"
+            + (pageSupportsDark ? supportsDark : "")
             + "<meta http-equiv=\"x-dns-prefetch-control\" content=\"off\">"
-            + (remote == .blocked ? placeholderStyle + withoutRemoteImages(body) : body)
+            + (drawing == .darkened ? BodyDarkening.styleSheet : "")
+            + (remote == .blocked ? placeholderStyle(in: drawing.appearance) + withoutRemoteImages(body) : body)
     }
+
+    /// The page an email's own dark version is shown on supports light and dark, so in a dark
+    /// window WebKit draws its canvas and default text dark (DM5).
+    static let supportsDark = "<meta name=\"color-scheme\" content=\"light dark\">"
 
     /// Task 2.7a: each `cid:` source naming one of the message's own image parts becomes a
     /// `data:` URL, so showing it loads nothing. SVG is never inlined; an unknown `cid:` is
@@ -104,11 +124,16 @@ public enum BodyPolicy {
         return result + rest
     }
 
-    private static let placeholderStyle = """
+    /// The box's colours are the palette's `imageBox`, `imageBoxEdge` and `imageBoxText`.
+    private static func placeholderStyle(in appearance: Appearance) -> String {
+        """
         <style>.fermata-placeholder{display:inline-block;box-sizing:border-box;overflow:hidden;vertical-align:middle;\
-        background:#F2F2F4;border:1px solid #E2E2E6;border-radius:3px;color:#8A8A8E;font:12px -apple-system,sans-serif;\
+        background:\(PaletteColour.imageBox.value(in: appearance).cssHex);\
+        border:1px solid \(PaletteColour.imageBoxEdge.value(in: appearance).cssHex);\
+        border-radius:3px;color:\(PaletteColour.imageBoxText.value(in: appearance).cssHex);font:12px -apple-system,sans-serif;\
         padding:2px 4px}</style>
         """
+    }
 
     private static func imageAttributes(_ element: String) -> [String: String] {
         var attributes: [String: String] = [:]

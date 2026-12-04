@@ -9,7 +9,7 @@ struct FreeTimesBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Image(systemName: "calendar").font(.system(size: 13)).foregroundStyle(Theme.accent)
+                Image(systemName: "calendar").font(.system(size: 13)).foregroundStyle(Theme.accentText)
                 Text("Times that work for me").font(.system(size: 13, weight: .semibold))
                 Spacer(minLength: 8)
                 Text(freeTimes.summary).font(Theme.label).foregroundStyle(Theme.secondary)
@@ -21,15 +21,15 @@ struct FreeTimesBlock: View {
                             Text(slot.day).font(.system(size: 13, weight: .semibold))
                             Text(slot.time).font(.system(size: 12))
                         }
-                        .foregroundStyle(slot.isOffered ? .white : Theme.text)
+                        .foregroundStyle(slot.isOffered ? Theme.onAccent : Theme.text)
                         .padding(.vertical, 7)
                         .padding(.horizontal, 12)
                         .frame(minWidth: 132, alignment: .leading)
-                        .background(slot.isOffered ? Theme.accent : .white, in: RoundedRectangle(cornerRadius: 9))
+                        .background(slot.isOffered ? Theme.accent : Theme.elevated, in: RoundedRectangle(cornerRadius: 9))
                         .overlay {
                             if !slot.isOffered {
                                 RoundedRectangle(cornerRadius: 9)
-                                    .strokeBorder(Color(hex: "#8E8E96"), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                                    .strokeBorder(Theme.ring, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                             }
                         }
                         .contentShape(Rectangle())
@@ -48,7 +48,7 @@ struct FreeTimesBlock: View {
         .padding(.vertical, 12)
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.white)
+        .background(Theme.content)
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.hairline))
     }

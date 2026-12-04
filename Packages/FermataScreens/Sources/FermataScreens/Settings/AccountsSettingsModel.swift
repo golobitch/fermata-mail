@@ -39,14 +39,12 @@ public enum AccountsSettingsModel {
         account.syncStatus == .needsSignIn
     }
 
-    /// Colours for new accounts, in the order they are handed out: the mock's three, then three
-    /// more that stay apart from them and from the accent.
-    static let accountPalette = ["#3B6FE0", "#F09A1A", "#5B2A86", "#2E8B57", "#C2410C", "#B03A78"]
-
-    /// The first colour no account has yet; past six accounts, the palette comes round again.
+    /// The first of `AccountColours.forNewAccounts` no account has yet; past six accounts, the
+    /// colours come round again.
     static func newAccountColour(among accounts: [Account]) -> String {
         let used = Set(accounts.map { $0.colorHex.uppercased() })
-        return accountPalette.first { !used.contains($0.uppercased()) } ?? accountPalette[accounts.count % accountPalette.count]
+        let colours = AccountColours.forNewAccounts
+        return colours.first { !used.contains($0.uppercased()) } ?? colours[accounts.count % colours.count]
     }
 
     /// The built-in calendar, listed like an account.

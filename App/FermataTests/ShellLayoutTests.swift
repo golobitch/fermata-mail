@@ -12,6 +12,14 @@ struct ShellLayoutTests {
     private let screenWidth: CGFloat = 1100 - 221
     private let minimumHeight: CGFloat = 700
 
+    /// A field that keeps room for several lines is as tall as AppKit sets them: the notes in
+    /// the event inspector three lines of 13 pt, the quick reply two of 14 pt. SwiftUI's
+    /// `lineLimit(_:reservesSpace:)` sometimes gave the notes 51 pt (DM2 review).
+    @Test func multilineFieldsAreAsTallAsTheirLines() {
+        #expect(Theme.lines(3, ofSize: 13) == 48)
+        #expect(Theme.lines(2, ofSize: 14) == 34)
+    }
+
     @Test func sidebarScrollsWhenAccountsOutgrowTheWindow() throws {
         let model = try fixtureModel()
         for n in 1...5 {
@@ -58,6 +66,18 @@ struct ShellLayoutTests {
             .sorted { $0.minX < $1.minX }
             .map(\.width)
         #expect(widths == [330, screenWidth - 330 - 2 - Theme.railWidth, Theme.railWidth])
+    }
+
+    /// Settings › Appearance (Appearance.dc.html, spec section 13): the Theme's three cards, with
+    /// the mock's names and lines and the note under them, above the Mail layout. SwiftUI builds no
+    /// accessibility tree in a headless test, so the order is read from the sections the pane draws
+    /// in turn, and the snapshots show it drawn.
+    @Test func themeCardsAboveMailLayout() {
+        #expect(AppearanceSettings.PaneSection.allCases.map(\.title) == ["Theme", "Mail layout"])
+        #expect(AppTheme.allCases.map(\.title) == ["System", "Light", "Dark"])
+        #expect(AppTheme.allCases.map(\.summary) == ["Follows your Mac, and changes with it.", "Always light.", "Always dark."])
+        #expect(AppTheme.settingsNote == "In dark, emails that set no colours of their own are darkened, and designed emails keep "
+            + "theirs. Any email can be switched to its original colours from the message.")
     }
 
     /// The height a view settles at when offered the window's minimum height.

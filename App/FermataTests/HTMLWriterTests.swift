@@ -101,6 +101,102 @@ struct HTMLWriterTests {
         #expect(!written.html.contains("\u{FFFC}") && !written.plainText.contains("\u{FFFC}"))
     }
 
+    /// RF-DM-3: the theme never reaches the message. The same draft, typed into the editor in a
+    /// light window and in a dark one, is written as the same HTML (spec section 13, "Compose").
+    @Test func sameDraftGivesSameHTMLInLightAndDark() throws {
+        let light = try Self.typedDraft(in: .aqua)
+        let dark = try Self.typedDraft(in: .darkAqua)
+
+        #expect(light == dark)
+        #expect(light.html.contains("<p>Typed in the editor</p>"))
+        #expect(light.html.contains("<ul><li>First</li><li>Second</li></ul>"))
+        #expect(light.html.contains("<a href=\"https://example.test/plan\">"))
+        #expect(light.html.contains("<blockquote><p>On "))
+    }
+
+    /// Text nobody coloured goes out with no colour, and the theme's background is never written.
+    @Test func uncolouredTextIsSentWithoutColour() throws {
+        for appearance in [NSAppearance.Name.aqua, .darkAqua] {
+            let html = try Self.typedDraft(in: appearance).html.lowercased()
+            #expect(!html.contains("color"), "\(appearance.rawValue)")
+            #expect(!html.contains("background"), "\(appearance.rawValue)")
+            #expect(!html.contains("style"), "\(appearance.rawValue)")
+        }
+    }
+
+    /// Text pasted from elsewhere, a web page's black on white say, takes the editor's own `text`
+    /// and loses its background, so it stays readable in dark and no colour of its goes out.
+    @Test func pastedTextTakesTheEditorsColour() throws {
+        let editor = try Self.editor(in: .darkAqua)
+        defer { editor.window.close() }
+        let textView = editor.textView
+        let page = NSAttributedString(string: "From a web page", attributes: [
+            .font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.black, .backgroundColor: NSColor.white,
+        ])
+        // A pasteboard of the test's own, so the Mac's clipboard is left alone.
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("FermataTests.\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        #expect(pasteboard.writeObjects([page]))
+
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        #expect(textView.readSelection(from: pasteboard, type: .rtf))
+
+        let storage = try #require(textView.textStorage)
+        #expect(storage.attributedSubstring(from: NSRange(location: 0, length: page.length)).string == page.string)
+        for location in [0, page.length - 1] {
+            let colour = try #require(storage.attribute(.foregroundColor, at: location, effectiveRange: nil) as? NSColor)
+            PaletteColourTests.expectEqual(try PaletteColourTests.resolve(colour, in: .aqua), PaletteColour.text.light, "light")
+            PaletteColourTests.expectEqual(try PaletteColourTests.resolve(colour, in: .darkAqua), PaletteColour.text.dark, "dark")
+            #expect(storage.attribute(.backgroundColor, at: location, effectiveRange: nil) == nil)
+        }
+        let html = HTMLWriter.write(textView.attributedString()).html.lowercased()
+        #expect(!html.contains("color") && !html.contains("background"))
+    }
+
+    /// A reply opened in the compose editor in a window of `appearance`, then typed into: a line,
+    /// a bulleted list and a link above the reply's quote.
+    static func typedDraft(in appearance: NSAppearance.Name) throws -> (html: String, plainText: String) {
+        let editor = try editor(in: appearance)
+        defer { editor.window.close() }
+        let textView = editor.textView
+        textView.setSelectedRange(NSRange(location: 0, length: 0))
+        textView.insertText("Typed in the editor\nFirst\nSecond\nSee ", replacementRange: textView.selectedRange())
+        EditorCommands.applyLink(try #require(URL(string: "https://example.test/plan")), in: textView)
+        let list = ("Typed in the editor\n" as NSString).length
+        textView.setSelectedRange(NSRange(location: list, length: ("First\nSecond" as NSString).length))
+        EditorCommands.toggleList(.disc, in: textView)
+        return HTMLWriter.write(textView.attributedString())
+    }
+
+    /// The compose editor's text view, with the window and the coordinator that SwiftUI would
+    /// keep alive in the app (the text view holds its delegates weakly).
+    struct Editor {
+        let textView: NSTextView
+        let window: NSWindow
+        let coordinator: ComposeEditor.Coordinator
+    }
+
+    /// The compose editor holding a reply to Ana, in a window of `appearance`.
+    static func editor(in appearance: NSAppearance.Name) throws -> Editor {
+        let model = try fixtureModel()
+        let message = try #require(model.messages.first { $0.id == FixtureIDs.anaMessage })
+        let account = try #require(model.accounts.first { $0.id == message.accountID })
+        let start = ReplyBuilder.reply(to: message, body: model.body(of: message.id), references: [], all: false,
+                                       from: account.address, ownAddresses: [account.address], calendar: model.calendar)
+        let compose = ComposeModel(start: start, model: model)
+        let coordinator = ComposeEditor.Coordinator(compose: compose)
+        let textView = ComposeEditor.makeTextView(compose: compose, coordinator: coordinator)
+        let frame = NSRect(x: 0, y: 0, width: 600, height: 400)
+        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: appearance)
+        textView.frame = frame
+        window.contentView = textView
+        #expect(textView.effectiveAppearance.name == appearance)
+        return Editor(textView: textView, window: window, coordinator: coordinator)
+    }
+
     @Test func outputSurvivesOurSanitiser() {
         let text = NSMutableAttributedString(attributedString: Self.styled("Plain "))
         text.append(Self.styled("bold", [.font: Self.font(.boldFontMask)]))

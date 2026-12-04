@@ -69,7 +69,7 @@ public struct InviteCardModel {
                 && $0.start < window.end && $0.end > window.start
         }
         var blocks: [(kind: TimelineBlock.Kind, start: Date, end: Date)] = others.map { event in
-            (.event(title: event.title, colorHex: model.eventCalendar(event.calendarID)?.colorHex ?? "#5E5E63"), event.start, event.end)
+            (.event(title: event.title, colorHex: model.eventCalendar(event.calendarID)?.colorHex ?? AccountColours.unknown), event.start, event.end)
         }
         blocks.append((.invite, invite.start, invite.end))
 

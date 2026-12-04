@@ -42,12 +42,13 @@ struct ComposeEditor: NSViewRepresentable {
             if let attachment = value as? FreeTimesAttachment { coordinator.attachments.append(attachment) }
         }
         textView.textStorage?.setAttributedString(body)
+        textView.textStorage?.delegate = coordinator
         return textView
     }
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {}
 
-    final class Coordinator: NSObject, NSTextViewDelegate, @preconcurrency NSLayoutManagerDelegate {
+    final class Coordinator: NSObject, NSTextViewDelegate, @preconcurrency NSLayoutManagerDelegate, @preconcurrency NSTextStorageDelegate {
         weak var textView: NSTextView?
         let compose: ComposeModel?
 
@@ -91,13 +92,28 @@ struct ComposeEditor: NSViewRepresentable {
         }
 
         var attachments: [FreeTimesAttachment] = []
+
+        /// Text pasted or dropped in keeps its words and styles but not its colours: it takes the
+        /// dynamic `text` and loses any background, so a page's black on white stays readable in
+        /// dark (RF-DM-3). The writer sends no colour either way.
+        func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions,
+                         range editedRange: NSRange, changeInLength delta: Int) {
+            guard editedMask.contains(.editedCharacters), editedRange.length > 0, !recolouring else { return }
+            recolouring = true
+            defer { recolouring = false }
+            textStorage.removeAttribute(.backgroundColor, range: editedRange)
+            textStorage.addAttribute(.foregroundColor, value: NSColor.palette(.text), range: editedRange)
+        }
+
+        /// Set while the colours above are put right, so that change isn't put right again.
+        private var recolouring = false
     }
 
     static var bodyAttributes: [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineHeightMultiple = 1.2
         paragraph.paragraphSpacing = 12
-        return [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor(hex: "#1D1D1F"), .paragraphStyle: paragraph]
+        return [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.palette(.text), .paragraphStyle: paragraph]
     }
 
     /// The paragraphs before the block, the free-times block, then the rest; a store draft

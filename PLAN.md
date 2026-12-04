@@ -16,7 +16,7 @@ This is the master plan: phases, tasks, the interfaces between them, and the che
 
 Do not start a phase until the one before passes its "Done when". The one exception so far: phase 3 started before phase 2's sign-off, at the owner's request (2026-12-03).
 
-Work outside the phases is done only at the owner's request and noted here. So far: the List only mail layout, with several rows selectable, and the Appearance settings pane that chooses it (spec sections 6 and 9), a small feature asked for on 2026-12-03 during phase 3. It has no step plan; its check is `scripts/check.sh` and snapshots of both layouts and the pane against `design/mock/MainCompact.dc.html` and `design/mock/Appearance.dc.html`.
+Work outside the phases is done only at the owner's request and noted here. So far: the List only mail layout, with several rows selectable, and the Appearance settings pane that chooses it (spec sections 6 and 9), a small feature asked for on 2026-12-03 during phase 3. It has no step plan; its check is `scripts/check.sh` and snapshots of both layouts and the pane against `design/mock/MainCompact.dc.html` and `design/mock/Appearance.dc.html`. Dark mode (spec section 13, GitHub issue 2), asked for on 2026-12-03 and built on the List only work, has its own step plan: [`docs/plans/dark-mode.md`](docs/plans/dark-mode.md).
 
 ## Global Constraints
 
@@ -30,6 +30,7 @@ Work outside the phases is done only at the owner's request and noted here. So f
 - Secrets only in Keychain. Never in SQLite, UserDefaults, logs or fixtures.
 - Every outbox action is idempotent and safe to replay.
 - Message bodies render with JavaScript disabled and remote content blocked unless the sender is on the allow list.
+- No colour literal outside the palette (spec section 13). Views, AppKit cells and the stylesheet for message bodies name a palette colour; `scripts/check.sh` fails on a colour written anywhere else in an app folder or in `FermataScreens`. Colours that are data, such as an account's or a calendar's, are the exception.
 - No analytics, no telemetry, no Fermata server.
 - Tests run headless with `swift test` in each package. No test hits a live account; live checks are manual and listed per phase.
 - Commits: commitizen (conventional commit) style, grouped by functionality. No AI co-author or attribution lines.

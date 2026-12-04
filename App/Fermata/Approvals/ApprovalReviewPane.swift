@@ -4,6 +4,7 @@ import SwiftUI
 /// The review pane (Approvals.dc.html, main): what the agent wrote and the approve bar.
 struct ApprovalReviewPane: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
     let approvals: ApprovalsModel
     let id: UUID
 
@@ -26,7 +27,7 @@ struct ApprovalReviewPane: View {
 
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: "checkmark.shield").font(.system(size: 15)).foregroundStyle(Theme.accent)
+                    Image(systemName: "checkmark.shield").font(.system(size: 15)).foregroundStyle(Theme.accentText)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("An agent wrote this, not you.").font(.system(size: 13, weight: .semibold))
                         Text("It stays a draft until you approve it here. No agent, and no text inside an email, can press this button for you.")
@@ -55,7 +56,7 @@ struct ApprovalReviewPane: View {
         case .draft(let from, let to, let subject, let paragraphs):
             VStack(spacing: 0) {
                 field("From") {
-                    RoundedRectangle(cornerRadius: 3).fill(Theme.accountColour(named: from, in: model)).frame(width: 9, height: 9)
+                    RoundedRectangle(cornerRadius: 3).fill(Theme.accountColour(named: from, in: model, appearance: Appearance(colorScheme))).frame(width: 9, height: 9)
                     Text(from)
                 }
                 field("To") {
@@ -130,9 +131,10 @@ struct ApprovalReviewPane: View {
 }
 
 extension Theme {
-    /// The colour of the account whose From label is "Work — Google Workspace".
-    static func accountColour(named label: String, in model: AppModel) -> Color {
+    /// The colour of the account whose From label is "Work — Google Workspace", as it shows in
+    /// `appearance`.
+    static func accountColour(named label: String, in model: AppModel, appearance: Appearance) -> Color {
         let name = label.components(separatedBy: " — ").first ?? label
-        return Color(hex: model.accounts.first { $0.displayName == name }?.colorHex ?? "#5E5E63")
+        return Color(account: model.accounts.first { $0.displayName == name }?.colorHex ?? AccountColours.unknown, in: appearance)
     }
 }

@@ -26,8 +26,8 @@ struct ReadingPane: View {
                     VStack(alignment: .leading, spacing: 18) {
                         header
                         if let card = pane.invite { InviteCard(card: card) }
+                        if pane.showsOriginal { OriginalColoursBar(pane: pane) }
                         messageBody
-                            .frame(maxWidth: 620, alignment: .leading)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -40,6 +40,10 @@ struct ReadingPane: View {
         }
     }
 
+    /// The body is at most 620 pt wide, as in the mock; an email in its own colours sits on a
+    /// light page of up to 640 (DarkOriginal.dc.html), which `MessageBodyView` sizes itself. Plain
+    /// text shown in its original colours (DM6) keeps its column on a light page of its own, which
+    /// `PlainTextBody` sizes.
     @ViewBuilder private var messageBody: some View {
         switch pane.body {
         case .html(let html):
@@ -48,10 +52,15 @@ struct ReadingPane: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let message, remote == .blocked, RemoteContentDecision.hasRemoteContent(html) {
                     RemoteContentBar(message: message)
+                        .frame(maxWidth: 620, alignment: .leading)
                 }
-                MessageBodyView(html: html, remote: remote, inline: model.inlineParts[pane.messageID] ?? []) { url in NSWorkspace.shared.open(url) }
+                MessageBodyView(html: html, remote: remote, inline: model.inlineParts[pane.messageID] ?? [], original: pane.showsOriginal) { url in
+                    NSWorkspace.shared.open(url)
+                }
                 AttachmentChips(messageID: pane.messageID)
+                    .frame(maxWidth: 620, alignment: .leading)
             }
+            .frame(maxWidth: 640, alignment: .leading)
             .task(id: pane.messageID) {
                 // Task 2.7a: a body that shows images from its own parts gets them once.
                 guard model.inlineParts[pane.messageID] == nil, html.range(of: "cid:", options: .caseInsensitive) != nil,
@@ -61,16 +70,13 @@ struct ReadingPane: View {
             }
         case .paragraphs(let paragraphs):
             VStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
-                    Text(paragraph)
-                        .font(.system(size: 14))
-                        .lineSpacing(7)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                PlainTextBody(paragraphs: paragraphs, original: pane.showsOriginal)
                 AttachmentChips(messageID: pane.messageID)
+                    .frame(maxWidth: 620, alignment: .leading)
             }
         case .loading:
             Text("Loading…").font(.system(size: 14)).foregroundStyle(Theme.secondary)
+                .frame(maxWidth: 620, alignment: .leading)
         }
     }
 
@@ -131,13 +137,26 @@ struct ReadingPane: View {
                 Text(pane.initials)
                     .font(.system(size: 12, weight: .semibold))
                     .frame(width: 36, height: 36)
-                    .background(Color(hex: "#E4E4EA"), in: Circle())
+                    .background(Theme.avatar, in: Circle())
                 VStack(alignment: .leading, spacing: 0) {
                     Text(pane.senderName).font(.system(size: 13, weight: .semibold))
                     Text(pane.recipientsLine).font(.system(size: 12)).foregroundStyle(Theme.secondary)
                 }
                 Spacer()
                 Text(pane.dateLabel).font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                if let label = pane.showOriginalLabel {
+                    // "Show original" or "Back to dark" (DM6), only in dark on a darkened email.
+                    Button { pane.toggleOriginal(in: model) } label: {
+                        Text(label)
+                            .font(.system(size: 12))
+                            .padding(.horizontal, 9)
+                            .frame(height: 24)
+                            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.control))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(pane.showsOriginal ? .isSelected : [])
+                }
             }
         }
     }
@@ -147,14 +166,15 @@ struct ReadingPane: View {
             TextField(pane.replyPlaceholder, text: $reply, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 14))
-                .lineLimit(2, reservesSpace: true)
+                .lineLimit(2)
+                .frame(height: Theme.lines(2, ofSize: 14), alignment: .topLeading)
             HStack(spacing: 8) {
                 Button {} label: {
                     Text("Insert my free times")
                         .font(.system(size: 12))
                         .padding(.horizontal, 10)
                         .frame(height: 26)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 6))
+                        .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 6))
                         .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.control))
                 }
                 .buttonStyle(.plain)
@@ -166,6 +186,42 @@ struct ReadingPane: View {
         .padding(.vertical, 10)
         .padding(.horizontal, 12)
         .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.control))
+    }
+}
+
+/// A plain-text body: its paragraphs in 14 pt text, in a column at most 620 pt wide. Shown in its
+/// original colours (DM6), the same column sits dark on the light page, which grows round it by its
+/// padding to at most 660 (DarkMain.dc.html). Where the pane has room, the text keeps its width and
+/// its line breaks.
+struct PlainTextBody: View {
+    private static let column: CGFloat = 620
+    private static let side: CGFloat = 20
+    let paragraphs: [String]
+    var original = false
+
+    var body: some View {
+        let column = texts.frame(maxWidth: Self.column, alignment: .leading)
+        if original {
+            OwnColoursPage(isOn: true, saysWhy: false, width: Self.column + 2 * Self.side) {
+                column
+                    .foregroundStyle(Color(rgba: PaletteColour.text.light))
+                    .padding(.vertical, 16)
+                    .padding(.horizontal, Self.side)
+            }
+        } else {
+            column
+        }
+    }
+
+    private var texts: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(paragraphs.enumerated()), id: \.offset) { _, paragraph in
+                Text(paragraph)
+                    .font(.system(size: 14))
+                    .lineSpacing(7)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }
 

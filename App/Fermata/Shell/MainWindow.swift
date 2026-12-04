@@ -53,6 +53,25 @@ struct MainWindow: View {
         window.center()
         WindowEffectPerformer(openWindow: openWindow, openSettings: openSettings, dismissWindow: dismissWindow)
             .perform(model.navigator.applyLaunch(screen: name))
+        #if DEBUG
+        // `-calendarMode day|month` (Debug only): Calendar's other two views for `scripts/snapshots.sh`.
+        if let title = UserDefaults.standard.string(forKey: "calendarMode"),
+            let mode = CalendarViewMode.allCases.first(where: { $0.title.lowercased() == title }) {
+            model.calendarNavigation.switchMode(mode, model.calendar)
+        }
+        // `-message <id>` (Debug only): that message in the reading pane, for the bodies in
+        // `scripts/snapshots.sh` (DM5). One outside the list shows with no row selected.
+        if let id = UserDefaults.standard.string(forKey: "message").flatMap(UUID.init(uuidString:)),
+            model.messages.contains(where: { $0.id == id }) {
+            model.navigator.selectedMessageID = id
+        }
+        // `-showOriginal YES` (Debug only): the selected message in its original colours, with the
+        // bar above it, as "Show original" shows it, for the snapshot set (DM6). In light nothing
+        // changes, as with the button.
+        if UserDefaults.standard.bool(forKey: "showOriginal"), let id = model.navigator.selectedMessageID {
+            model.originalColoursForEmail[id] = true
+        }
+        #endif
     }
 }
 

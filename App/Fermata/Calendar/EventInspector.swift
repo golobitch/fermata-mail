@@ -41,7 +41,7 @@ struct EventInspector: View {
                                 Text(person.initials)
                                     .font(.system(size: 10, weight: .semibold))
                                     .frame(width: 24, height: 24)
-                                    .background(Color(hex: "#E4E4EA"), in: Circle())
+                                    .background(Theme.avatar, in: Circle())
                                 Text(person.name).font(Theme.body)
                                 Spacer()
                                 Text(person.status).font(Theme.label).foregroundStyle(Theme.secondary)
@@ -54,17 +54,17 @@ struct EventInspector: View {
                         Text("From this thread").font(Theme.labelBold).foregroundStyle(Theme.secondary)
                         LinkButton(link: .openThread(thread.messageID)) {
                             HStack(spacing: 10) {
-                                Image(systemName: "envelope").font(.system(size: 14)).foregroundStyle(Theme.accent)
+                                Image(systemName: "envelope").font(.system(size: 14)).foregroundStyle(Theme.accentText)
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(thread.sender).font(.system(size: 13, weight: .semibold))
                                     Text(thread.detail).font(.system(size: 12)).foregroundStyle(Theme.secondary)
                                 }
                                 Spacer()
-                                Text("Open").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accent)
+                                Text("Open").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.accentText)
                             }
                             .padding(.vertical, 10)
                             .padding(.horizontal, 12)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 9))
+                            .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 9))
                             .overlay(RoundedRectangle(cornerRadius: 9).stroke(Theme.hairline))
                         }
                     }
@@ -88,10 +88,11 @@ struct EventInspector: View {
             TextField("Private, stored on this Mac", text: text, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(Theme.body)
-                .lineLimit(3, reservesSpace: true)
+                .lineLimit(3)
+                .frame(height: Theme.lines(3, ofSize: 13), alignment: .topLeading)
                 .padding(.vertical, 8)
                 .padding(.horizontal, 10)
-                .background(.white, in: RoundedRectangle(cornerRadius: 8))
+                .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 8))
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.control))
         }
     }

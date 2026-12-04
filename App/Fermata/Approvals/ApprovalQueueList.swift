@@ -38,8 +38,8 @@ struct ApprovalQueueList: View {
     }
 
     private func row(_ item: ApprovalItem, isSelected: Bool) -> some View {
-        let primary: Color = isSelected ? .white : Theme.text
-        let secondary: Color = isSelected ? .white : Theme.secondary
+        let primary: Color = isSelected ? Theme.onAccent : Theme.text
+        let secondary: Color = isSelected ? Theme.onAccent : Theme.secondary
         return Button { approvals.selectedID = item.id } label: {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: item.systemImage).font(.system(size: 15)).frame(width: 18).padding(.top, 1)
@@ -74,6 +74,6 @@ struct ApprovalQueueList: View {
             .foregroundStyle(Theme.text)
             .padding(.horizontal, 7)
             .frame(height: 20)
-            .background(isSelected ? .white : Theme.field, in: RoundedRectangle(cornerRadius: 5))
+            .background(isSelected ? Theme.chipOnSelection : Theme.field, in: RoundedRectangle(cornerRadius: 5))
     }
 }

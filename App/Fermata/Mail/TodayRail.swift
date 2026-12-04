@@ -4,6 +4,7 @@ import SwiftUI
 /// The Today rail, 256 wide on the rail colour (Main.dc.html, aside).
 struct TodayRail: View {
     let rail: TodayRailModel
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -25,7 +26,7 @@ struct TodayRail: View {
                 Text("Open calendar")
                     .font(.system(size: 13, weight: .semibold))
                     .frame(maxWidth: .infinity, minHeight: 30)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 8))
+                    .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 8))
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.control))
             }
             .padding(.top, 12)
@@ -49,7 +50,7 @@ struct TodayRail: View {
                 .padding(.vertical, 9)
                 .padding(.horizontal, 11)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.white, in: RoundedRectangle(cornerRadius: 9))
+                .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 9))
                 .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.hairline))
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -59,7 +60,7 @@ struct TodayRail: View {
                             .font(.system(size: 12).monospacedDigit())
                             .foregroundStyle(Theme.secondary)
                             .frame(width: 38, alignment: .leading)
-                        RoundedRectangle(cornerRadius: 2).fill(Color(hex: item.colorHex)).frame(width: 3)
+                        RoundedRectangle(cornerRadius: 2).fill(Color(account: item.colorHex, in: Appearance(colorScheme))).frame(width: 3)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(item.title).font(Theme.body)
                             Text(item.meta).font(Theme.label).foregroundStyle(Theme.secondary)
@@ -86,7 +87,7 @@ struct TodayRail: View {
                         Button {} label: {
                             Text("Add")
                                 .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(Theme.accent)
+                                .foregroundStyle(Theme.accentText)
                                 .padding(.horizontal, 9)
                                 .frame(height: 24)
                                 .background(Theme.field, in: RoundedRectangle(cornerRadius: 6))
@@ -96,7 +97,7 @@ struct TodayRail: View {
                     }
                     .padding(.vertical, 8)
                     .padding(.horizontal, 10)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 9))
+                    .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 9))
                     .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(Theme.dashed, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                 }
             }

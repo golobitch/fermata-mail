@@ -6,6 +6,7 @@ import SwiftUI
 /// "On this Mac" first.
 struct CalendarSidebar: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let month = MiniMonth(navigation: model.calendarNavigation, today: model.now, calendar: model.calendar)
@@ -15,7 +16,7 @@ struct CalendarSidebar: View {
             Button {} label: {
                 Label("New event", systemImage: "plus")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Theme.onAccent)
                     .frame(maxWidth: .infinity, minHeight: 32)
                     .background(Theme.accent, in: RoundedRectangle(cornerRadius: 8))
             }
@@ -67,7 +68,7 @@ struct CalendarSidebar: View {
             Text(model.calendars[index].name).font(Theme.body)
         }
         .toggleStyle(.checkbox)
-        .tint(Color(hex: model.calendars[index].colorHex))
+        .tint(Color(account: model.calendars[index].colorHex, in: Appearance(colorScheme)))
         .padding(.horizontal, 8)
         .frame(height: 26)
     }
@@ -92,7 +93,7 @@ struct CalendarSidebar: View {
                     } label: {
                         Text("\(cell.day)")
                             .font(.system(size: 11, weight: cell.isToday ? .bold : .regular))
-                            .foregroundStyle(cell.isToday ? .white : cell.isInMonth ? Theme.text : Theme.secondary)
+                            .foregroundStyle(cell.isToday ? Theme.onAccent : cell.isInMonth ? Theme.text : Theme.secondary)
                             .frame(width: 22, height: 22)
                             .background(cell.isToday ? Theme.accent : .clear, in: Circle())
                             .frame(maxWidth: .infinity, minHeight: 24)

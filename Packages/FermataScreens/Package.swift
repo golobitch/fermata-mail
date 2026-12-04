@@ -31,6 +31,8 @@ let package = Package(
                 .product(name: "FermataFixtures", package: "FermataCore"),
                 .product(name: "FermataSync", package: "FermataSync"),
             ],
+            // Invented message bodies, one per case the dark mode body rule must sort (DM1).
+            resources: [.copy("Fixtures")],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
     ],

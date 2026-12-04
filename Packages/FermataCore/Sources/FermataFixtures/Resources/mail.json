@@ -7,7 +7,9 @@
     { "id": "00000003-0000-0000-0000-000000000005", "accountID": "00000001-0000-0000-0000-000000000001", "providerID": "t-migration", "subject": "Server migration window", "lastMessageAt": "2026-11-29T18:40:00+01:00" },
     { "id": "00000003-0000-0000-0000-000000000006", "accountID": "00000001-0000-0000-0000-000000000002", "providerID": null, "subject": "Itinerary: Ljubljana → Vienna", "lastMessageAt": "2026-11-29T15:05:00+01:00" },
     { "id": "00000003-0000-0000-0000-000000000007", "accountID": "00000001-0000-0000-0000-000000000003", "providerID": null, "subject": "Issue 212: Quiet interfaces", "lastMessageAt": "2026-11-29T10:00:00+01:00" },
-    { "id": "00000003-0000-0000-0000-000000000008", "accountID": "00000001-0000-0000-0000-000000000003", "providerID": null, "subject": "Invoice 2026-118", "lastMessageAt": "2026-11-29T08:30:00+01:00" }
+    { "id": "00000003-0000-0000-0000-000000000008", "accountID": "00000001-0000-0000-0000-000000000003", "providerID": null, "subject": "Invoice 2026-118", "lastMessageAt": "2026-11-29T08:30:00+01:00" },
+    { "id": "00000003-0000-0000-0000-000000000009", "accountID": "00000001-0000-0000-0000-000000000001", "providerID": null, "subject": "Climbing on Sunday", "lastMessageAt": "2026-11-27T19:12:00+01:00" },
+    { "id": "00000003-0000-0000-0000-000000000010", "accountID": "00000001-0000-0000-0000-000000000001", "providerID": null, "subject": "Issue 18: Winter tides", "lastMessageAt": "2026-11-27T07:00:00+01:00" }
   ],
   "messages": [
     { "id": "00000004-0000-0000-0000-000000000001", "accountID": "00000001-0000-0000-0000-000000000001", "threadID": "00000003-0000-0000-0000-000000000001",
@@ -64,7 +66,17 @@
       "mailboxIDs": ["00000002-0000-0000-0000-000000000002"], "providerID": "d-2", "messageIDHeader": "<draft-contract-reply@work.example>",
       "from": { "name": null, "address": "you@work.example" }, "to": [ { "name": "Hana Kos", "address": "hana.kos@work.example" } ], "cc": [],
       "subject": "Re: Contract draft v3", "snippet": "Hi Hana, Thanks for v3. Two things before I can sign off:",
-      "date": "2026-11-30T09:47:00+01:00", "isRead": true, "isFlagged": false }
+      "date": "2026-11-30T09:47:00+01:00", "isRead": true, "isFlagged": false },
+    { "id": "00000004-0000-0000-0000-000000000011", "accountID": "00000001-0000-0000-0000-000000000001", "threadID": "00000003-0000-0000-0000-000000000009",
+      "mailboxIDs": [], "providerID": "m-11", "messageIDHeader": "<climbing-sunday@example.test>",
+      "from": { "name": "Rok Mlakar", "address": "rok.mlakar@example.test" }, "to": [ { "name": null, "address": "you@work.example" } ], "cc": [],
+      "subject": "Re: Climbing on Sunday", "snippet": "The wall is ours on Sunday from ten until one.",
+      "date": "2026-11-27T19:12:00+01:00", "isRead": true, "isFlagged": false },
+    { "id": "00000004-0000-0000-0000-000000000012", "accountID": "00000001-0000-0000-0000-000000000001", "threadID": "00000003-0000-0000-0000-000000000010",
+      "mailboxIDs": [], "providerID": "m-12", "messageIDHeader": "<issue-18@harbournotes.example.test>",
+      "from": { "name": "Harbour Notes", "address": "news@harbournotes.example.test" }, "to": [ { "name": null, "address": "you@work.example" } ], "cc": [],
+      "subject": "Issue 18: Winter tides", "snippet": "The lowest tides of the year fall in the first week of January.",
+      "date": "2026-11-27T07:00:00+01:00", "isRead": true, "isFlagged": false }
   ],
   "bodies": [
     { "id": "00000005-0000-0000-0000-000000000001", "messageID": "00000004-0000-0000-0000-000000000001", "sanitizedHTML": null,
@@ -72,7 +84,11 @@
     { "id": "00000005-0000-0000-0000-000000000002", "messageID": "00000004-0000-0000-0000-000000000009", "sanitizedHTML": null,
       "plainText": "Hi Ana,\n\nThursday at 14:00 clashes with my 1:1 with Luka. Any of these would work for both of us:\n\nI’ll bring my top three and rough sizes either way.\n\nThanks" },
     { "id": "00000005-0000-0000-0000-000000000003", "messageID": "00000004-0000-0000-0000-000000000010", "sanitizedHTML": null,
-      "plainText": "Hi Hana,\n\nThanks for v3. Two things before I can sign off:\n\nClause 4.2 still has the old 30-day notice period, and the annex is missing the pricing table we agreed on.\n\nCould you send an updated version by Thursday?\n\nThanks" }
+      "plainText": "Hi Hana,\n\nThanks for v3. Two things before I can sign off:\n\nClause 4.2 still has the old 30-day notice period, and the annex is missing the pricing table we agreed on.\n\nCould you send an updated version by Thursday?\n\nThanks" },
+    { "id": "00000005-0000-0000-0000-000000000004", "messageID": "00000004-0000-0000-0000-000000000011", "plainText": null,
+      "sanitizedHTML": "<div dir=\"ltr\"><div>Hi,</div><div><br></div><div>The wall is ours on Sunday from ten until one. I put this season’s routes on <a href=\"https://climbing.example.test/routes\">the club page</a>, so pick two you would like to try.</div><div><br></div><div>Bring the long rope if you still have it.</div><div><br></div><div>Rok</div><span class=\"gmail_signature_prefix\">-- </span><br><div dir=\"ltr\" class=\"gmail_signature\"><div style=\"color:rgb(34,34,34)\">Rok Mlakar</div><div style=\"color:rgb(136,136,136)\">Vertical Club, route setting</div></div></div><br><div class=\"gmail_quote\"><div dir=\"ltr\" class=\"gmail_attr\">On Thu, 26 Nov 2026 at 18:05, you wrote:<br></div><blockquote class=\"gmail_quote\" style=\"margin:0px 0px 0px 0.8ex;border-left:1px solid rgb(204,204,204);padding-left:1ex\"><div dir=\"ltr\">Is the wall free on Sunday morning? Two of us would come.</div></blockquote></div>" },
+    { "id": "00000005-0000-0000-0000-000000000005", "messageID": "00000004-0000-0000-0000-000000000012", "plainText": null,
+      "sanitizedHTML": "<body style=\"margin:0;padding:0\"><table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.55;color:#1D1D1F\"><tr><td style=\"padding:20px 24px;background-color:#1F3A5F;color:#FFFFFF\"><span style=\"font-size:13px;font-weight:700;letter-spacing:0.12em\">HARBOUR NOTES</span> <span style=\"font-size:12px\">Issue 18</span></td></tr><tr><td><img src=\"https://harbournotes.example.test/img/low-tide.jpg\" width=\"520\" height=\"132\" alt=\"Low tide at the old harbour\"></td></tr><tr><td style=\"padding:20px 24px\"><p style=\"margin:0 0 10px;font-size:20px;font-weight:700;line-height:1.25\">Winter tides</p><p style=\"margin:0 0 14px\">The lowest tides of the year fall in the first week of January. Four more pieces on the coast in winter, from the harbour wall to the salt pans.</p><a href=\"https://harbournotes.example.test/issues/18\" style=\"display:inline-block;padding:7px 16px;border-radius:6px;background-color:#C2410C;color:#FFFFFF;font-weight:600;text-decoration:none\">Read the issue</a></td></tr><tr><td style=\"padding:12px 24px;background-color:#F4F4F6;font-size:12px;color:#5E5E63\">You get this because you subscribed to Harbour Notes. <a href=\"https://harbournotes.example.test/unsubscribe\" style=\"color:#5E5E63\">Unsubscribe</a></td></tr></table></body>" }
   ],
   "attachments": [
     { "id": "00000006-0000-0000-0000-000000000001", "messageID": "00000004-0000-0000-0000-000000000003", "filename": "contract-v3.pdf", "mimeType": "application/pdf", "byteCount": 248311, "localPath": null },

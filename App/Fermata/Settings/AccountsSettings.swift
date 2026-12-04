@@ -5,6 +5,7 @@ import SwiftUI
 /// The Accounts pane (Accounts.dc.html).
 struct AccountsSettings: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
     @State private var sheet: AddICloudAccountModel?
     @State private var googleSheet: AddGoogleAccountModel?
     /// Google's sign-in page, presented from this window (task 3.5).
@@ -56,7 +57,7 @@ struct AccountsSettings: View {
                     }
                     Rectangle().fill(Theme.hairline).frame(height: 1)
                     let local = AccountsSettingsModel.localRow
-                    row(colorHex: "#5E5E63", label: local.label, meta: local.meta, status: local.status) {
+                    row(colorHex: AccountColours.unknown, label: local.label, meta: local.meta, status: local.status) {
                         Toggle("Calendar", isOn: .constant(true)).toggleStyle(.checkbox).disabled(true)
                     }
                 }
@@ -90,7 +91,7 @@ struct AccountsSettings: View {
                             .padding(.vertical, 8)
                             .padding(.horizontal, 12)
                             .frame(minHeight: 60)
-                            .background(.white, in: RoundedRectangle(cornerRadius: 10))
+                            .background(Theme.elevated, in: RoundedRectangle(cornerRadius: 10))
                             .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.hairline))
                         }
                         .buttonStyle(.plain)
@@ -100,7 +101,7 @@ struct AccountsSettings: View {
             }
             Spacer(minLength: 0)
             HStack(spacing: 12) {
-                Image(systemName: "checkmark.shield").font(.system(size: 15)).foregroundStyle(Theme.accent)
+                Image(systemName: "checkmark.shield").font(.system(size: 15)).foregroundStyle(Theme.accentText)
                 Text("Mail and events sync straight between your provider and this Mac. Sign-in tokens live in the macOS Keychain, and nothing passes through a Fermata server.")
                     .font(.system(size: 12)).foregroundStyle(Theme.toolbarIcon)
                     .fixedSize(horizontal: false, vertical: true)
@@ -152,7 +153,7 @@ struct AccountsSettings: View {
     private func row<Toggles: View>(colorHex: String, label: String, meta: String, detail: String? = nil, status: String,
                                     @ViewBuilder toggles: () -> Toggles) -> some View {
         HStack(spacing: 12) {
-            RoundedRectangle(cornerRadius: 4).fill(Color(hex: colorHex)).frame(width: 12, height: 12)
+            RoundedRectangle(cornerRadius: 4).fill(Color(account: colorHex, in: Appearance(colorScheme))).frame(width: 12, height: 12)
             VStack(alignment: .leading, spacing: 0) {
                 Text(label).font(.system(size: 13, weight: .semibold))
                 Text(meta).font(.system(size: 12)).foregroundStyle(Theme.secondary)

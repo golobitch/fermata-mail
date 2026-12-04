@@ -72,7 +72,7 @@ public struct SubscriptionRowItem: Identifiable, Equatable {
                     name: subscription.name,
                     secondary: subscription.method == .blockOnly ? "Failed authentication" : subscription.senderAddress,
                     accountLabel: account?.displayName ?? "",
-                    accountColorHex: account?.colorHex ?? "#5E5E63",
+                    accountColorHex: account?.colorHex ?? AccountColours.unknown,
                     count: subscription.mailCount30Days,
                     openedLabel: "\(subscription.openedCount30Days) of \(subscription.mailCount30Days)",
                     howLabel: Self.how(subscription),

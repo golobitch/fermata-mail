@@ -28,6 +28,13 @@ final class MessageCellView: NSTableCellView {
         ["sender": sender.frame, "subject": subject.frame, "snippet": snippet.frame, "account": account.frame,
          "time": time.frame, "dateChip": dateChip.frame, "fileChip": fileChip.frame]
     }
+    /// The colours set on layers by name, for tests: the unread dot, the account swatch and the chips.
+    var layerColours: [String: CGColor] {
+        ["dot": dot, "accountSwatch": accountSwatch, "dateChip": dateChip, "fileChip": fileChip]
+            .compactMapValues { $0.layer?.backgroundColor }
+    }
+    /// The sender's text colour, for tests.
+    var senderColour: NSColor? { sender.textColor }
 
     override var isFlipped: Bool { true }
 
@@ -50,7 +57,6 @@ final class MessageCellView: NSTableCellView {
         mailLayout = layout
         sender.stringValue = item.sender
         account.stringValue = item.accountLabel
-        accountSwatch.layer?.backgroundColor = NSColor(hex: item.accountColorHex).cgColor
         time.stringValue = item.timeLabel
         subject.stringValue = item.subject
         snippet.stringValue = item.snippet
@@ -64,10 +70,16 @@ final class MessageCellView: NSTableCellView {
         didSet { applyColours() }
     }
 
+    /// A layer's colour stays as it was set, so the light and dark values are swapped here (RF-DM-2).
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyColours()
+    }
+
     private func applyColours() {
         let selected = backgroundStyle == .emphasized
-        let primary: NSColor = selected ? .white : NSColor(hex: "#1D1D1F")
-        let secondary: NSColor = selected ? .white : NSColor(hex: "#5E5E63")
+        let primary: NSColor = selected ? .palette(.onAccent) : .palette(.text)
+        let secondary: NSColor = selected ? .palette(.onAccent) : .palette(.secondary)
         sender.textColor = primary
         subject.textColor = primary
         account.textColor = secondary
@@ -87,7 +99,11 @@ final class MessageCellView: NSTableCellView {
         // List only lines its dates up at the right edge, in tabular figures.
         time.alignment = mailLayout == .list ? .right : .natural
         time.font = mailLayout == .list ? .monospacedDigitSystemFont(ofSize: 11, weight: .regular) : .systemFont(ofSize: 11)
-        dot.layer?.backgroundColor = (item?.isUnread == true ? (selected ? NSColor.white : NSColor(hex: "#0A7C86")) : .clear).cgColor
+        // Resolved against the cell's own appearance, which is its window's, not the app's.
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            dot.layer?.backgroundColor = (unread ? NSColor.palette(selected ? .onAccent : .accentText) : .clear).cgColor
+            accountSwatch.layer?.backgroundColor = item.map { NSColor(account: $0.accountColorHex, in: Appearance(effectiveAppearance)).cgColor }
+        }
         dateChip.isSelectedRow = selected
         fileChip.isSelectedRow = selected
     }
@@ -176,7 +192,7 @@ final class ChipView: NSView {
         didSet { label.stringValue = text ?? "" }
     }
     var isSelectedRow = false {
-        didSet { layer?.backgroundColor = (isSelectedRow ? NSColor.white : NSColor(hex: "#F0F0F3")).cgColor }
+        didSet { applyBackground() }
     }
 
     var fittingWidth: CGFloat { 7 + 12 + 4 + MessageCellView.textWidth(label) + 7 }
@@ -188,17 +204,29 @@ final class ChipView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerRadius = 5
-        layer?.backgroundColor = NSColor(hex: "#F0F0F3").cgColor
+        applyBackground()
         // A palette colour, not a template tint: a selected row's emphasised style would turn a template white.
         let configuration = NSImage.SymbolConfiguration(pointSize: 10, weight: .semibold)
-            .applying(.init(paletteColors: [NSColor(hex: "#1D1D1F")]))
+            .applying(.init(paletteColors: [.palette(.text)]))
         icon.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(configuration)
-        label.textColor = NSColor(hex: "#1D1D1F")
+        label.textColor = .palette(.text)
         addSubview(icon)
         addSubview(label)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyBackground()
+    }
+
+    /// `field`, or `chipOnSelection` on a selected row, resolved against the chip's own appearance.
+    private func applyBackground() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = NSColor.palette(isSelectedRow ? .chipOnSelection : .field).cgColor
+        }
+    }
 
     override func layout() {
         super.layout()
@@ -217,7 +245,7 @@ final class GroupCellView: NSTableCellView {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         identifier = Self.identifier
-        title.textColor = NSColor(hex: "#5E5E63")
+        title.textColor = .palette(.secondary)
         addSubview(title)
     }
 

@@ -13,15 +13,23 @@ struct FermataApp: App {
     @State private var dayClock: DayClock?
     /// Check for Updates (spec section 9); Sparkle starts only when first asked.
     @State private var updates = Updates()
+    /// Puts the theme on every window as the app finishes launching, and again whenever it
+    /// changes (spec section 13).
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
+        #if DEBUG
+        // Before anything opens the store, which would migrate it.
+        DebugBodyReport.runIfRequested { try Self.databaseURL(creatingFolder: false) }
+        #endif
         let options = LaunchOptions()
         let model: AppModel
         do {
             let fixtures = try FixtureSet.load()
-            // The Mail layout is a preference in UserDefaults, not in the store (spec section 9);
-            // `-mailLayout` shows a layout for this run without saving it.
-            let preferences = AppPreferences(store: UserDefaultsPreferenceStore(.standard), forcedMailLayout: options.mailLayout)
+            // The Mail layout and the theme are preferences in UserDefaults, not in the store (spec
+            // sections 9 and 13); `-mailLayout` and `-theme` show one for this run without saving it.
+            let preferences = AppPreferences(store: UserDefaultsPreferenceStore(.standard), forcedMailLayout: options.mailLayout,
+                                             forcedTheme: options.theme)
             // Store mode shows real mail, so dates count from the real time.
             model = AppModel(fixtures: fixtures, syntheticMessageCount: options.syntheticMessageCount,
                              now: options.usesFixtures ? nil : Date(), preferences: preferences)
@@ -29,6 +37,10 @@ struct FermataApp: App {
             fatalError("The fixture set ships inside the app and failed to load: \(error)")
         }
         _model = State(initialValue: model)
+        // The delegate puts the theme on as the app finishes launching, before any window opens.
+        // Not here: SwiftUI hasn't made its application yet, and asking for one would make a plain
+        // NSApplication in place of SwiftUI's own.
+        AppDelegate.preferences = model.preferences
         if !options.usesFixtures {
             _feed = State(initialValue: Self.openStore(for: model))
             _dayClock = State(initialValue: DayClock { [weak model] date in model?.now = date })
@@ -72,11 +84,13 @@ struct FermataApp: App {
         }
     }
 
-    /// Application Support/Fermata/fermata.sqlite, inside the app's container.
-    private static func databaseURL() throws -> URL {
-        let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+    /// Application Support/Fermata/fermata.sqlite, inside the app's container. The body report
+    /// only reads it, so it creates no folder.
+    private static func databaseURL(creatingFolder: Bool = true) throws -> URL {
+        let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil,
+                                                  create: creatingFolder)
         let folder = support.appending(path: "Fermata", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if creatingFolder { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
         return folder.appending(path: "fermata.sqlite")
     }
 
@@ -84,7 +98,6 @@ struct FermataApp: App {
         Window("Fermata", id: WindowID.main) {
             MainWindow()
                 .environment(model)
-                .preferredColorScheme(.light)
         }
         .windowStyle(.hiddenTitleBar)
         .windowBackgroundDragBehavior(.enabled)
@@ -106,7 +119,6 @@ struct FermataApp: App {
         WindowGroup("Compose", id: WindowID.compose, for: UUID.self) { $draftID in
             ComposeWindow(draftID: draftID)
                 .environment(model)
-                .preferredColorScheme(.light)
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 760, height: 700)
@@ -114,7 +126,6 @@ struct FermataApp: App {
         Window("About Fermata", id: WindowID.about) {
             AboutView()
                 .environment(updates)
-                .preferredColorScheme(.light)
         }
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
@@ -123,7 +134,6 @@ struct FermataApp: App {
         Settings {
             SettingsView()
                 .environment(model)
-                .preferredColorScheme(.light)
         }
         .windowStyle(.hiddenTitleBar)
     }

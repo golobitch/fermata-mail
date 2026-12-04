@@ -44,7 +44,7 @@ struct AcknowledgementsView: View {
                                 Text(package.name).font(Theme.paneTitle)
                                 Link(package.url.absoluteString, destination: package.url)
                                     .font(.system(size: 12))
-                                    .foregroundStyle(Theme.accent)
+                                    .foregroundStyle(Theme.accentText)
                             }
                             if let notice = package.notice {
                                 Text(notice)

@@ -66,8 +66,12 @@ struct FixtureSetTests {
         for message in fixtures.messages {
             #expect(accounts.contains(message.accountID))
             #expect(threads.contains(message.threadID))
-            #expect(!message.mailboxIDs.isEmpty && message.mailboxIDs.allSatisfy(mailboxes.contains))
+            #expect(message.mailboxIDs.allSatisfy(mailboxes.contains))
         }
+        // Two messages are archived, in no mailbox, so no list or count in the mock changes: a plain
+        // email and a newsletter for dark mode, which `-message` opens for the snapshots (DM5).
+        let archived = fixtures.messages.filter(\.mailboxIDs.isEmpty)
+        #expect(archived.map(\.subject) == ["Re: Climbing on Sunday", "Issue 18: Winter tides"])
         for body in fixtures.bodies { #expect(messages.contains(body.messageID)) }
         for attachment in fixtures.attachments { #expect(messages.contains(attachment.messageID)) }
         for calendar in fixtures.calendars {
@@ -112,7 +116,9 @@ struct FixtureSetTests {
             addresses += ([message.from] + message.to + message.cc).map(\.address)
         }
         addresses += fixtures.attendees.map(\.person.address)
-        for address in addresses { #expect(address.hasSuffix(".example"), "\(address)") }
+        // Both are top-level names kept for examples and tests (RFC 2606); the dark mode emails
+        // use example.test, as the body fixtures do.
+        for address in addresses { #expect(address.hasSuffix(".example") || address.hasSuffix("example.test"), "\(address)") }
     }
 
     @Test func syntheticMailIsDeterministic() {

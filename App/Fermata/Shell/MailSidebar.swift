@@ -5,6 +5,7 @@ import SwiftUI
 /// The Mail-mode sidebar (Main.dc.html, nav), shared by every Mail-mode screen.
 struct MailSidebar: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let counts = SidebarCounts(model: model)
@@ -16,7 +17,7 @@ struct MailSidebar: View {
                 LinkButton(link: .newMessage) {
                     Label("New message", systemImage: "square.and.pencil")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity, minHeight: 32)
                         .background(Theme.accent, in: RoundedRectangle(cornerRadius: 8))
                 }
@@ -61,13 +62,13 @@ struct MailSidebar: View {
             SidebarHeader("Agents")
             LinkButton(link: .needsApproval) {
                 SidebarRow(
-                    title: "Needs approval", systemImage: "checkmark.shield", iconColor: Theme.accent,
+                    title: "Needs approval", systemImage: "checkmark.shield", iconColor: Theme.accentText,
                     isSelected: screen == .approvals
                 ) {
                     if counts.needsApproval > 0 {
                         Text("\(counts.needsApproval)")
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Theme.onAccent)
                             .frame(minWidth: 18, minHeight: 18)
                             .background(Theme.accent, in: Capsule())
                     }
@@ -96,7 +97,7 @@ struct MailSidebar: View {
 
     private func favourite(_ title: String, _ icon: String, _ selection: MailboxSelection, count: Int) -> some View {
         LinkButton(link: .mailbox(selection)) {
-            SidebarRow(title: title, systemImage: icon, iconColor: Theme.accent, isSelected: model.navigator.screen == .mail(selection)) {
+            SidebarRow(title: title, systemImage: icon, iconColor: Theme.accentText, isSelected: model.navigator.screen == .mail(selection)) {
                 SidebarCount(count)
             }
         }
@@ -115,7 +116,7 @@ struct MailSidebar: View {
     private func accountRow(_ account: Account, unread: Int, isSelected: Bool) -> some View {
         LinkButton(link: .mailbox(.account(account.id))) {
             HStack(spacing: 9) {
-                RoundedRectangle(cornerRadius: 3).fill(Color(hex: account.colorHex)).frame(width: 10, height: 10)
+                RoundedRectangle(cornerRadius: 3).fill(Color(account: account.colorHex, in: Appearance(colorScheme))).frame(width: 10, height: 10)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(account.displayName).font(Theme.body).foregroundStyle(Theme.text)
                     Text(account.provider == .standards ? "\(account.serviceName) · IMAP" : account.serviceName)
