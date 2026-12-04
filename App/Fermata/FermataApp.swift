@@ -21,6 +21,7 @@ struct FermataApp: App {
         #if DEBUG
         // Before anything opens the store, which would migrate it.
         DebugBodyReport.runIfRequested { try Self.databaseURL(creatingFolder: false) }
+        DebugSummaryProof.runIfRequested { try Self.databaseURL(creatingFolder: false) }
         #endif
         let options = LaunchOptions()
         let model: AppModel
@@ -85,7 +86,7 @@ struct FermataApp: App {
     }
 
     /// Application Support/Fermata/fermata.sqlite, inside the app's container. The body report
-    /// only reads it, so it creates no folder.
+    /// and the summary proof only read it, so they create no folder.
     private static func databaseURL(creatingFolder: Bool = true) throws -> URL {
         let support = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil,
                                                   create: creatingFolder)
