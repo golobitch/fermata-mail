@@ -834,6 +834,7 @@ subscriptions-0.png: 0 pixels differ
   - the adoption agency;
   - an element written in a table outside its cells;
   - a table part outside a table;
-  - `html` or `body` with attributes once the body has started.
-- `HTMLTreeShapeTests` gives the trees HTML's rules give for 32 markups, and the 12 it doesn't follow. `TreeShapeWebKitTests` holds 44 markups to WebKit's own parser.
+  - `html` or `body` with attributes once the body has started;
+  - nesting near 500 open elements. WebKit stops nesting at 512, which the standard doesn't, and puts each new element beside the open one (found in the fix's review).
+- `HTMLTreeShapeTests` gives the trees HTML's rules give for 33 markups, and the 14 the walk doesn't follow. `TreeShapeWebKitTests` holds 53 markups to WebKit's own parser, in the app's web view, through the walk's own reading.
 - Some more emails may now be shown in their own colours. Re-running `scripts/body-report.sh` shows how many, in the group of bodies darkening can't read.
