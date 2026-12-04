@@ -70,6 +70,13 @@ public struct SummaryStore: Sendable {
         }
     }
 
+    /// The thread a message belongs to, or `nil` when no message has that ID.
+    public func thread(ofMessage message: Message.ID) throws -> MailThread.ID? {
+        try database.writer.read { db in
+            try UUID.fetchOne(db, sql: "SELECT thread_id FROM message WHERE id = ?", arguments: [message])
+        }
+    }
+
     /// One thread's material, or `nil` when no thread has that ID.
     public func material(of id: MailThread.ID) throws -> SummaryMaterial? {
         try database.writer.read { db in

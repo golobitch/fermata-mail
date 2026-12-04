@@ -74,6 +74,17 @@ struct SummaryStoreTests {
         #expect(try SummaryStore(database).material(of: UUID()) == nil)
     }
 
+    /// S6: the reading pane shows a message; its card is its thread's.
+    @Test func messageNamesItsThread() throws {
+        let ana = EmailAddress(name: "Ana Novak", address: "ana@example.test")
+        try save([incoming("1", "<one@example.test>", from: ana, minutes: 0)])
+        let store = SummaryStore(database)
+        let thread = try #require(try store.threads().first)
+        let message = try #require(try store.material(of: thread.id)?.messages.first)
+        #expect(try store.thread(ofMessage: message.id) == thread.id)
+        #expect(try store.thread(ofMessage: UUID()) == nil)
+    }
+
     // MARK: The cache (spec section 15, "Keeping a summary")
 
     private let hana = EmailAddress(name: "Hana Kos", address: "hana@example.test")

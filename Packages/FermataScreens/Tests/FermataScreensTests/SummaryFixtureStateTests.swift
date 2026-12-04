@@ -1,0 +1,96 @@
+import FermataCore
+import FermataFixtures
+import Foundation
+import Testing
+@testable import FermataScreens
+
+/// `-fixtures` gets the stand-in model, and `-summaryState` decides what it does, so each state
+/// of the card can be captured (plan, call 14).
+struct SummaryFixtureStateTests {
+    private func options(_ values: [String: String]) throws -> LaunchOptions {
+        let name = "FermataScreensTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        for (key, value) in values { defaults.set(value, forKey: key) }
+        return LaunchOptions(defaults: defaults, arguments: [])
+    }
+
+    private let request = SummaryRequest(kind: .whole, instructions: "Summarise.", prompt: "From: Hana Kos\nThe prices match.")
+
+    @Test func summaryStateOptionIsRead() throws {
+        #expect(try options(["summaryState": "language"]).summaryState == .language)
+        #expect(try options(["summaryState": "turnedOff"]).summaryState == .turnedOff)
+        #expect(try options(["summaryState": "sometimes"]).summaryState == nil)
+        #expect(try options([:]).summaryState == nil)
+        #expect(SummaryFixtureState.allCases.map(\.rawValue)
+            == ["summary", "ready", "working", "noModel", "turnedOff", "notReady", "language", "failed", "injection"])
+    }
+
+    @Test func eachStateSetsTheStandIn() async throws {
+        #expect(await SummaryFixtureState.noModel.model().availability() == .noModel)
+        #expect(await SummaryFixtureState.turnedOff.model().availability() == .turnedOff)
+        #expect(await SummaryFixtureState.notReady.model().availability() == .notReady)
+        #expect(try await SummaryFixtureState.summary.model().respond(to: request, answerLimit: 300) == StandInSummaryModel.plainParts)
+        #expect(try await SummaryFixtureState.injection.model().respond(to: request, answerLimit: 300)
+            == StandInSummaryModel.obeyingAnswer(request).get())
+        await #expect(throws: SummaryModelError.self) {
+            try await SummaryFixtureState.failed.model().respond(to: request, answerLimit: 300)
+        }
+
+        let working = SummaryFixtureState.working.model()
+        let answer = Task { try await working.respond(to: request, answerLimit: 300) }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(await working.requests.count == 1)
+        answer.cancel()
+        _ = try? await answer.value
+    }
+
+    @Test func eachStateShowsItsThread() {
+        #expect(SummaryFixtureState.language.thread == SummaryFixtures.slovenianThread)
+        #expect(SummaryFixtureState.injection.thread == SummaryFixtures.hostileThread)
+        for state in SummaryFixtureState.allCases where ![.language, .injection].contains(state) {
+            #expect(state.thread == SummaryFixtures.pricingThread, "\(state)")
+        }
+        #expect(!SummaryFixtureState.ready.summarisesAtLaunch)
+        #expect(SummaryFixtureState.allCases.filter(\.summarisesAtLaunch).count == 8)
+    }
+
+    /// Fixture mode reads the app model's own mail and keeps summaries in memory: no store opens.
+    @Test func fixtureModeSummarisesTheFixtureMail() async throws {
+        let model = try fixtureModel()
+        model.threads += SummaryFixtures.threads
+        model.messages += SummaryFixtures.messages
+        model.bodies += SummaryFixtures.bodies
+        model.startFixtureSummaries(.summary)
+
+        let summaries = try #require(model.summaries)
+        #expect(model.navigator.selectedMessageID == SummaryFixtures.pricingLatest)
+        let lines = SummaryCardModel(device: .mac)
+        let shown = SummaryCardState.shown(lines.card(StandInSummaryModel.plainParts, covering: 6, of: 6))
+        #expect(await eventually { summaries.state(forThreadOf: SummaryFixtures.pricingLatest) == shown })
+
+        summaries.hide(threadOf: SummaryFixtures.pricingLatest)
+        #expect(summaries.state(forThreadOf: SummaryFixtures.pricingLatest) == .hidden)
+    }
+
+    @Test func fixtureModeWithoutAStateRunsNothing() async throws {
+        let model = try fixtureModel()
+        model.threads += SummaryFixtures.threads
+        model.messages += SummaryFixtures.messages
+        model.bodies += SummaryFixtures.bodies
+        let selected = model.navigator.selectedMessageID
+        model.startFixtureSummaries(nil)
+        let summaries = try #require(model.summaries)
+        #expect(model.navigator.selectedMessageID == selected)
+        #expect(summaries.state(forThreadOf: SummaryFixtures.pricingLatest) == .ready)
+    }
+
+    @Test func storeModeReadsTheStore() throws {
+        let test = try TestController()
+        let model = try fixtureModel()
+        model.syncController = test.controller
+        model.startSummaries(device: .mac)
+        let summaries = try #require(model.summaries)
+        #expect(summaries.state(forThreadOf: UUID()) == .absent)
+    }
+}

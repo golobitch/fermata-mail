@@ -27,6 +27,10 @@ public nonisolated struct OnDeviceSummaryModel: SummaryModel {
         model.supportsLocale(Self.locale(for: language))
     }
 
+    public func languages() async -> Set<Locale.Language> {
+        model.supportedLanguages
+    }
+
     public func contextSize() async throws(SummaryModelError) -> Int {
         guard case .available = model.availability else { throw .failed(reason: "the model is not available") }
         return model.contextSize

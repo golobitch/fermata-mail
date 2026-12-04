@@ -4,8 +4,9 @@ import Foundation
 /// The one line shown in place of a summary that can't be made (spec section 15, "When a summary
 /// can't be made"). The spec words them for the Mac; on an iPhone or iPad the line names that
 /// device, and its settings app is Settings.
-nonisolated enum SummaryLines {
-    enum Device: Sendable {
+public nonisolated enum SummaryLines {
+    /// The device the model runs on, named in the lines and the card's footer (plan, call 12).
+    public enum Device: Sendable {
         case mac, iPhone, iPad
 
         var name: String {
@@ -21,7 +22,7 @@ nonisolated enum SummaryLines {
         }
     }
 
-    static func line(for decline: SummaryDecline, on device: Device) -> String {
+    public static func line(for decline: SummaryDecline, on device: Device) -> String {
         switch decline {
         case .noModel:
             "This \(device.name) has no model for summaries."

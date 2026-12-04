@@ -11,6 +11,8 @@ let package = Package(
     dependencies: [
         .package(path: "../FermataCore"),
         .package(path: "../FermataSync"),
+        // Tests only: the summary leak test reads every table before and after (RF-S-1).
+        .package(url: "https://github.com/groue/GRDB.swift", exact: "7.12.1"),
     ],
     targets: [
         .target(
@@ -30,6 +32,7 @@ let package = Package(
                 .product(name: "FermataCore", package: "FermataCore"),
                 .product(name: "FermataFixtures", package: "FermataCore"),
                 .product(name: "FermataSync", package: "FermataSync"),
+                .product(name: "GRDB", package: "GRDB.swift"),
             ],
             // Invented message bodies, one per case the dark mode body rule must sort (DM1).
             resources: [.copy("Fixtures")],

@@ -71,6 +71,7 @@ public final class MemoryPreferenceStore: PreferenceStore {
     static let mailLayoutKey = "appearance.mailLayout"
     static let themeKey = "appearance.theme"
     static let sendDelayKey = "compose.sendDelay"
+    static let summaryLanguageKey = "summaries.language"
 
     @ObservationIgnored private let store: PreferenceStore
 
@@ -90,6 +91,12 @@ public final class MemoryPreferenceStore: PreferenceStore {
         didSet { store.set(String(sendDelay.rawValue), forKey: Self.sendDelayKey) }
     }
 
+    /// The language summaries are written in, as a language code; nil is "Same as the thread"
+    /// (spec section 15, "Language"). Saved as soon as it changes, "" for Same as the thread.
+    public var summaryLanguage: String? {
+        didSet { store.set(summaryLanguage ?? "", forKey: Self.summaryLanguageKey) }
+    }
+
     /// `forcedMailLayout` and `forcedTheme` (the `-mailLayout` and `-theme` launch options) are
     /// shown for this run and not saved.
     public init(store: PreferenceStore, forcedMailLayout: MailLayout? = nil, forcedTheme: AppTheme? = nil) {
@@ -102,5 +109,6 @@ public final class MemoryPreferenceStore: PreferenceStore {
             ?? .system
         sendDelay = store.string(forKey: Self.sendDelayKey).flatMap(Int.init).flatMap(SendDelay.init(rawValue:))
             ?? SendDelay(rawValue: Policy.defaultSendDelay) ?? .tenSeconds
+        summaryLanguage = store.string(forKey: Self.summaryLanguageKey).flatMap { $0.isEmpty ? nil : $0 }
     }
 }

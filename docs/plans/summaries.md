@@ -755,15 +755,17 @@ public struct SummaryCard: Equatable {
     public struct Row: Equatable { public let label: String; public let text: String }
 }
 @Observable public final class SummaryController {
-    public init(model: any SummaryModel, store: SummaryStore?, device: String, now: @escaping () -> Date)
+    // Built (S6 rulings): the mail through `SummaryMail` (the store, or `-fixtures`' mail), the device as `SummaryLines.Device`.
+    public init(model: any SummaryModel, mail: any SummaryMail, language: SummaryLanguageSetting?, device: SummaryLines.Device,
+                now: @escaping () -> Date, timeZone: TimeZone)
     public func state(forThreadOf message: Message.ID) -> SummaryCardState
-    public func summarise(threadOf message: Message.ID)
+    @discardableResult public func summarise(threadOf message: Message.ID) -> Task<Void, Never>?   // the run, for tests
     public func hide(threadOf message: Message.ID)
     public func shown(_ message: Message.ID?)       // the reading pane reports what it shows; anything else cancels a run
 }
 ```
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
 
   `SummaryCardModelTests`:
   - every line word for word, Mac and iPhone;
@@ -789,12 +791,12 @@ public struct SummaryCard: Equatable {
 
   `SummaryNetworkTests`, **RF-S-7**:
   - `summaryMakesNoNetworkRequest`: a `URLProtocol` subclass, registered for the test, records every request. A full summary runs through the controller, store and stand-in. Expected: none recorded.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement.**
   - `-fixtures` builds the controller with the stand-in, set by `-summaryState`.
   - Store mode builds it with `OnDeviceSummaryModel`, the `SummaryStore`, and the existing body loader.
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit.** `git commit -m "feat(screens): summarise the open thread on request"`
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit.** `git commit -m "feat(screens): summarise the open thread on request"`
 
 ## Task S7: The Mac screens
 
@@ -871,3 +873,9 @@ public struct SummaryCard: Equatable {
   - Call 9's three triggers, plus a fourth found while writing the tests: a message the summary left out (a draft, or one only in Trash or Junk) that gains a copy in another mailbox drops it. A reply drafted in another app and then sent becomes the sent message in the same row, and a message taken out of Trash comes back the same way. Neither adds a row, so without it the thread would gain a message and keep its old summary.
   - A reply drafted in Fermata joins the thread once its draft is saved to the server, so the summary goes when you start the reply, not when you send it (call 9: a message inserted into the thread).
   - The language is stored as `Locale.Language`'s own JSON: an identifier string reads back with an inferred script ("de" as "de-Latn"), which isn't equal.
+- **2026-12-05, S6: the logic behind the screen** (`feat(screens): summarise the open thread on request`). `scripts/check.sh`: exit 0, FermataCore 183, FermataSync 221, FermataScreens 397, FermataAgent 4, the app 163.
+  - The controller reads through `SummaryMail`: the store in store mode, and with `-fixtures`, which opens no database, the app model's mail with summaries kept in memory. Store mode starts it with Apple's model; `-fixtures` with the stand-in, scripted by `-summaryState`, whose card shows once S7 adds the summary threads to the fixture set.
+  - Texts not stored yet are asked for through the reading pane's loader, then waited for up to 10 seconds (Fermata's own number). Offline, that is up to 10 seconds of "Summarising…" before the model runs on what is stored.
+  - Leaving for a message of another thread, or for none, stops a run; another message of the same thread shows the same card, so the run goes on.
+  - Settings › Summaries' list and choice are in `SummaryLanguageSetting`; the choice is kept in UserDefaults under `summaries.language`.
+  - Replies and forwards are built in the app target, so their test is `App/FermataTests/SummaryReplyTests.swift`.

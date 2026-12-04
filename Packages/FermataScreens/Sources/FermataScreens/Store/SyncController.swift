@@ -9,6 +9,8 @@ public final class SyncController {
     typealias Backends = @Sendable (Account) -> (any MailBackend)?
 
     public let store: MailStore
+    /// Kept summaries, and what a summary reads (spec section 15).
+    public let summaries: SummaryStore
     let keychain: Keychain
     /// Google sign-in for Add Google account; `nil` when this build has no client ID (plan call 11).
     public let googleClient: GoogleOAuthClient?
@@ -23,6 +25,7 @@ public final class SyncController {
          attachments: URL = SyncController.defaultAttachmentsFolder) {
         attachmentsFolder = attachments
         store = MailStore(database)
+        summaries = SummaryStore(database)
         self.keychain = keychain
         googleClient = google
         engine = SyncEngine(store: store, backend: backend, parseBody: MIMEParser.parse)
