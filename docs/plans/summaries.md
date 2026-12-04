@@ -24,7 +24,7 @@ No new package.
 
 **Spec:** [`docs/SPEC.md`](../SPEC.md) section 15, with sections 3, 5 and 8. Layout: `design/mock/MainSummary.dc.html` (its `view` prop holds the other states). The touch mocks are for the iOS app and are out of scope here. GitHub issue 8.
 
-**Status:** approved at gate 1, 2026-12-04 ("Approve as is"). S0 to S4 done; waiting at gate 2 for the owner's ten real threads (Task S4, step 7). S5 starts only after it passes.
+**Status:** approved at gate 1, 2026-12-04 ("Approve as is"). S0 to S4 done; waiting at gate 2 for the owner's ten real threads (Task S4, step 7). During gate 2 the owner asked for a summary language setting: S4b. S5 starts only after gate 2 passes.
 - Branch `feat/summaries` (worktree `.claude/worktrees/summaries`) first started from `main` at 9f1c45f, the owner's spec and mock change, committed on `main` first, as asked.
 - Dark mode was merged into `main` (594c748) after this plan was written. Before S0, with nothing yet committed here, the branch was fast-forwarded to 594c748, so it is built on the palette and on `openReadOnly(at:)` as they are on `main`.
 - `scripts/check.sh` passed on 9f1c45f on 2026-12-03, and on 594c748 on 2026-12-04.
@@ -633,6 +633,62 @@ Section 15: "Before any screen is built, a debug command summarises a chosen thr
   - If one is wrong, tell me which kind of mail and what was wrong. I add an invented fixture for that case and fix it.
   - If they are not worth reading, the work stops here.
 
+## Task S4b: The summary language (added on 2026-12-04)
+
+The owner asked for a choice of language after a German email was summarised in German (spec section 15, "Language"; section 6, "Summaries settings"). The owner's three answers:
+- a thread in a language the model can't read is still declined, whatever is chosen;
+- "Same as the thread" is first and the default, then one entry per language the model handles;
+- the choice gets a Settings pane of its own, Summaries, before Accounts.
+
+The shared logic and the proof's `--language` come now, so gate 2 can judge German mail in English. The setting's list comes in S6 and its pane in S7.
+
+**Files:** `Summariser.swift`, `SummaryProof.swift`, `DebugSummaryProof.swift`; `SummariserTests`, `SummaryProofTests`.
+
+**Interfaces:**
+
+```swift
+public enum SummaryOutcome {
+    case summary(SummaryParts, covering: [UUID], writtenIn: Locale.Language)
+    case declined(SummaryDecline)
+}
+extension Summariser {
+    /// `chosen` nil is "Same as the thread". A chosen language the model doesn't handle gives way to the thread's.
+    public func summarise(_ text: SummaryText, reader: EmailAddress, writingIn chosen: Locale.Language? = nil) async -> SummaryRun
+}
+// SummaryTrace gains `writtenIn`; SummaryProof.Options gains `language` (`--language <code>`).
+```
+
+- [ ] **Step 1: Write the failing tests.**
+  - `SummariserTests`:
+    - `writesInTheChosenLanguage`: a German thread with English chosen; every request says "Write in English", and the outcome is written in English;
+    - `sameAsTheThreadWritesInItsLanguage`;
+    - `threadTheModelCantReadIsDeclinedWhateverIsChosen`: the Slovenian thread with English chosen is declined before any request;
+    - `chosenLanguageTheModelDoesntHandleGivesWayToTheThreads`.
+  - `SummaryProofTests`: `languageOptionIsParsed` (and `--language` alone is a usage error); `reportSaysWhatItIsWrittenIn`.
+- [ ] **Step 2: Run them.** Expected: FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run the proof on the fixtures with this Mac's model:** the Pricing thread with `--language de`, and the Slovenian thread with `--language en`, which must still be declined.
+- [ ] **Step 5: Run `scripts/check.sh`.** Expected: exit 0.
+- [ ] **Step 6: Commit.** `git commit -m "feat(core): write a summary in the language chosen for it"`
+
+**Later tasks, for the language:**
+- **S5:** `ThreadSummary` gains `public let language: Locale.Language`, what it is written in. Test: `keptSummaryKeepsItsLanguage`.
+- **S6:**
+  - `SummaryModel` gains `languages() async -> Set<Locale.Language>`, read from `SystemLanguageModel.supportedLanguages`.
+  - `SummaryLanguageSetting`, in `FermataScreens`, holds the choices and the choice. The choice is kept in UserDefaults, like the mail layout.
+  - The controller passes the choice to the summariser.
+  - Tests:
+    - `choicesAreSameAsTheThreadThenTheModelsLanguages`;
+    - `oneChoicePerLanguage`: en, en-GB and en-IN are one "English";
+    - `sameAsTheThreadByDefault`;
+    - `choiceIsKeptBetweenLaunches`;
+    - `keptSummaryInAnotherLanguageIsNotShown`: it shows "Summarise", and the new summary replaces the kept one.
+- **S7:**
+  - `SettingsPane` gains `.summaries`, before `.accounts`.
+  - The pane is `App/Fermata/Settings/SummariesSettings.swift`. It has no mock, so it follows `design/mock/ComposeSettings.dc.html`'s measures.
+  - Snapshot: `settings-summaries`.
+- **S8:** `settings-summaries` joins the set.
+
 ## Task S5: The cache
 
 **Files:** `Migrations.swift` (+ `summary-cache`), `SummaryStore.swift` (the write half), `StoreMigrationTests` (the table joins its list), `SummaryStoreTests`.
@@ -779,6 +835,7 @@ public struct SummaryCard: Equatable {
 - [ ] **Owner, live:** a long thread is summarised with Wi-Fi off.
 - [ ] **Owner, live:** a thread longer than one request gives one summary. `scripts/summarise.sh list` prints each thread's tokens and this Mac's budget per request, to find one; with 8,192 tokens, it will be a long thread. The card is checked in the app.
 - [ ] **Owner, live:** a Slovenian thread is declined with "This thread is in Slovenian, which the model on this Mac cannot summarise yet."
+- [ ] **Owner, live:** with English chosen in Settings › Summaries, a German thread is summarised in English, and a Slovenian thread is still declined.
 - [ ] **Owner, live:** the summary survives a relaunch. It is dropped when a new message arrives: reply to the thread from your phone, and the card is gone once it syncs.
 - [ ] I tell you plainly what I could not verify.
 
