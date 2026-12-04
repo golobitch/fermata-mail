@@ -20,7 +20,8 @@ let package = Package(
         ),
         .testTarget(
             name: "FermataCoreTests",
-            dependencies: ["FermataCore", .product(name: "GRDB", package: "GRDB.swift")]
+            // FermataFixtures for the stand-in summary model (spec section 15).
+            dependencies: ["FermataCore", "FermataFixtures", .product(name: "GRDB", package: "GRDB.swift")]
         ),
         .testTarget(name: "FermataFixturesTests", dependencies: ["FermataCore", "FermataFixtures"]),
     ],
