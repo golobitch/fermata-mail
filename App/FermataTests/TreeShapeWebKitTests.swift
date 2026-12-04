@@ -2,13 +2,14 @@ import AppKit
 import Foundation
 import Testing
 import WebKit
+@testable import Fermata
 @testable import FermataScreens
 
-/// The final review's stray end tag (RF-DM-4): `HTMLTreeShape` reads which elements an email's tags
-/// open as WebKit's own parser does, on the page Fermata shows a body on (quirks mode, the head
-/// open). Each element with an id sits in the same elements in both. The root, the head and the
-/// body are left out of WebKit's, since it always opens them. The markup is `HTMLTreeShapeTests`'
-/// and a few more.
+/// The final review's stray end tag (RF-DM-4): the darkening walk reads which elements an email's
+/// tags open as WebKit's own parser does, on the page Fermata shows a body on (quirks mode, the
+/// head open), in the web view the app shows it in. Each element with an id the walk reports sits
+/// in the same elements in both. The root, the head and the body are left out of WebKit's, since
+/// it always opens them. The markup is `HTMLTreeShapeTests`' and a few more.
 @MainActor
 struct TreeShapeWebKitTests {
     static let markup = [
@@ -57,13 +58,25 @@ struct TreeShapeWebKitTests {
         ##"<blockquote><div>a</blockquote><p id="x">b"##,
         ##"<table><tr><td>a</table><p id="x">b"##,
         ##"<ul><li>a<table><tr><td>b<li id="x">c</td></tr></table></ul>"##,
+        ##"<table><tr><hr id="h"><td id="c">x</table>"##,
+        ##"<nobr>a<nobr id="x">b</nobr>"##,
+        ##"<b><b><b><b><b id="x">a</b></b></b></b></b><i id="y">c</i>"##,
+        ##"<table><tr><td><marquee>a</marquee><b id="x">b</b></td></tr></table>"##,
+        ##"<p>a<search id="x">b</search>"##,
+        ##"<div><keygen id="k"><span id="x">a</span></div>"##,
+        ##"<ruby>a<rp>(</rp><rt id="x">b<rp id="y">)</rp></ruby>"##,
+        ##"<div><template><p>a</p></template><span id="x">b</span></div>"##,
+        String(repeating: "<div>", count: 490) + ##"<span id="s">a<i id="x">b</i></span>"##,
     ]
 
     @Test func elementsOpenAsWebKitOpensThem() async throws {
         for html in Self.markup {
-            let model = try #require(HTMLTreeShape.ancestors(ofElementsWithIDsIn: html), "\(html)")
+            let walk = try #require(BodyDarkening.openElements(ofElementsWithIDsIn: html), "\(html)")
             let webKit = try await Self.ancestorsInWebKit(BodyPolicy.document(for: html))
-            #expect(webKit == model.mapValues { $0.filter { !Self.alwaysOpen.contains($0) } }, "\(html)")
+            // An element HTML moves in front of a table isn't reported by the walk.
+            #expect(Set(walk.keys).isSubset(of: webKit.keys), "\(html)")
+            #expect(webKit.filter { walk[$0.key] != nil } == walk.mapValues { $0.filter { !Self.alwaysOpen.contains($0) } },
+                    "\(html)")
         }
     }
 
@@ -72,7 +85,7 @@ struct TreeShapeWebKitTests {
     /// Each element with an id in `page` as WebKit parses it, with the elements it sits in,
     /// outermost first, read from the app's own script world.
     private static func ancestorsInWebKit(_ page: String) async throws -> [String: [String]] {
-        let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        let webView = BodyWebKit.makeWebView()
         webView.loadHTMLString(page, baseURL: nil)
         let script = """
             (() => {

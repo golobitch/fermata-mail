@@ -137,6 +137,18 @@ public nonisolated enum BodyDarkening {
         return rewritten
     }
 
+    /// Each element with an `id`, by its id, with the elements the walk opens it in, outermost
+    /// first; nil where the walk doesn't follow HTML's tree (`HTMLTreeShape`). An element with no
+    /// content written in a table outside its cells, which HTML moves in front of the table, is left
+    /// out. For tests, which hold it to WebKit's tree (RF-DM-4).
+    static func openElements(ofElementsWithIDsIn html: String) -> [String: [String]]? {
+        var walk = Walk(sheetsSetFill: false, highlights: [], layouts: [], rules: [])
+        walk.ancestorsByID = [:]
+        let followed = SanitisedHTML.rewrite(html, tag: { walk.start($0, source: $1) }, endTag: { walk.end($0) },
+                                             styleSheet: { _ in nil })
+        return followed != nil && !walk.treeFailed ? walk.ancestorsByID : nil
+    }
+
     /// The elements the walk doesn't model, which the sanitiser keeps: those WebKit draws in
     /// colours of its own style sheet, every form control and the dialog (DM5 fix round 4, ruling
     /// E); and the slot, which its style sheet lays out as `display:contents`, so a background set
@@ -335,6 +347,10 @@ public nonisolated enum BodyDarkening {
         private var bodyStarted = false
         /// Whether a tag couldn't be read or darkened as the browser would read it.
         private(set) var failed = false
+        /// Whether `HTMLTreeShape` had no answer for a tag.
+        private(set) var treeFailed = false
+        /// For `openElements`: each element with an id, with the elements open round it.
+        var ancestorsByID: [String: [String]]?
 
         init(sheetsSetFill: Bool, highlights: [LooseSelector], layouts: [LooseSelector], rules: [LooseSelector]) {
             self.sheetsSetFill = sheetsSetFill
@@ -350,12 +366,15 @@ public nonisolated enum BodyDarkening {
             guard let insertion = HTMLTreeShape.insertion(of: tag.name, hasAttributes: !tag.attributes.isEmpty,
                                                           bodyStarted: bodyStarted, open: open.map(\.name)) else {
                 failed = true
+                treeFailed = true
                 return nil
             }
             if HTMLTreeShape.startsBody(tag.name) { bodyStarted = true }
             open.removeSubrange(insertion.kept...)
             for name in insertion.implied { openImplied(name) }
-            return insertion.opens ? startElement(tag, source: source) : nil
+            guard insertion.opens else { return nil }
+            if ancestorsByID != nil, !insertion.moved, let id = tag["id"] { ancestorsByID?[id] = open.map(\.name) }
+            return startElement(tag, source: source)
         }
 
         /// An element HTML opens where none is written: a table body, a row or a column group. With
@@ -572,6 +591,7 @@ public nonisolated enum BodyDarkening {
         mutating func end(_ name: String) {
             guard let kept = HTMLTreeShape.kept(afterEndTag: name, open: open.map(\.name)) else {
                 failed = true
+                treeFailed = true
                 return
             }
             open.removeSubrange(kept...)

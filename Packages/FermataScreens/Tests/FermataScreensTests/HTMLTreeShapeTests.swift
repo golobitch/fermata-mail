@@ -1,10 +1,11 @@
 import Testing
 @testable import FermataScreens
 
-/// The final review's stray end tag (RF-DM-4): darkening reads which elements are open as HTML's
-/// tree builder does, in quirks mode with the head open, and has no answer where HTML moves an
-/// element or opens one again. Each case gives, for each element with an id, the elements HTML
-/// opens it in, outermost first. The app's `TreeShapeWebKitTests` hold the same markup to WebKit.
+/// The final review's stray end tag (RF-DM-4): the walk reads which elements are open as HTML's
+/// tree builder does (`HTMLTreeShape`), in quirks mode with the head open, and has no answer where
+/// HTML moves an element or opens one again. Each case gives, for each element with an id, the
+/// elements HTML opens it in, outermost first. The app's `TreeShapeWebKitTests` hold the same
+/// markup to WebKit.
 struct HTMLTreeShapeTests {
     static let followed: [(html: String, ancestors: [String: [String]])] = [
         // A block closes an open paragraph; another paragraph does too.
@@ -53,6 +54,8 @@ struct HTMLTreeShapeTests {
         (##"<table><tr><td><b>a</td><td id="x">b</td></tr></table>"##, ["x": ["table", "tbody", "tr"]]),
         (##"<div><table><tr><td>a</div><b id="x">b</b></td></tr></table></div>"##, ["x": ["div", "table", "tbody", "tr", "td"]]),
         (##"<p>a<table><tr><td id="c">x</td></tr></table>"##, ["c": ["p", "table", "tbody", "tr"]]),
+        // An element with no content in a row goes in front of the table, and isn't reported.
+        (##"<table><tr><hr id="h"><td id="c">x</table>"##, ["c": ["table", "tbody", "tr"]]),
     ]
 
     /// Markup HTML rebuilds, which the walk doesn't follow.
@@ -76,17 +79,22 @@ struct HTMLTreeShapeTests {
         // A body's attributes once the body has started go to the body already open.
         ##"<div>a</div><body bgcolor="#ffff00">b"##,
         ##"<image src="x">"##,
+        // Text closes a column group, so a template after it may be in the table.
+        ##"<table><colgroup>x<template></template><col></table>"##,
+        // WebKit stops nesting at 512 open elements (review of this fix, I1).
+        String(repeating: "<div>", count: 509)
+            + ##"<span style="background-color:#ffff00">Due <span style="color:#000000">Friday</span></span>"##,
     ]
 
     @Test func elementsOpenAsHTMLOpensThem() {
         for (html, ancestors) in Self.followed {
-            #expect(HTMLTreeShape.ancestors(ofElementsWithIDsIn: html) == ancestors, "\(html)")
+            #expect(BodyDarkening.openElements(ofElementsWithIDsIn: html) == ancestors, "\(html)")
         }
     }
 
     @Test func markupHTMLRebuildsIsNotFollowed() {
         for html in Self.notFollowed {
-            #expect(HTMLTreeShape.ancestors(ofElementsWithIDsIn: html) == nil, "\(html)")
+            #expect(BodyDarkening.openElements(ofElementsWithIDsIn: html) == nil, "\(html)")
         }
     }
 

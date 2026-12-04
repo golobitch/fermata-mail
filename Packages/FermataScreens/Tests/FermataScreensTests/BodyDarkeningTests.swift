@@ -1136,6 +1136,20 @@ struct BodyDarkeningTests {
         }
     }
 
+    /// RF-DM-4: the table body and row HTML opens where none is written carry the table's
+    /// highlight, so text in the cells is made to read on it. Where a sender's rule may pick one, it
+    /// is darkened as a bare tag, which on a highlight would need a colour no tag can hold: the
+    /// email keeps its own colours. On the page, a bare tag needs nothing.
+    @Test func elementsHTMLOpensForATableTakeItsColours() throws {
+        let highlight = #"<table style="background-color:#ffff00"><tr><td><span style="color:#dddddd">Due</span></td></tr></table>"#
+        let darkened = try #require(BodyDarkening.darkened(highlight))
+        let shown = BodyDarkening.readable(try #require(RGBA(css: "#dddddd")), on: try #require(RGBA(css: "#ffff00")))
+        #expect(darkened.contains(#"<span style="color:\#(shown.cssHex) !important">"#), "\(darkened)")
+        let picked = "<style>tbody{margin:0}</style>"
+        #expect(BodyDarkening.darkened(picked + #"<table style="background-color:#ffff00"><tr><td>Due</td></tr></table>"#) == nil)
+        #expect(BodyDarkening.darkened(picked + "<table><tr><td>Due</td></tr></table>") != nil)
+    }
+
     static let markupHTMLCloses = [
         "<p>Due<p>Friday",
         "<p>Due<div>Friday</div>",

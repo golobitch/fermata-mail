@@ -19,7 +19,12 @@ import Foundation
 ///   table; a table part outside a table, which HTML drops; a table part in a caption, or a table
 ///   opened where a row goes, which closes the table that is open;
 /// - `html` or `body` with attributes once the body has started, which HTML adds to the elements
-///   already open; and the tags in `notFollowed`.
+///   already open; and the tags in `notFollowed`;
+/// - nesting near WebKit's limit (`deepest`), past which WebKit stops following HTML.
+///
+/// It doesn't see text. Text it would need decides nothing it answers: text in a table moves in
+/// front of the table into the element round it, and text in a column group closes the group,
+/// which any tag but a column closes too.
 nonisolated enum HTMLTreeShape {
     /// What a start tag does to the open elements.
     struct Insertion: Equatable {
@@ -31,11 +36,22 @@ nonisolated enum HTMLTreeShape {
         /// Whether the tag opens an element of its own; not where HTML passes over it or adds its
         /// attributes to an element already open.
         var opens = true
+        /// Whether HTML puts the element in front of the table it is written in, as it does an
+        /// element with no content written outside the table's cells. It opens and closes there at
+        /// once, so the open elements are the same.
+        var moved = false
     }
+
+    /// WebKit stops nesting once 512 elements are open (`maximumHTMLParserDOMTreeDepth`), and puts
+    /// each new element beside the current node, not inside it. Well short of that, counting the
+    /// root, the body and two elements HTML may open for a tag, there is no answer (review of the
+    /// stray end tag fix, I1).
+    static let deepest = 500
 
     /// What the start tag `name` does to `open`, the open elements by name, outermost first, as
     /// HTML holds them. `bodyStarted` says whether a tag has opened the body yet.
     static func insertion(of name: String, hasAttributes: Bool, bodyStarted: Bool, open: [String]) -> Insertion? {
+        guard open.count + 4 < deepest else { return nil }
         var stack = Stack(names: open)
         // A name with a letter outside ASCII is no element HTML treats apart.
         let ascii = isASCII(name)
@@ -57,15 +73,19 @@ nonisolated enum HTMLTreeShape {
                 break
             }
         }
-        // In a column group, any tag but a column closes the group.
-        if stack.current == "colgroup", !(ascii && (name == "col" || name == "template")) { stack.names.removeLast() }
+        // In a column group, any tag but a column closes the group. So does text, unseen here: a
+        // template opened in one may be in the table instead.
+        if stack.current == "colgroup", ascii, name == "template" { return nil }
+        if stack.current == "colgroup", !(ascii && name == "col") { stack.names.removeLast() }
         if ascii, tableParts.contains(name) { return stack.insertingTablePart(name) }
         if let current = stack.current, tableContexts.contains(current) {
-            // In a table, a section or a row, outside a cell, HTML moves what is written out in
-            // front of the table, but for a style sheet and an element with no content; and a
-            // table there closes the one that is open.
-            guard ascii, ["style", "script", "template"].contains(name) || void.contains(name) else { return nil }
-            return Insertion(kept: stack.names.count)
+            // In a table, a section or a row, outside a cell, HTML keeps a style sheet, a script
+            // and a template where they are written, and moves anything else out in front of the
+            // table. An element with no content opens and closes there; one with content would
+            // hold what follows; a table there closes the one that is open.
+            guard ascii else { return nil }
+            if ["style", "script", "template"].contains(name) { return Insertion(kept: stack.names.count) }
+            return void.contains(name) ? Insertion(kept: stack.names.count, moved: true) : nil
         }
         guard ascii else { return Insertion(kept: stack.names.count) }
         switch name {
@@ -132,36 +152,6 @@ nonisolated enum HTMLTreeShape {
         }
         guard let index else { return stack.names.count }
         return stack.close(from: index) ? stack.names.count : nil
-    }
-
-    /// Each element with an `id`, by its id, with the elements it sits in, outermost first, as
-    /// this reads HTML's tree; nil where it doesn't follow it. The tests hold it to WebKit's.
-    static func ancestors(ofElementsWithIDsIn html: String) -> [String: [String]]? {
-        var stack: [String] = []
-        var bodyStarted = false
-        var failed = false
-        var ancestors: [String: [String]] = [:]
-        let followed = SanitisedHTML.rewrite(html, tag: { tag, _ in
-            guard !failed, let insertion = insertion(of: tag.name, hasAttributes: !tag.attributes.isEmpty,
-                                                     bodyStarted: bodyStarted, open: stack) else {
-                failed = true
-                return nil
-            }
-            if startsBody(tag.name) { bodyStarted = true }
-            stack.removeSubrange(insertion.kept...)
-            stack += insertion.implied
-            guard insertion.opens else { return nil }
-            if let id = tag["id"] { ancestors[id] = stack }
-            if !void.contains(tag.name) { stack.append(tag.name) }
-            return nil
-        }, endTag: { name in
-            guard !failed, let kept = kept(afterEndTag: name, open: stack) else {
-                failed = true
-                return
-            }
-            stack.removeSubrange(kept...)
-        }, styleSheet: { _ in nil })
-        return followed != nil && !failed ? ancestors : nil
     }
 
     /// Whether a start tag opens the body: any but the root, the head and what goes in the head.
