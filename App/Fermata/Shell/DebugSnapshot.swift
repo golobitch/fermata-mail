@@ -19,6 +19,13 @@ enum DebugSnapshot {
         return url
     }
 
+    /// A window's content view; a panel's whole frame. An alert's content view caches its icon
+    /// alone, without its text or buttons (the quit question, `send-quit`).
+    static func capturedView(of window: NSWindow) -> NSView? {
+        guard let content = window.contentView else { return nil }
+        return window is NSPanel ? content.superview ?? content : content
+    }
+
     static func scheduleIfRequested() {
         guard let name = UserDefaults.standard.string(forKey: "snapshot") else { return }
         if let size = UserDefaults.standard.string(forKey: "snapshotSize") {
@@ -54,6 +61,9 @@ enum DebugSnapshot {
                         print("snapshot failed: \(error)")
                     }
                 }
+                // Once taken, the quit question (`send-quit`) goes as Don’t Quit, so the run can be
+                // stopped like any other, not in the middle of quitting.
+                if NSApp.modalWindow != nil { NSApp.abortModal() }
                 if UserDefaults.standard.bool(forKey: "snapshotQuit") { exit(0) }
             }
         }
@@ -95,7 +105,7 @@ enum DebugSnapshot {
     /// lets it go, and a message body would be blank (DM7). So for the take, each web view is
     /// covered by a picture of its page, which WebKit draws whether the window shows or not.
     @MainActor static func image(of window: NSWindow) async -> NSBitmapImageRep? {
-        guard let view = window.contentView else { return nil }
+        guard let view = capturedView(of: window) else { return nil }
         var covers: [NSView] = []
         defer { covers.forEach { $0.removeFromSuperview() } }
         for webView in webViews(in: view) where !webView.isHiddenOrHasHiddenAncestor && !webView.bounds.isEmpty {

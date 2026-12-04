@@ -13,8 +13,8 @@ struct FermataApp: App {
     @State private var dayClock: DayClock?
     /// Check for Updates (spec section 9); Sparkle starts only when first asked.
     @State private var updates = Updates()
-    /// Puts the theme on every window as the app finishes launching, and again whenever it
-    /// changes (spec section 13).
+    /// The theme (spec section 13), and quitting with a message waiting, logout, sleep and wake
+    /// (spec section 14).
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     init() {
@@ -41,10 +41,14 @@ struct FermataApp: App {
         // Not here: SwiftUI hasn't made its application yet, and asking for one would make a plain
         // NSApplication in place of SwiftUI's own.
         AppDelegate.preferences = model.preferences
+        // Before the store's first list, which says which sends fell due while Fermata was closed.
+        // `now` is the fixture instant, or in store mode the launch time.
+        model.sendDesk.didLaunch(at: model.now)
         if !options.usesFixtures {
             _feed = State(initialValue: Self.openStore(for: model))
             _dayClock = State(initialValue: DayClock { [weak model] date in model?.now = date })
         }
+        appDelegate.connect(model)
         #if DEBUG
         DebugSnapshot.scheduleIfRequested()
         #endif

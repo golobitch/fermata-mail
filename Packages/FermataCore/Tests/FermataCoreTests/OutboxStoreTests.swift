@@ -40,7 +40,7 @@ struct OutboxStoreTests {
         #expect(try reopened.outbox(account: account.id) == actions)
     }
 
-    @Test func nextRunnableSkipsWhatCannotRunYet() throws {
+    @Test func claimNextSkipsWhatCannotRunYet() throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let waiting = action(origin: .agent(clientID: UUID()), needsApproval: true)
         let later = action(notBefore: Self.now.addingTimeInterval(60))
@@ -49,24 +49,11 @@ struct OutboxStoreTests {
         for action in [waiting, later, failed, ready] { try store.enqueue(action) }
         try store.markFailed(failed.id, reason: Self.refused)
 
-        #expect(try store.nextRunnable(account: account.id, now: Self.now)?.id == ready.id)
-        try store.approve(waiting.id, at: Self.now)
-        #expect(try store.nextRunnable(account: account.id, now: Self.now)?.id == waiting.id)
-        try store.markDone(waiting.id)
-        #expect(try store.nextRunnable(account: account.id, now: Self.now.addingTimeInterval(60))?.id == later.id)
-    }
-
-    @Test func cancelWorksOnlyWhileQueued() throws {
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let queued = action(), running = action(), done = action()
-        for action in [queued, running, done] { try store.enqueue(action) }
-        try store.markRunning(running.id)
-        try store.markDone(done.id)
-
-        #expect(try store.cancel(queued.id))
-        #expect(try !store.cancel(running.id))
-        #expect(try !store.cancel(done.id))
-        #expect(try store.outbox(account: account.id).map(\.state) == [.running, .done])
+        #expect(try store.claimNext(account: account.id, now: Self.now)?.id == ready.id)
+        #expect(try store.claimNext(account: account.id, now: Self.now) == nil, "claimed already")
+        try store.approve(waiting.id, at: Self.now, sendDelay: Policy.defaultSendDelay)
+        #expect(try store.claimNext(account: account.id, now: Self.now)?.id == waiting.id)
+        #expect(try store.claimNext(account: account.id, now: Self.now.addingTimeInterval(60))?.id == later.id)
     }
 
     @Test func interruptedActionsAreQueuedAgain() throws {
@@ -78,6 +65,7 @@ struct OutboxStoreTests {
         try store.requeueInterrupted(account: account.id)
 
         #expect(try store.outbox(account: account.id).first?.state == .queued)
+        #expect(try store.outbox(account: account.id).first?.attempts == 1, "an interrupted run counts as a try")
     }
 
     @Test func failuresKeepTheirReasonAndAttemptsAreCounted() throws {

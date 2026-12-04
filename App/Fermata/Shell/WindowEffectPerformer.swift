@@ -26,6 +26,11 @@ struct WindowEffectPerformer {
             openWindow(id: WindowID.main)
         case .closeCompose:
             dismissWindow()
+        case .quit:
+            // On the run loop's next turn, not inside this main-queue block: the quit question
+            // runs modally, and a modal loop inside a main-queue block would hold the main queue
+            // (the store's updates, the `-snapshot` timer) until it is answered.
+            RunLoop.main.perform { MainActor.assumeIsolated { NSApp.terminate(nil) } }
         case nil:
             break
         }

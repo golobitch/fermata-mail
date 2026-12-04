@@ -39,9 +39,14 @@ public struct OutboxAction: Codable, Sendable, Hashable, Identifiable {
     public var state: State
     public var createdAt: Date
     public var modifiedAt: Date
-    /// Not run before this time: undo send holds a send for 10 s (task 2.4).
+    /// Not run before this time. For a send, the end of its send delay, the preference of 0 to
+    /// 120 s: counted from Send, or for an agent's send from its approval (approvedAt + the
+    /// delay). After a try that failed with a transient error, the time of the next try.
     public var notBefore: Date?
-    /// Tries that ended in a transient error (task 2.2).
+    /// Claims that went back to the queue without ending in done: a transient error, a claim cut
+    /// off by a stop (`requeueInterrupted`), and for a send any other error the runner catches.
+    /// So a send with attempts has been claimed at least once and may have reached the server:
+    /// the store's `hasBegun` and `WaitingSend.tried` rely on that.
     public var attempts: Int
 
     /// Queued by an agent and not yet approved in the app (spec section 8).

@@ -38,6 +38,7 @@ struct MainWindow: View {
 
     @ViewBuilder private var screen: some View {
         switch model.navigator.screen {
+        case .mail(.outbox): OutboxScreen()
         case .mail: MailScreen()
         case .calendar: CalendarScreen()
         case .subscriptions: SubscriptionsScreen()
@@ -52,7 +53,7 @@ struct MainWindow: View {
         window.setContentSize(NSSize(width: 1440, height: 940))
         window.center()
         WindowEffectPerformer(openWindow: openWindow, openSettings: openSettings, dismissWindow: dismissWindow)
-            .perform(model.navigator.applyLaunch(screen: name))
+            .perform(model.applyLaunch(screen: name))
         #if DEBUG
         // `-calendarMode day|month` (Debug only): Calendar's other two views for `scripts/snapshots.sh`.
         if let title = UserDefaults.standard.string(forKey: "calendarMode"),

@@ -29,19 +29,17 @@ import Observation
     public var events: [Event] { didSet { listRevision += 1 } }
     var attendees: [Attendee]
     var suggestions: [Suggestion] { didSet { listRevision += 1 } }
-    var outbox: [OutboxAction]
+    /// The fixture outbox: the Needs approval screen's actions until phase 7, and in fixture
+    /// mode the sends the desk lists.
+    var outbox: [OutboxAction] { didSet { showFixtureSends() } }
     /// Store mode: outbox actions that failed for good, for the notice (task 2.2). The fixture
     /// `outbox` above stays for the Needs approval screen until phase 7.
     public var failedActions: [OutboxAction] = []
     /// Sends that keep failing but are still being tried (final review I3).
     public var stalledSends: [OutboxAction] = []
-    /// Task 2.5b: the send waiting out its undo window, for the Sending banner.
-    public struct PendingSend: Equatable {
-        public let actionID: OutboxAction.ID
-        public let draftID: Draft.ID
-        public let until: Date
-    }
-    public var pendingSend: PendingSend?
+    /// Send delay: every waiting send, and the one place Undo, Edit and Send now go through. In
+    /// fixture mode it lists the fixture outbox; in store mode the store's snapshots (StoreFeed).
+    public let sendDesk = SendDesk()
     /// Task 2.7: senders whose remote images load (lower-cased), and messages loaded once.
     public var remoteContentSenders: Set<String> = []
     public var loadedRemoteContent: Set<Message.ID> = []
@@ -98,12 +96,23 @@ import Observation
     /// The fixture set's accounts. In store mode the screens of later phases (Calendar,
     /// Subscriptions, Needs approval) still show fixture data and find its accounts here.
     let fixtureAccounts: [Account]
+    /// The mock's waiting sends and their drafts, for the launch screens that draw them.
+    private let fixtureWaitingSends: FixtureSet.WaitingSends
+    /// The launch screens that draw the mock's waiting sends, and which sends each draws.
+    /// MainSending.dc.html has the one counting down, alone: its Outbox count is 1. Outbox.dc.html
+    /// has both (R18a). SendQuit.dc.html asks about the one counting down (R20).
+    static let launchSends: [String: (OutboxAction) -> Bool] = [
+        "sending": { $0.attempts == 0 }, "outbox": { _ in true }, "send-quit": { $0.attempts == 0 },
+    ]
     /// Store matches for the search field; `nil` in fixture mode, where search doesn't filter.
     public var searcher: ((String) -> [Message.ID])?
     /// Asks for a message's body; `nil` in fixture mode.
     public var bodyLoader: ((Message.ID) -> Void)?
-    /// The store, the sync engine and the Keychain; `nil` in fixture mode (task 1.9).
-    public var syncController: SyncController?
+    /// The store, the sync engine and the Keychain; `nil` in fixture mode (task 1.9). The send
+    /// desk decides through it, or through the fixture outbox without it.
+    public var syncController: SyncController? {
+        didSet { sendDesk.ledger = syncController ?? FixtureSendLedger(model: self) }
+    }
 
     /// `syntheticMessageCount` extra messages go into the first account's inbox (the 100,000-row check).
     /// `now` replaces the fixture set's instant in store mode, where mail is real.
@@ -119,6 +128,7 @@ import Observation
         screens = fixtures.screens
         accounts = fixtures.accounts
         fixtureAccounts = fixtures.accounts
+        fixtureWaitingSends = fixtures.waitingSends
         mailboxes = fixtures.mailboxes
         threads = fixtures.threads
         messages = fixtures.messages
@@ -148,6 +158,37 @@ import Observation
         }
         navigator.selectedMessageID = fixtures.messages.first?.id
         navigator.selectedEventID = fixtures.events.first { $0.myResponse == .needsAction }?.id
+        sendDesk.ledger = FixtureSendLedger(model: self)
+        // The clock the desk stamps its lines with, as the banner reads it: the fixture instant in
+        // fixture mode, so snapshots never change, and the real time in store mode.
+        sendDesk.now = { [weak self] in
+            guard let self, syncController == nil else { return Date() }
+            return self.now
+        }
+        showFixtureSends()
+    }
+
+    /// `-screen <name>`: opens that screen. A screen that draws the mock's waiting sends gets
+    /// them first, with their drafts; every other screen shows the fixture set as it is. The
+    /// Outbox opens at its first row, as Outbox.dc.html shows it.
+    public func applyLaunch(screen name: String) -> WindowEffect? {
+        if let draws = Self.launchSends[name] {
+            let sends = fixtureWaitingSends.outbox.filter { send in draws(send) && !outbox.contains { $0.id == send.id } }
+            let drafts = fixtureWaitingSends.drafts.filter { draft in sends.contains { $0.kind == .send(draftID: draft.id) } }
+            // Drafts first: the desk reads a send's subject and recipient from its draft.
+            messages += drafts
+            bodies += fixtureWaitingSends.bodies.filter { body in drafts.contains { $0.id == body.messageID } }
+            outbox += sends
+        }
+        let effect = navigator.applyLaunch(screen: name)
+        if navigator.isOutboxOpen { navigator.selectedSendID = sendDesk.sends.first?.id }
+        return effect
+    }
+
+    /// Fixture mode: the desk lists the fixture outbox's sends at the fixture instant.
+    private func showFixtureSends() {
+        guard syncController == nil else { return }
+        sendDesk.show(FixtureSendLedger.sends(in: self))
     }
 
     public func account(_ id: Account.ID?) -> Account? {
@@ -203,7 +244,7 @@ import Observation
     }
 
     /// The mailboxes behind the Mail view on screen, for "Resync This Mailbox". Empty in fixture
-    /// mode and for views that are not mailboxes (Today, Flagged, Snoozed).
+    /// mode and for views that are not mailboxes (Today, Flagged, Snoozed, Outbox).
     public var mailboxesToResync: [Mailbox.ID] {
         guard syncController != nil, case .mail(let selection) = navigator.screen else { return [] }
         let role: Mailbox.Role
@@ -214,7 +255,7 @@ import Observation
         case .drafts: role = .drafts
         case .sent: role = .sent
         case .folder(let id): return mailboxes.contains { $0.id == id } ? [id] : []
-        case .today, .flagged, .snoozed: return []
+        case .today, .flagged, .snoozed, .outbox: return []
         }
         return mailboxes.filter { $0.role == role && (account == nil || $0.accountID == account) }.map(\.id)
     }

@@ -6,7 +6,7 @@ import Testing
 @testable import FermataScreens
 
 /// Task 2.5b: in store mode Compose edits a real draft: saved as you type, saved to the server
-/// on close, sent after the undo window.
+/// on close, sent after the send delay.
 struct ComposeDraftTests {
     struct Setup {
         let test: TestController
@@ -17,6 +17,12 @@ struct ComposeDraftTests {
         var draftID: Draft.ID { compose.draftID! }
 
         func queued() throws -> [OutboxAction] { try store.outbox(account: account.id) }
+
+        /// The send desk lists the store's sends as they are at `now`, as each snapshot does.
+        func showSends(at now: Date) throws {
+            let store = store
+            model.sendDesk.show(WaitingSend.list(try store.snapshot(), at: now) { try? store.draft($0) })
+        }
     }
 
     static let ana = EmailAddress(name: "Ana Novak", address: "ana@example.test")
@@ -63,18 +69,22 @@ struct ComposeDraftTests {
         #expect(queued.map(\.kind) == [.send(draftID: setup.draftID)], "closing after Send saves nothing more")
         let due = try #require(queued.first?.notBefore)
         #expect(abs(due.timeIntervalSinceNow - 10) < 2)
-        #expect(setup.model.pendingSend?.draftID == setup.draftID)
+        try setup.showSends(at: try #require(queued.first).createdAt)
+        #expect(setup.model.sendDesk.sends.map(\.draftID) == [setup.draftID])
     }
 
-    @Test func undoKeepsTheDraftToReopen() throws {
+    /// Send delay: Undo puts the draft back in Drafts and opens no window (plan call 3).
+    @Test func undoPutsTheDraftBackInDrafts() throws {
         let setup = try Self.setUp()
         setup.compose.to = [Self.ana]
         setup.compose.send()
+        let send = try #require(try setup.queued().first)
+        try setup.showSends(at: send.createdAt)
 
-        #expect(SendUndo.undo(setup.model) == setup.draftID)
-        #expect(try setup.queued().isEmpty)
+        #expect(setup.model.sendDesk.undo(send.id) == .backInDrafts)
+        #expect(try setup.queued().map(\.kind) == [.saveDraft(draftID: setup.draftID)])
         #expect(try setup.store.draft(setup.draftID) != nil)
-        #expect(setup.model.pendingSend == nil)
+        #expect(setup.model.sendDesk.line == "Back in Drafts. Nothing was sent.")
     }
 
     @Test func failedSendShowsInTheNotice() throws {
@@ -146,6 +156,8 @@ struct ComposeDraftTests {
 
     // MARK: Reopening drafts (final review I5)
 
+    /// Owner's answer 4: Open Draft goes through the send desk's Edit. A failed send can't go, so
+    /// its draft opens and the failed row stays for Dismiss.
     @Test func failedSendOffersItsDraft() throws {
         let setup = try Self.setUp()
         setup.compose.to = [Self.ana]
@@ -153,8 +165,29 @@ struct ComposeDraftTests {
         let send = try #require(try setup.queued().first)
         try setup.store.markFailed(send.id, reason: "The server refused the change.")
         setup.model.apply(try setup.store.snapshot())
+        try setup.showSends(at: Date())
 
-        #expect(OutboxNotice.draftToReopen(setup.model) == setup.draftID)
+        let id = try #require(OutboxNotice.sendToReopen(setup.model))
+        #expect(id == send.id)
+        #expect(SendActions(model: setup.model).edit(id) == setup.draftID)
+        #expect(try setup.queued().map(\.id) == [send.id], "the failed row stays for Dismiss")
+    }
+
+    /// Owner's answer 4: on a send still being tried, Open Draft is the desk's Edit, which takes
+    /// the retry back before the draft opens, so Send there can't make a second copy.
+    @Test func stalledSendOpenDraftTakesTheRetryBack() throws {
+        let setup = try Self.setUp()
+        setup.compose.to = [Self.ana]
+        setup.compose.send()
+        let send = try #require(try setup.queued().first)
+        for _ in 0..<3 { try setup.store.retryLater(send.id, at: Date().addingTimeInterval(60)) }
+        setup.model.apply(try setup.store.snapshot())
+        try setup.showSends(at: Date())
+
+        let id = try #require(OutboxNotice.sendToReopen(setup.model))
+        #expect(id == send.id)
+        #expect(SendActions(model: setup.model).edit(id) == setup.draftID)
+        #expect(try setup.queued().isEmpty, "the retry was taken back")
     }
 
     /// A message in Drafts opens its local draft when there is one (same Message-ID).
@@ -166,6 +199,41 @@ struct ComposeDraftTests {
         let message = try Self.draftMessage(setup, header: header, subject: "Plans (server copy)")
 
         #expect(MailActions(model: setup.model).startEditingDraft(message) == setup.draftID)
+    }
+
+    /// R23: Edit Draft on the server copy of a waiting send's draft goes through the send desk's
+    /// Edit, so the send never reads a draft being typed in. While the send waits Edit wins and
+    /// the draft opens; once it has begun to go nothing opens, and the line says so.
+    @Test func editDraftOnAWaitingSendGoesThroughEdit() throws {
+        let setup = try Self.setUp()
+        setup.compose.to = [Self.ana]
+        setup.compose.subject = "Plans"
+        #expect(setup.compose.send())
+        let send = try #require(try setup.queued().first)
+        let header = try #require(setup.compose.messageIDHeader)
+        let message = try Self.draftMessage(setup, header: header, subject: "Plans (server copy)")
+        try setup.showSends(at: send.createdAt)
+
+        #expect(MailActions(model: setup.model).startEditingDraft(message) == setup.draftID)
+
+        #expect(try setup.queued().isEmpty, "Edit took the send back")
+    }
+
+    @Test func editDraftOnASendThatBeganOpensNothing() throws {
+        let setup = try Self.setUp()
+        setup.compose.to = [Self.ana]
+        setup.compose.subject = "Plans"
+        #expect(setup.compose.send())
+        let send = try #require(try setup.queued().first)
+        let header = try #require(setup.compose.messageIDHeader)
+        let message = try Self.draftMessage(setup, header: header, subject: "Plans (server copy)")
+        try setup.store.markRunning(send.id)
+        try setup.showSends(at: send.createdAt)
+
+        #expect(MailActions(model: setup.model).startEditingDraft(message) == nil, "no window")
+
+        #expect(try setup.queued().map(\.id) == [send.id], "the send goes on")
+        #expect(setup.model.sendDesk.line == "“Plans” was already sent.")
     }
 
     /// Without a local draft (written on the phone, say) it starts one from the server copy,

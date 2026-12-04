@@ -1,3 +1,4 @@
+import FermataCore
 import Foundation
 import Observation
 
@@ -69,6 +70,7 @@ public final class MemoryPreferenceStore: PreferenceStore {
 @Observable public final class AppPreferences {
     static let mailLayoutKey = "appearance.mailLayout"
     static let themeKey = "appearance.theme"
+    static let sendDelayKey = "compose.sendDelay"
 
     @ObservationIgnored private let store: PreferenceStore
 
@@ -82,6 +84,12 @@ public final class MemoryPreferenceStore: PreferenceStore {
         didSet { store.set(theme.rawValue, forKey: Self.themeKey) }
     }
 
+    /// How long a sent message waits before it goes. Ten seconds unless another was chosen.
+    /// Saved as soon as it changes, as the number of seconds.
+    public var sendDelay: SendDelay {
+        didSet { store.set(String(sendDelay.rawValue), forKey: Self.sendDelayKey) }
+    }
+
     /// `forcedMailLayout` and `forcedTheme` (the `-mailLayout` and `-theme` launch options) are
     /// shown for this run and not saved.
     public init(store: PreferenceStore, forcedMailLayout: MailLayout? = nil, forcedTheme: AppTheme? = nil) {
@@ -92,5 +100,7 @@ public final class MemoryPreferenceStore: PreferenceStore {
         theme = forcedTheme
             ?? store.string(forKey: Self.themeKey).flatMap(AppTheme.init(rawValue:))
             ?? .system
+        sendDelay = store.string(forKey: Self.sendDelayKey).flatMap(Int.init).flatMap(SendDelay.init(rawValue:))
+            ?? SendDelay(rawValue: Policy.defaultSendDelay) ?? .tenSeconds
     }
 }

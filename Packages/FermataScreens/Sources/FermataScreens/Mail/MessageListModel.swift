@@ -90,6 +90,8 @@ public enum MessageListModel {
             case .sent: return !sent.isDisjoint(with: message.mailboxIDs)
             case .account(let id): return inInbox && message.accountID == id
             case .folder(let id): return message.mailboxIDs.contains(id)
+            // The Outbox lists sends, not messages (OutboxModel).
+            case .outbox: return false
             }
         }
         .filter { message in

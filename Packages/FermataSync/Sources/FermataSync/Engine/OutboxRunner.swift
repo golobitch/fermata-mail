@@ -28,7 +28,9 @@ enum OutboxFailure: Error {
 }
 
 /// Replays one account's outbox through its backend (task 2.2), in queue order. Every action
-/// is safe to replay, so one left running when the app quit simply runs again.
+/// is safe to replay, so one left running when the app quit simply runs again. It runs only
+/// what it claimed in the store, so a send that Undo withdrew never goes, and one it claimed
+/// can't be withdrawn (send delay, RF-S1).
 actor OutboxRunner {
     let accountID: Account.ID
     private let store: MailStore
@@ -73,14 +75,15 @@ actor OutboxRunner {
         resumeWaiter()
     }
 
-    /// Runs the next action that can run; `false` when there is none. A transient error puts
-    /// the action back in the queue and is rethrown, so the caller waits before the next try.
+    /// Claims the next action that can run and runs it; `false` when there is none. A
+    /// transient error puts the action back in the queue and is rethrown, so the caller waits
+    /// before the next try.
     @discardableResult
     func runNext() async throws -> Bool {
-        guard let action = try store.nextRunnable(account: accountID, now: now()) else { return false }
-        try store.markRunning(action.id)
+        guard let action = try store.claimNext(account: accountID, now: now()) else { return false }
+        let sent: Draft?
         do {
-            try await perform(action)
+            sent = try await perform(action)
         } catch BackendError.permanent(let underlying) {
             try store.markFailed(action.id, reason: OutboxFailure.reason(for: underlying))
             return true
@@ -93,11 +96,16 @@ actor OutboxRunner {
             try store.retryLater(action.id, at: now().addingTimeInterval(Self.sendRetryDelay(afterAttempts: action.attempts + 1)))
             return true
         } catch {
-            try store.markQueued(action.id)
-            if case BackendError.transient = error { try store.recordAttempt(action.id) }
+            // A send cut off by any error may have reached the server, so it goes back counted as
+            // tried, and can't be withdrawn (send delay). Other actions count transient errors.
+            let transient = if case BackendError.transient = error { true } else { false }
+            try store.markQueued(action.id, tried: Self.isSend(action) || transient)
             throw error
         }
         try store.markDone(action.id)
+        // RF-S4: a sent draft's files go only once the send is marked done. A stop before that
+        // replays the send, which still finds them (and Sent holding it, so nothing goes twice).
+        if let sent { Self.removeFiles(of: sent) }
         await onDone(action)
         return true
     }
@@ -152,14 +160,17 @@ actor OutboxRunner {
         woken = false
     }
 
-    /// Until `wake()`, or until the next held action falls due.
+    /// Until `wake()`, or until the next held action falls due. One that fell due after the
+    /// claim found nothing isn't waited for: the loop claims it at once.
     private func waitForWork() async {
         guard !woken, !Task.isCancelled else {
             woken = false
             return
         }
-        if let due = try? store.nextDue(account: accountID, after: now()) {
-            let delay = Duration.milliseconds(Int64((max(0, due.timeIntervalSince(now())) * 1000).rounded()))
+        if let due = try? store.nextDue(account: accountID) {
+            let wait = due.timeIntervalSince(now())
+            guard wait > 0 else { return }
+            let delay = Duration.milliseconds(Int64((wait * 1000).rounded()))
             let clock = self.clock
             dueTimer = Task { [weak self] in
                 guard (try? await clock.sleep(for: delay)) != nil else { return }
@@ -179,7 +190,8 @@ actor OutboxRunner {
 
     // MARK: Actions
 
-    private func perform(_ action: OutboxAction) async throws {
+    /// Returns the draft it sent, whose files go once the send is marked done.
+    private func perform(_ action: OutboxAction) async throws -> Draft? {
         let mailboxes = try store.mailboxes(account: accountID)
         switch action.kind {
         case .archive(let ids):
@@ -203,16 +215,17 @@ actor OutboxRunner {
             _ = try await backend.send(message)
             // Its copy in Drafts goes too; if that fails, only a stale draft is left behind.
             try? await backend.apply(.deleteDraft(messageIDHeader: draft.messageIDHeader))
-            Self.removeFiles(of: draft)
+            return draft
         case .saveDraft(let draftID):
             // Sent or deleted since it was queued: nothing to save.
-            guard let draft = try store.draft(draftID) else { return }
+            guard let draft = try store.draft(draftID) else { return nil }
             try await backend.apply(.saveDraft(try outgoing(draft).bytes, messageIDHeader: draft.messageIDHeader))
         case .deleteDraft(let header):
             try await backend.apply(.deleteDraft(messageIDHeader: header))
         case .snooze, .rsvp, .upsertEvent, .unsubscribe:
             throw OutboxFailure.notSupported
         }
+        return nil
     }
 
     /// Task 2.5c: a sent draft's copied files go, and their folder once it is empty.

@@ -16,6 +16,8 @@ public final class SyncController {
 
     /// Received attachments, fetched on first open, one folder per account (task 2.8).
     let attachmentsFolder: URL
+    /// The time queued actions are stamped with, and a Send counts its delay from; tests fix it.
+    var now: () -> Date = Date.init
 
     init(database: AppDatabase, keychain: Keychain, backend: @escaping Backends, google: GoogleOAuthClient? = nil,
          attachments: URL = SyncController.defaultAttachmentsFolder) {
@@ -142,18 +144,23 @@ public final class SyncController {
     /// Task 2.2: queues the person's action and wakes the account's runner. The next snapshot
     /// already shows its effect. A database that refuses the write leaves the screen unchanged.
     func perform(_ kind: OutboxAction.Kind, account: Account.ID) {
-        enqueue(kind, account: account, notBefore: nil)
+        let date = now()
+        let action = OutboxAction(id: UUID(), accountID: account, kind: kind, origin: .user, needsApproval: false,
+                                  approvedAt: nil, state: .queued, createdAt: date, modifiedAt: date)
+        guard (try? store.enqueue(action)) != nil else { return }
+        wake(account)
     }
 
-    @discardableResult
-    private func enqueue(_ kind: OutboxAction.Kind, account: Account.ID, notBefore: Date?) -> OutboxAction.ID? {
-        let now = Date()
-        let action = OutboxAction(id: UUID(), accountID: account, kind: kind, origin: .user, needsApproval: false,
-                                  approvedAt: nil, state: .queued, createdAt: now, modifiedAt: now, notBefore: notBefore)
-        guard (try? store.enqueue(action)) != nil else { return nil }
+    /// The account's runner looks at its outbox again.
+    private func wake(_ account: Account.ID) {
         let engine = engine
         Task { await engine.outboxChanged(account: account) }
-        return action.id
+    }
+
+    /// After the Mac wakes, every account's runner looks again at once, rather than waiting
+    /// for a timer set before the sleep (plan call 12).
+    public func wakeOutboxes() {
+        for account in (try? store.accounts()) ?? [] { wake(account.id) }
     }
 
     // MARK: Drafts (task 2.5b)
@@ -166,13 +173,13 @@ public final class SyncController {
         perform(.saveDraft(draftID: id), account: account)
     }
 
-    /// Held for the undo window (task 2.4), then sent.
-    func send(draftID: Draft.ID, account: Account.ID) -> OutboxAction.ID? {
-        enqueue(.send(draftID: draftID), account: account, notBefore: Date().addingTimeInterval(Policy.undoSendWindow / .seconds(1)))
-    }
-
-    public func cancel(_ id: OutboxAction.ID) -> Bool {
-        (try? store.cancel(id)) ?? false
+    /// Send delay: held for `delay` whole seconds, then sent; with 0 it is due at once. `nil`
+    /// when the draft already has a send waiting (plan call 2), or the database refused it.
+    func send(draftID: Draft.ID, account: Account.ID, delay: Int) -> OutboxAction.ID? {
+        guard let id = try? store.enqueueSend(draftID: draftID, account: account, origin: .user, needsApproval: false,
+                                              at: now(), delay: delay) else { return nil }
+        wake(account)
+        return id
     }
 
     func discardDraft(_ id: Draft.ID, messageIDHeader: String, account: Account.ID) {
@@ -213,5 +220,30 @@ public final class SyncController {
 
     func dismissFailure(_ id: OutboxAction.ID) {
         try? store.dismissFailed(id)
+    }
+}
+
+/// Send delay: the store decides Undo, Edit and Send now, each in one write (plan call 15). A
+/// database that refuses the write answers `.missing`, never a withdrawal: the desk then leaves
+/// the send listed, and the screen unchanged.
+extension SyncController: SendLedger {
+    public func withdraw(_ id: OutboxAction.ID) -> SendWithdrawal {
+        (try? store.withdrawSend(id)) ?? .missing
+    }
+
+    public func withdrawRetry(_ id: OutboxAction.ID) -> SendWithdrawal {
+        (try? store.withdrawRetry(id)) ?? .missing
+    }
+
+    /// The runner is waiting for the old time, so every account's runner looks again.
+    public func sendNow(_ id: OutboxAction.ID, at now: Date) -> Bool {
+        guard (try? store.sendNow(id, at: now)) == true else { return false }
+        wakeOutboxes()
+        return true
+    }
+
+    public func saveToDrafts(_ draft: Draft.ID) {
+        guard let account = (try? store.draft(draft))?.accountID else { return }
+        queueDraftSave(draft, account: account)
     }
 }

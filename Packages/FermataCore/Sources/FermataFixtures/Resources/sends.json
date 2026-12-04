@@ -1,0 +1,104 @@
+{
+  "outbox": [
+    {
+      "id": "0000000b-0000-0000-0000-000000000004",
+      "accountID": "00000001-0000-0000-0000-000000000001",
+      "kind": {
+        "send": {
+          "draftID": "00000004-0000-0000-0000-000000000013"
+        }
+      },
+      "origin": {
+        "user": {}
+      },
+      "needsApproval": false,
+      "attempts": 0,
+      "approvedAt": null,
+      "state": {
+        "queued": {}
+      },
+      "createdAt": "2026-11-30T09:49:58+01:00",
+      "modifiedAt": "2026-11-30T09:49:58+01:00",
+      "notBefore": "2026-11-30T09:50:28+01:00"
+    },
+    {
+      "id": "0000000b-0000-0000-0000-000000000005",
+      "accountID": "00000001-0000-0000-0000-000000000003",
+      "kind": {
+        "send": {
+          "draftID": "00000004-0000-0000-0000-000000000014"
+        }
+      },
+      "origin": {
+        "user": {}
+      },
+      "needsApproval": false,
+      "attempts": 1,
+      "approvedAt": null,
+      "state": {
+        "queued": {}
+      },
+      "createdAt": "2026-11-30T09:31:00+01:00",
+      "modifiedAt": "2026-11-30T09:31:30+01:00",
+      "notBefore": "2026-11-30T09:52:00+01:00"
+    }
+  ],
+  "drafts": [
+    {
+      "id": "00000004-0000-0000-0000-000000000013",
+      "accountID": "00000001-0000-0000-0000-000000000001",
+      "threadID": "00000003-0000-0000-0000-000000000001",
+      "mailboxIDs": [],
+      "providerID": "",
+      "messageIDHeader": "<send-q1-reply@work.example>",
+      "from": {
+        "name": null,
+        "address": "you@work.example"
+      },
+      "to": [
+        {
+          "name": "Ana Novak",
+          "address": "ana.novak@work.example"
+        }
+      ],
+      "cc": [],
+      "subject": "Re: Q1 roadmap review",
+      "snippet": "Thursday at 14:00 clashes with my 1:1 with Luka. Any of these would work…",
+      "date": "2026-11-30T09:49:58+01:00",
+      "isRead": true,
+      "isFlagged": false
+    },
+    {
+      "id": "00000004-0000-0000-0000-000000000014",
+      "accountID": "00000001-0000-0000-0000-000000000003",
+      "threadID": "00000003-0000-0000-0000-000000000008",
+      "mailboxIDs": [],
+      "providerID": "",
+      "messageIDHeader": "<send-invoice-reply@sideproject.example>",
+      "from": {
+        "name": null,
+        "address": "you@sideproject.example"
+      },
+      "to": [
+        {
+          "name": "Eva Petek",
+          "address": "eva@petekstudio.example"
+        }
+      ],
+      "cc": [],
+      "subject": "Re: Invoice 2026-118",
+      "snippet": "Paid today. Thanks for sending it early.",
+      "date": "2026-11-30T09:31:00+01:00",
+      "isRead": true,
+      "isFlagged": false
+    }
+  ],
+  "bodies": [
+    {
+      "id": "00000005-0000-0000-0000-000000000011",
+      "messageID": "00000004-0000-0000-0000-000000000013",
+      "sanitizedHTML": "<p>Hi Ana,</p><p>Thursday at 14:00 clashes with my 1:1 with Luka. Any of these would work for both of us:</p><ul><li>Thu 3 Dec 15:00 – 16:00</li><li>Fri 4 Dec 10:00 – 11:00</li><li>Mon 7 Dec 14:00 – 15:00</li></ul><p>I’ll bring my top three and rough sizes either way.</p><p>Thanks</p>",
+      "plainText": "Hi Ana,\n\nThursday at 14:00 clashes with my 1:1 with Luka. Any of these would work for both of us:\n\n- Thu 3 Dec 15:00 – 16:00\n- Fri 4 Dec 10:00 – 11:00\n- Mon 7 Dec 14:00 – 15:00\n\nI’ll bring my top three and rough sizes either way.\n\nThanks"
+    }
+  ]
+}

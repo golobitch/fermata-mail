@@ -6,6 +6,8 @@ public nonisolated enum AppMode: Hashable, Sendable { case mail, calendar }
 
 public nonisolated enum MailboxSelection: Hashable, Sendable {
     case allInboxes, today, flagged, snoozed, drafts, sent
+    /// Every send waiting out its delay, being tried again or failed (spec section 14).
+    case outbox
     case account(Account.ID)
     /// A folder row under an account (spec section 6).
     case folder(Mailbox.ID)
@@ -18,7 +20,7 @@ public nonisolated enum Screen: Hashable, Sendable {
     public var mode: AppMode { self == .calendar ? .calendar : .mail }
 }
 
-public nonisolated enum SettingsPane: Hashable, Sendable { case appearance, accounts, agents, shortcuts }
+public nonisolated enum SettingsPane: Hashable, Sendable { case appearance, compose, accounts, agents, shortcuts }
 
 /// Every link in the mock's prototype (plan, task 0.3, link table).
 public nonisolated enum ShellLink: Hashable, Sendable {
@@ -27,8 +29,9 @@ public nonisolated enum ShellLink: Hashable, Sendable {
     case settingsPane(SettingsPane), agentSettings, backToMail, backToApprovals, closeCompose
 }
 
-/// A link's effect on windows, performed by the view layer (WindowEffectPerformer).
-public nonisolated enum WindowEffect: Equatable, Sendable { case openCompose, openSettings, closeSettingsAndShowMain, closeCompose }
+/// A link's effect on windows, performed by the view layer (WindowEffectPerformer). `quit` quits
+/// Fermata, which asks first while a message waits (the `send-quit` launch).
+public nonisolated enum WindowEffect: Equatable, Sendable { case openCompose, openSettings, closeSettingsAndShowMain, closeCompose, quit }
 
 @Observable public final class Navigator {
     public var screen: Screen = .mail(.allInboxes) {
@@ -51,6 +54,18 @@ public nonisolated enum WindowEffect: Equatable, Sendable { case openCompose, op
     /// always shows the selection in its reading pane and ignores this.
     public private(set) var isMessageOpen = false
     public var selectedEventID: Event.ID?
+    /// The send the Outbox shows in its pane. It is kept when the send goes, so the pane then
+    /// shows none rather than the next send.
+    public var selectedSendID: OutboxAction.ID?
+    /// While the Outbox is open the banner hides: the same controls are on screen (spec section 14).
+    public var isOutboxOpen: Bool { screen == .mail(.outbox) }
+    /// Whether a mailbox's messages are on screen, which the Message menu needs: it acts on the
+    /// selection. The Outbox, Calendar, Subscriptions and Needs approval keep the last selection
+    /// but don't show it.
+    public var showsMessages: Bool {
+        if case .mail(let selection) = screen { return selection != .outbox }
+        return false
+    }
     /// The mailbox to return to when the user comes back to Mail.
     private(set) var lastMailbox: MailboxSelection = .allInboxes
 
@@ -112,12 +127,24 @@ public nonisolated enum WindowEffect: Equatable, Sendable { case openCompose, op
     public func applyLaunch(screen name: String) -> WindowEffect? {
         switch name {
         case "mail": screen = .mail(.allInboxes)
+        // MainSending.dc.html: Mail just after Send. AppModel.applyLaunch adds the mock's sends.
+        case "sending": screen = .mail(.allInboxes)
+        // Outbox.dc.html: AppModel.applyLaunch adds the mock's two sends and selects the first.
+        case "outbox": screen = .mail(.outbox)
+        // SendQuit.dc.html: AppModel.applyLaunch adds the mock's send that counts down, and the
+        // app quits, which asks the question.
+        case "send-quit":
+            screen = .mail(.allInboxes)
+            return .quit
         case "calendar": screen = .calendar
         case "subscriptions": screen = .subscriptions
         case "approvals": screen = .approvals
         case "compose": return .openCompose
         case "appearance":
             settingsPane = .appearance
+            return .openSettings
+        case "compose-settings":
+            settingsPane = .compose
             return .openSettings
         case "accounts":
             settingsPane = .accounts

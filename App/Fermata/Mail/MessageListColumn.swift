@@ -143,6 +143,7 @@ struct MessageListColumn: View {
         case .snoozed: "Snoozed"
         case .drafts: "Drafts"
         case .sent: "Sent"
+        case .outbox: "Outbox"
         case .account(let id): model.account(id)?.displayName ?? "Inbox"
         case .folder(let id): model.mailboxes.first { $0.id == id }?.name ?? "Mailbox"
         }

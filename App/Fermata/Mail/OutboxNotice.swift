@@ -4,10 +4,11 @@ import SwiftUI
 
 /// An action that failed for good, at the foot of the message list (task 2.2).
 enum OutboxNotice {
-    /// The draft behind a failed or stalled send, to open again (final review I5).
-    static func draftToReopen(_ model: AppModel) -> Draft.ID? {
+    /// The failed or stalled send whose draft Open Draft opens again (final review I5), while
+    /// its draft is there.
+    static func sendToReopen(_ model: AppModel) -> OutboxAction.ID? {
         for action in model.failedActions.prefix(1) + model.stalledSends.prefix(1) {
-            if case .send(let draftID) = action.kind, model.syncController?.draft(draftID) != nil { return draftID }
+            if case .send(let draftID) = action.kind, model.syncController?.draft(draftID) != nil { return action.id }
         }
         return nil
     }
@@ -58,8 +59,12 @@ struct OutboxNoticeBar: View {
             HStack(spacing: 10) {
                 Text(text).font(Theme.label).foregroundStyle(Theme.text).lineLimit(2)
                 Spacer(minLength: 0)
-                if let draftID = OutboxNotice.draftToReopen(model) {
-                    Button("Open Draft") { openWindow(id: WindowID.compose, value: draftID) }
+                if let sendID = OutboxNotice.sendToReopen(model) {
+                    // Owner's answer 4: the same Edit as the banner's, so a send still being
+                    // tried is taken back before its draft opens.
+                    Button("Open Draft") {
+                        if let draftID = SendActions(model: model).edit(sendID) { openWindow(id: WindowID.compose, value: draftID) }
+                    }
                 }
                 if !model.failedActions.isEmpty {
                     Button("Dismiss") { MailActions(model: model).dismissFailure() }

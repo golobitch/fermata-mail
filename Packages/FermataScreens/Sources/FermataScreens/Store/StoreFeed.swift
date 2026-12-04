@@ -1,7 +1,8 @@
 import FermataCore
 import Foundation
 
-/// Copies each store snapshot into the app model, on the main actor (task 1.8).
+/// Copies each store snapshot into the app model, on the main actor (task 1.8), and its sends
+/// into the send desk.
 public final class StoreFeed {
     private var task: Task<Void, Never>?
     /// Task 2.4: moves `model.now` on when the next snooze falls due, so the list brings the
@@ -14,6 +15,7 @@ public final class StoreFeed {
                 for try await snapshot in store.snapshots() {
                     guard let model else { return }
                     model.apply(snapshot)
+                    model.sendDesk.show(WaitingSend.list(snapshot, at: Date()) { try? store.draft($0) })
                     self?.setSnoozeAlarm(for: model)
                 }
             } catch {

@@ -20,6 +20,17 @@ struct DebugSnapshotTests {
         #expect(try Data(contentsOf: url) == bytes)
     }
 
+    /// An alert's content view caches its icon alone, so a panel is taken with its frame: the
+    /// quit question's text and buttons are in the `send-quit` snapshot.
+    @Test func panelIsTakenWhole() {
+        let alert = NSAlert()
+        #expect(DebugSnapshot.capturedView(of: alert.window) === alert.window.contentView?.superview)
+
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.titled], backing: .buffered,
+                              defer: true)
+        #expect(DebugSnapshot.capturedView(of: window) === window.contentView)
+    }
+
     /// WebKit draws a page in another process, which `cacheDisplay` takes in (dark mode, DM2 step 1)
     /// while it holds the page's painting. A few seconds after a window stops showing, or if it
     /// never shows, as when a snapshot launch opens behind another app's window, WebKit lets the

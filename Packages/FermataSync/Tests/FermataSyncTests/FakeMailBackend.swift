@@ -23,7 +23,10 @@ actor FakeMailBackend: MailBackend, MailPushing, PartFetching {
     private(set) var moveEffects = 0
     private var moved: Set<RemoteMessage.ID> = []
     private var applyResults: [Result<Void, BackendError>] = []
+    /// Sent: each message once, by Message-ID.
     private(set) var sent: [OutgoingMessage] = []
+    /// Every call to `send`, those the Sent check stopped included.
+    private(set) var sendCalls: [OutgoingMessage] = []
 
     init(accountID: Account.ID, mailboxes: [String], roles: [String: Mailbox.Role] = [:]) {
         self.accountID = accountID
@@ -110,8 +113,31 @@ actor FakeMailBackend: MailBackend, MailPushing, PartFetching {
     private var sendResults: [Result<Void, BackendError>] = []
     func scriptSend(_ results: Result<Void, BackendError>...) { sendResults += results }
 
+    /// Send delay: while held, a send waits on its way to the server until `releaseSends()`.
+    private var holdingSends = false
+    private var heldSends: [CheckedContinuation<Void, Never>] = []
+    /// Sends that waited at the hold so far: the runner was inside `send`.
+    private(set) var sendsHeld = 0
+
+    func holdSends() { holdingSends = true }
+    func releaseSends() {
+        holdingSends = false
+        let waiting = heldSends
+        heldSends = []
+        for send in waiting { send.resume() }
+    }
+
+    /// As the real backends do (RF-1), a message whose Message-ID Sent already holds isn't sent again.
     func send(_ message: OutgoingMessage) async throws -> RemoteMessage.ID {
+        sendCalls.append(message)
+        if holdingSends {
+            sendsHeld += 1
+            await withCheckedContinuation { heldSends.append($0) }
+        }
         if !sendResults.isEmpty, case .failure(let error) = sendResults.removeFirst() { throw error }
+        if let copy = sent.firstIndex(where: { $0.messageIDHeader == message.messageIDHeader }) {
+            return RemoteMessage.ID(rawValue: "sent-\(copy + 1)")
+        }
         sent.append(message)
         return RemoteMessage.ID(rawValue: "sent-\(sent.count)")
     }

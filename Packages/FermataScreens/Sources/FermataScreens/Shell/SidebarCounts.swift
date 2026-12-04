@@ -10,6 +10,9 @@ public struct SidebarCounts: Equatable {
     public let unreadByAccount: [Account.ID: Int]
     public let subscriptions: Int
     public let needsApproval: Int
+    /// The Outbox's rows: every send waiting, being tried again or failed. The favourite shows
+    /// only while there is one (spec section 14).
+    public let outbox: Int
     public let syncFooter: String
 
     public init(model: AppModel) {
@@ -26,6 +29,7 @@ public struct SidebarCounts: Equatable {
         drafts = model.messages.filter { !draftIDs.isDisjoint(with: $0.mailboxIDs) }.count
         subscriptions = model.subscriptions.count
         needsApproval = model.outbox.filter(\.isAwaitingApproval).count
+        outbox = model.sendDesk.sends.count
 
         let count = model.accounts.count
         let noun = count == 1 ? "account" : "accounts"

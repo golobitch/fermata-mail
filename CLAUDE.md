@@ -31,7 +31,7 @@ These mirror "Global Constraints" in `PLAN.md`. When one changes, change both.
 - No colour literal outside the palette (spec section 13). Views, AppKit cells and the stylesheet for message bodies name a palette colour; `scripts/check.sh` fails on a colour written anywhere else in an app folder or in `FermataScreens`. Colours that are data, such as an account's or a calendar's, are the exception.
 - No analytics, no telemetry, no Fermata server.
 - Tests run headless with `swift test` in each package. No test touches a live account; live checks are manual and listed per phase.
-- Exact values from the spec: undo-send window 10 s; unsubscribe watch window 10 days; one-click POST body `List-Unsubscribe=One-Click`; POST timeout 10 s; agent account flags default off.
+- Exact values from the spec: send delay choices 0, 10, 30, 60 and 120 s, default 10 s; unsubscribe watch window 10 days; one-click POST body `List-Unsubscribe=One-Click`; POST timeout 10 s; agent account flags default off.
 
 ## Project and build
 

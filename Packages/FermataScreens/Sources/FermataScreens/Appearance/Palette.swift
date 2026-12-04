@@ -167,6 +167,7 @@ public nonisolated enum Palette {
         PalettePair(.text, on: .segmentPill, as: .text),
         PalettePair(.onAccent, on: .accent, as: .text),
         PalettePair(.text, on: .chipOnSelection, as: .text),
+        PalettePair(.accentText, on: .accentTint, as: .mark),
         PalettePair(.content, on: .text, as: .text),
 
         PalettePair(.warningText, on: .warningBackground, as: .text),

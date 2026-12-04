@@ -13,7 +13,7 @@ public struct AccountOption: Identifiable, Hashable {
 /// One Compose window's draft (Compose.dc.html). In fixture mode it shows phase 0's fixture
 /// draft. In store mode (task 2.5b) it edits a real `Draft`: saved locally `saveDelay` after
 /// each change, saved to the server's Drafts on close and at most every 30 s (plan call 7),
-/// and sent after the undo window.
+/// and sent after the send delay.
 @Observable public final class ComposeModel {
     public var fromAccountID: Account.ID { didSet { scheduleSave() } }
     public let fromOptions: [AccountOption]
@@ -77,6 +77,7 @@ public struct AccountOption: Identifiable, Hashable {
         initialText = nil
         writeText = nil
         saveDelay = .seconds(2)
+        self.model = model  // the footer reads the send delay
     }
 
     /// Task 2.5b: a real draft, the text the editor opens with, and how that text is written as
@@ -109,9 +110,10 @@ public struct AccountOption: Identifiable, Hashable {
 
     public var isStoreDraft: Bool { draftID != nil }
 
-    /// "Draft saved to Work · undo send 10 s", with the window from `Policy`.
+    /// "Draft saved to Work · undo send 10 s", with the delay from the preferences.
     public var footerNote: String {
-        "Draft saved to \(accountNames[fromAccountID] ?? "") · undo send \(Policy.undoSendWindow.components.seconds) s"
+        let delay = model?.preferences.sendDelay ?? .tenSeconds
+        return "Draft saved to \(accountNames[fromAccountID] ?? "") · \(delay.footerNote)"
     }
 
     // MARK: Editing (task 2.5b)
@@ -130,8 +132,9 @@ public struct AccountOption: Identifiable, Hashable {
         finished = true
     }
 
-    /// Adds what was typed but not confirmed, then refuses a message with no recipient.
-    /// `false` when it wasn't sent, so the window stays open.
+    /// Adds what was typed but not confirmed, then refuses a message with no recipient. These
+    /// checks run at every Send, an edited message's too (spec section 14). `false` when it
+    /// wasn't sent, so the window stays open.
     @discardableResult
     public func send() -> Bool {
         guard let draftID, !finished, let model, let controller = model.syncController else { return false }
@@ -148,11 +151,13 @@ public struct AccountOption: Identifiable, Hashable {
         sendProblem = nil
         saveTask?.cancel()
         saveNow()
-        finished = true
-        if let action = controller.send(draftID: draftID, account: fromAccountID) {
-            model.pendingSend = AppModel.PendingSend(actionID: action, draftID: draftID,
-                                                     until: Date().addingTimeInterval(Policy.undoSendWindow / .seconds(1)))
+        // The delay set now; a message already waiting keeps its own (spec section 14). The store
+        // refuses a second send of a draft that has one waiting: the window stays open and says so.
+        guard controller.send(draftID: draftID, account: fromAccountID, delay: model.preferences.sendDelay.rawValue) != nil else {
+            sendProblem = "Couldn't send this message. It may already be waiting in the Outbox."
+            return false
         }
+        finished = true
         return true
     }
 

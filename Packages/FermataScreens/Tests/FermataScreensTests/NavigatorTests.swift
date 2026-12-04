@@ -37,6 +37,7 @@ nonisolated let linkTable: [LinkCase] = [
     LinkCase(row: 16, start: .subscriptions, link: .mailbox(.allInboxes), screen: .mail(.allInboxes)),
     LinkCase(row: 17, link: .agentSettings, screen: .approvals, pane: .agents, effect: .openSettings),
     LinkCase(row: 18, link: .settingsPane(.appearance), screen: .approvals, pane: .appearance),
+    LinkCase(row: 19, link: .settingsPane(.compose), screen: .approvals, pane: .compose),
 ]
 
 struct NavigatorTests {
@@ -64,6 +65,10 @@ struct NavigatorTests {
         let screens: [(String, Screen)] = [
             ("mail", .mail(.allInboxes)), ("calendar", .calendar),
             ("subscriptions", .subscriptions), ("approvals", .approvals),
+            // MainSending.dc.html: All Inboxes, with the send banner (AppModel adds the sends).
+            ("sending", .mail(.allInboxes)),
+            // Outbox.dc.html: AppModel adds the mock's two sends and selects the first.
+            ("outbox", .mail(.outbox)),
         ]
         for (name, screen) in screens {
             let navigator = Navigator()
@@ -139,5 +144,46 @@ struct OpenMessageTests {
         let navigator = Navigator()
         #expect(navigator.applyLaunch(screen: "appearance") == .openSettings)
         #expect(navigator.settingsPane == .appearance)
+    }
+
+    /// SendQuit.dc.html: All Inboxes with the mock's send waiting (AppModel adds it), then Quit,
+    /// which asks.
+    @Test func sendQuitLaunchQuits() {
+        let navigator = Navigator()
+        navigator.screen = .calendar
+        #expect(navigator.applyLaunch(screen: "send-quit") == .quit)
+        #expect(navigator.screen == .mail(.allInboxes))
+    }
+
+    @Test func composeSettingsLaunchOpensItsPane() {
+        let navigator = Navigator()
+        #expect(navigator.applyLaunch(screen: "compose-settings") == .openSettings)
+        #expect(navigator.settingsPane == .compose)
+    }
+}
+
+/// The Message menu acts on the selection, so it is on only while a mailbox's messages are on
+/// screen. The Outbox, Calendar, Subscriptions and Needs approval keep the last selection out of
+/// sight, and Archive or Reply there would act on a message the user can't see.
+struct MessageMenuTests {
+    @Test func onlyWhileAMailboxShowsItsMessages() {
+        let navigator = Navigator()
+        navigator.selectedMessageID = FixtureIDs.anaMessage
+        #expect(navigator.showsMessages, "All Inboxes with a selection")
+
+        _ = navigator.follow(.mailbox(.outbox))
+        #expect(!navigator.showsMessages, "the Outbox")
+        #expect(navigator.selectedMessageID == FixtureIDs.anaMessage, "the selection is kept for the way back")
+
+        for link: ShellLink in [.mode(.calendar), .subscriptions, .needsApproval] {
+            _ = navigator.follow(link)
+            #expect(!navigator.showsMessages, "\(link)")
+        }
+
+        _ = navigator.follow(.mailbox(.drafts))
+        #expect(navigator.showsMessages, "Drafts")
+
+        navigator.openMessage(FixtureIDs.lukaMessage)
+        #expect(navigator.showsMessages, "List only, with the message open in place of the list")
     }
 }

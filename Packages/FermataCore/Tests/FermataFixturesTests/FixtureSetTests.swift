@@ -110,9 +110,53 @@ struct FixtureSetTests {
         #expect(screens.offeredSlotsPreselected.allSatisfy(screens.offeredSlots.indices.contains))
     }
 
+    /// Send delay: the mock's two waiting sends (Outbox.dc.html), kept apart from `outbox`. One
+    /// counts down from 0:28 at the fixture instant; the other has been tried once. Their drafts
+    /// are in no mailbox, so adding them changes no list or count.
+    @Test func waitingSendsMatchTheMock() throws {
+        let sends = fixtures.waitingSends
+        let accounts = Set(fixtures.accounts.map(\.id)), threads = Set(fixtures.threads.map(\.id))
+        let reply = try #require(sends.outbox.first), invoice = try #require(sends.outbox.last)
+
+        #expect(sends.outbox.count == 2 && sends.drafts.count == 2)
+        #expect(reply.notBefore == fixtures.now.addingTimeInterval(28))
+        #expect(reply.state == .queued && reply.attempts == 0)
+        #expect(invoice.state == .queued && invoice.attempts == 1, "tried once: trying again")
+        #expect(sends.outbox.map(\.accountID) == [fixtureAccount(1), fixtureAccount(3)], "Work, then Side project")
+        for (send, draft) in zip(sends.outbox, sends.drafts) {
+            #expect(send.kind == .send(draftID: draft.id))
+            #expect(send.origin == .user && !send.needsApproval)
+            #expect(draft.accountID == send.accountID)
+            #expect(draft.mailboxIDs.isEmpty, "on its way out, not in Drafts")
+            #expect(accounts.contains(draft.accountID) && threads.contains(draft.threadID))
+        }
+        #expect(sends.drafts.map(\.subject) == ["Re: Q1 roadmap review", "Re: Invoice 2026-118"])
+        #expect(sends.drafts.map { $0.to.map(\.name) } == [["Ana Novak"], ["Eva Petek"]])
+        #expect(sends.drafts.map(\.snippet) == ["Thursday at 14:00 clashes with my 1:1 with Luka. Any of these would work…",
+                                                "Paid today. Thanks for sending it early."])
+        #expect(Set(sends.outbox.map(\.id)).isDisjoint(with: fixtures.outbox.map(\.id)))
+        #expect(Set(sends.drafts.map(\.id)).isDisjoint(with: fixtures.messages.map(\.id)))
+
+        // The Outbox's pane shows the reply's text, as the mock does.
+        let body = try #require(sends.bodies.first)
+        #expect(sends.bodies.count == 1)
+        #expect(reply.kind == .send(draftID: body.messageID), "the reply's draft")
+        #expect(body.plainText == "Hi Ana,\n\nThursday at 14:00 clashes with my 1:1 with Luka. Any of these would work for both of us:"
+                    + "\n\n- Thu 3 Dec 15:00 – 16:00\n- Fri 4 Dec 10:00 – 11:00\n- Mon 7 Dec 14:00 – 15:00"
+                    + "\n\nI’ll bring my top three and rough sizes either way.\n\nThanks")
+        // Compose's free-times block: one list item per offered slot, day then time, en dash.
+        let html = try #require(body.sanitizedHTML)
+        #expect(html.contains("<ul><li>Thu 3 Dec 15:00 – 16:00</li><li>Fri 4 Dec 10:00 – 11:00</li><li>Mon 7 Dec 14:00 – 15:00</li></ul>"))
+        #expect(Set(sends.bodies.map(\.id)).isDisjoint(with: fixtures.bodies.map(\.id)))
+    }
+
+    private func fixtureAccount(_ number: Int) -> UUID {
+        UUID(uuidString: String(format: "00000001-0000-0000-0000-%012d", number))!
+    }
+
     @Test func noRealAddresses() {
         var addresses = fixtures.accounts.map(\.address) + fixtures.subscriptions.map(\.senderAddress)
-        for message in fixtures.messages {
+        for message in fixtures.messages + fixtures.waitingSends.drafts {
             addresses += ([message.from] + message.to + message.cc).map(\.address)
         }
         addresses += fixtures.attendees.map(\.person.address)

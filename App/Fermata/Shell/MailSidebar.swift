@@ -57,6 +57,16 @@ struct MailSidebar: View {
             favourite("Flagged", "flag", .flagged, count: counts.flagged)
             favourite("Snoozed", "clock", .snoozed, count: 0)
             favourite("Drafts", "doc", .drafts, count: counts.drafts)
+            // Spec section 14: under Drafts, only while it holds something. It opens at its first row.
+            if counts.outbox > 0 {
+                Button { SendActions(model: model).openOutbox() } label: {
+                    SidebarRow(title: "Outbox", systemImage: "tray.and.arrow.up", iconColor: Theme.accentText, isSelected: screen == .mail(.outbox)) {
+                        SidebarCount(counts.outbox)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
             favourite("Sent", "paperplane", .sent, count: 0)
 
             SidebarHeader("Agents")
