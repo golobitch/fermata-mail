@@ -820,3 +820,20 @@ subscriptions-0.png: 0 pixels differ
 - **The three palette gaps**, which are yours to decide: the mini-month's band, Compose's dividers, and the edge of an "on" toggle.
 - **Typing with an input method** (for example, Japanese composition) in Compose and in the quick reply, in both themes.
 - **The first manual run on your store** applies DM6's migration (Q6). After that, branches without the migration refuse the store until they carry it.
+
+### After the final review, 2026-12-04
+
+**The stray end tag (RF-DM-4), fixed at the owner's word before merging.**
+- The final review found that the walk closed elements by name alone, where HTML's tree builder closes them by rules of its own. In `<p><div><span style="background-color:…">see</p><div>Friday</div></span></div>`, the `div` has already closed the paragraph, so `</p>` closes nothing and "Friday" opens inside the highlight. The walk took it for the page, and WebKit drew it `#1D1D1F` on the dark page.
+- `HTMLTreeShape` now reads which elements are open as HTML does, in quirks mode with the head open, as Fermata's page has them:
+  - the start tags that close a paragraph, a list item, a term or a heading;
+  - cells, rows and sections closing the ones before them, and the table body and row HTML opens where none is written;
+  - end tags that close nothing past a cell, a table or a block, and `</body>` and `</html>`, which close nothing.
+- Where HTML would move an element or open one again, darkening can't tell what the element sits on, and the email is shown in its own colours. That covers:
+  - a formatting element closed by another element's tag, which HTML opens again;
+  - the adoption agency;
+  - an element written in a table outside its cells;
+  - a table part outside a table;
+  - `html` or `body` with attributes once the body has started.
+- `HTMLTreeShapeTests` gives the trees HTML's rules give for 32 markups, and the 12 it doesn't follow. `TreeShapeWebKitTests` holds 44 markups to WebKit's own parser.
+- Some more emails may now be shown in their own colours. Re-running `scripts/body-report.sh` shows how many, in the group of bodies darkening can't read.
