@@ -69,8 +69,10 @@ struct FixtureSetTests {
             #expect(message.mailboxIDs.allSatisfy(mailboxes.contains))
         }
         // Two messages are archived, in no mailbox, so no list or count in the mock changes: a plain
-        // email and a newsletter for dark mode, which `-message` opens for the snapshots (DM5).
-        let archived = fixtures.messages.filter(\.mailboxIDs.isEmpty)
+        // email and a newsletter for dark mode, which `-message` opens for the snapshots (DM5). The
+        // summary threads' mail is archived or in Sent too (summaryThreadsAreInTheSet).
+        let summaryMail = Set(SummaryFixtures.messages.map(\.id))
+        let archived = fixtures.messages.filter { $0.mailboxIDs.isEmpty && !summaryMail.contains($0.id) }
         #expect(archived.map(\.subject) == ["Re: Climbing on Sunday", "Issue 18: Winter tides"])
         for body in fixtures.bodies { #expect(messages.contains(body.messageID)) }
         for attachment in fixtures.attachments { #expect(messages.contains(attachment.messageID)) }
@@ -152,6 +154,30 @@ struct FixtureSetTests {
 
     private func fixtureAccount(_ number: Int) -> UUID {
         UUID(uuidString: String(format: "00000001-0000-0000-0000-%012d", number))!
+    }
+
+    /// Summaries (plan, call 14): the Pricing page copy thread has the mock's six messages
+    /// (`MainSummary.dc.html`), and the summary threads are in the set. Their mail is in Sent, or
+    /// archived when it isn't yours, so the inbox keeps the mock's eight rows.
+    @Test func summaryThreadsAreInTheSet() throws {
+        let pricing = fixtures.messages.filter { $0.threadID == SummaryFixtures.pricingThread }
+        #expect(pricing.count == 6)
+        let threads = Set(fixtures.threads.map(\.id))
+        for thread in SummaryFixtures.threads { #expect(threads.contains(thread.id), "\(thread.subject)") }
+
+        let summaryMail = Set(SummaryFixtures.messages.map(\.id))
+        let sent = Set(fixtures.mailboxes.filter { $0.role == .sent }.map(\.id))
+        let added = fixtures.messages.filter { summaryMail.contains($0.id) }
+        #expect(added.count == SummaryFixtures.messages.count)
+        for message in added {
+            if message.from.address == "you@work.example" {
+                #expect(!sent.isDisjoint(with: message.mailboxIDs), "\(message.subject): in Sent")
+            } else {
+                #expect(message.mailboxIDs.isEmpty, "\(message.subject): archived")
+            }
+        }
+        let withBodies = Set(fixtures.bodies.map(\.messageID))
+        #expect(pricing.allSatisfy { withBodies.contains($0.id) }, "every message of the thread has its text")
     }
 
     @Test func noRealAddresses() {

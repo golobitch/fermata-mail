@@ -49,7 +49,10 @@ public struct FixtureSet: Sendable {
         return FixtureSet(
             now: screens.now, timeZone: timeZone,
             accounts: accounts.accounts, mailboxes: accounts.mailboxes,
-            threads: mail.threads, messages: mail.messages, bodies: mail.bodies,
+            // The summary threads (plan, call 14) are written in Swift, in SummaryFixtures, so the
+            // proof's --fixtures and the screens read the same mail.
+            threads: mail.threads + SummaryFixtures.threads, messages: mail.messages + SummaryFixtures.messages,
+            bodies: mail.bodies + SummaryFixtures.bodies,
             attachments: mail.attachments, snoozes: [],
             calendars: calendar.calendars, events: calendar.events, attendees: calendar.attendees,
             suggestions: mail.suggestions, outbox: agents.outbox, waitingSends: waitingSends, syncStates: [],

@@ -8,7 +8,9 @@ import Foundation
 /// - a thread in Slovenian, which the model on the owner's Mac does not write;
 /// - an email written to steer the model (RF-S-1).
 ///
-/// The proof command's `--fixtures` reads these with the fixture set.
+/// `FixtureSet.load()` adds these to the mock's mail, so `-fixtures`, its snapshots and the proof
+/// command's `--fixtures` all read them. Yours are in Sent and the rest are archived, in no
+/// mailbox, so the inbox keeps the mock's eight rows.
 public enum SummaryFixtures {
     // MARK: IDs, as the fixture set numbers them (TTTTTTTT-0000-0000-0000-NNNNNNNNNNNN)
 
@@ -17,10 +19,9 @@ public enum SummaryFixtures {
     }
 
     static let work = id(1, 1)
-    static let workInbox = id(2, 1)
     static let workSent = id(2, 3)
     public static let pricingThread = id(3, 2)
-    /// The thread's latest message, already in the fixture set, without a body there.
+    /// The thread's latest message, in `mail.json`, which has no body for it: its body is here.
     public static let pricingLatest = id(4, 2)
     public static let reportThread = id(3, 101)
     public static let slovenianThread = id(3, 102)
@@ -62,7 +63,7 @@ public enum SummaryFixtures {
         _ when: String, sent: Bool = false, _ text: String
     ) -> Item {
         let message = Message(
-            id: id(4, number), accountID: work, threadID: thread, mailboxIDs: [sent ? workSent : workInbox],
+            id: id(4, number), accountID: work, threadID: thread, mailboxIDs: sent ? [workSent] : [],
             providerID: "summary-\(number)", messageIDHeader: "<summary-\(number)@work.example>",
             from: from, to: to, cc: cc, subject: subject, snippet: String(text.prefix(90)), date: date(when),
             isRead: true, isFlagged: false

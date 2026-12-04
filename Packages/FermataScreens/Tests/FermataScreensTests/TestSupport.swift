@@ -20,6 +20,8 @@ nonisolated enum FixtureIDs {
     static let sideProject = fixtureID(1, 3)
     static let anaMessage = fixtureID(4, 1)
     static let lukaMessage = fixtureID(4, 2)
+    /// Contract draft v3: no body in the fixture set (Luka's has one, for the summary threads).
+    static let contractMessage = fixtureID(4, 3)
 }
 
 extension AppModel {

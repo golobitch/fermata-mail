@@ -58,9 +58,6 @@ struct SummaryFixtureStateTests {
     /// Fixture mode reads the app model's own mail and keeps summaries in memory: no store opens.
     @Test func fixtureModeSummarisesTheFixtureMail() async throws {
         let model = try fixtureModel()
-        model.threads += SummaryFixtures.threads
-        model.messages += SummaryFixtures.messages
-        model.bodies += SummaryFixtures.bodies
         model.startFixtureSummaries(.summary)
 
         let summaries = try #require(model.summaries)
@@ -75,9 +72,6 @@ struct SummaryFixtureStateTests {
 
     @Test func fixtureModeWithoutAStateRunsNothing() async throws {
         let model = try fixtureModel()
-        model.threads += SummaryFixtures.threads
-        model.messages += SummaryFixtures.messages
-        model.bodies += SummaryFixtures.bodies
         let selected = model.navigator.selectedMessageID
         model.startFixtureSummaries(nil)
         let summaries = try #require(model.summaries)
