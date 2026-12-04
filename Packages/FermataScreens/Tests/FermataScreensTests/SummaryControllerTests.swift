@@ -86,6 +86,21 @@ struct SummaryControllerTests {
         #expect(await model.requests.count == 1)
     }
 
+    /// Call 10: the toolbar control and the Message menu's item do what the control says.
+    @Test func controlActsOnTheThread() async throws {
+        let pricing = try pricing()
+        let controller = make()
+        let summarise = try #require(controller.control(forThreadOf: pricing.latest))
+        #expect(summarise.action == .summarise)
+        await controller.perform(summarise.action, threadOf: pricing.latest)?.value
+        #expect(controller.state(forThreadOf: pricing.latest) == .shown(plainCard))
+
+        let hide = try #require(controller.control(forThreadOf: pricing.messages[0]), "any message of the thread")
+        #expect(hide.action == .hide && hide.isPressed)
+        #expect(controller.perform(hide.action, threadOf: pricing.messages[0]) == nil)
+        #expect(controller.state(forThreadOf: pricing.latest) == .hidden)
+    }
+
     /// Q5: the card shows by itself on return, and after a relaunch; a hidden one stays hidden.
     @Test func keptSummaryShowsOnReturn() async throws {
         let pricing = try pricing()

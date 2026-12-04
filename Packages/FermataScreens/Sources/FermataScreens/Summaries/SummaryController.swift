@@ -108,6 +108,21 @@ import Observation
         changes += 1
     }
 
+    /// The toolbar control and the Message menu's item for the thread of `message` (plan, call 10).
+    public func control(forThreadOf message: Message.ID) -> SummaryCardModel.Control? {
+        lines.control(for: state(forThreadOf: message))
+    }
+
+    /// Does what the control says: summarise the thread, returning the run if one starts, or hide its card.
+    @discardableResult public func perform(_ action: SummaryCardModel.Control.Action, threadOf message: Message.ID) -> Task<Void, Never>? {
+        switch action {
+        case .summarise: return summarise(threadOf: message)
+        case .hide:
+            hide(threadOf: message)
+            return nil
+        }
+    }
+
     // MARK: A run
 
     private func summarise(_ thread: MailThread.ID, run id: UUID) async {

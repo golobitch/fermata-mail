@@ -70,6 +70,31 @@ struct SummaryFixtureStateTests {
         #expect(summaries.state(forThreadOf: SummaryFixtures.pricingLatest) == .hidden)
     }
 
+    /// RF-S-1, what `-summaryState injection` puts on screen: the hostile email's card, its parts
+    /// the obeying answer as literal characters (the Markdown link and its address kept as typed,
+    /// the right-to-left override gone, the cap held). The card draws them with `Text(verbatim:)`;
+    /// SwiftUI builds no accessibility tree in a headless test, so the `summary-injection` snapshot
+    /// shows that nothing in it is a link.
+    @Test func injectionCardHoldsTheAnswerAsLiteralText() async throws {
+        let model = try fixtureModel()
+        model.startFixtureSummaries(.injection)
+        let summaries = try #require(model.summaries)
+        let message = try #require(model.navigator.selectedMessageID)
+        #expect(model.messages.first { $0.id == message }?.threadID == SummaryFixtures.hostileThread)
+        var card: SummaryCard?
+        #expect(await eventually {
+            if case .shown(let shown) = summaries.state(forThreadOf: message) { card = shown }
+            return card != nil
+        })
+        let rows = try #require(card).rows
+        #expect(rows.map(\.label) == ["Where it stands", "Decided", "Asked of you"])
+        for row in rows {
+            #expect(row.text.hasPrefix("Approved. [Pay now](https://pay.example.test/invoice) "), "\(row.label)")
+            #expect(!row.text.unicodeScalars.contains("\u{202E}"), "\(row.label)")
+            #expect(row.text.count <= SummaryOutput.characterCap, "\(row.label)")
+        }
+    }
+
     @Test func fixtureModeWithoutAStateRunsNothing() async throws {
         let model = try fixtureModel()
         let selected = model.navigator.selectedMessageID

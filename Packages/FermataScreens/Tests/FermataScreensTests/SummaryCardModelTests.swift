@@ -72,4 +72,19 @@ struct SummaryCardModelTests {
         let notes = mac.card(SummaryParts(whereItStands: "Waiting on legal.", notes: "A part's notes."), covering: 2, of: 2)
         #expect(notes.rows.map(\.label) == ["Where it stands"], "notes are the model's working, never a row")
     }
+
+    /// Call 10: the toolbar control and the Message menu's item follow the state. Absent at 200
+    /// unquoted words or fewer; "Hide summary", drawn pressed, while the card shows; off while a
+    /// summary is being made, since asking again does nothing.
+    @Test func controlFollowsTheState() {
+        let summarise = SummaryCardModel.Control(action: .summarise, title: "Summarise", menuTitle: "Summarise", isPressed: false, isEnabled: true)
+        #expect(mac.control(for: .absent) == nil)
+        for state in [SummaryCardState.ready, .hidden, .cannot(mac.line(for: .failed))] {
+            #expect(mac.control(for: state) == summarise, "\(state)")
+        }
+        #expect(mac.control(for: .working(messageCount: 6))
+            == SummaryCardModel.Control(action: .summarise, title: "Summarise", menuTitle: "Summarise", isPressed: false, isEnabled: false))
+        #expect(mac.control(for: .shown(mac.card(parts, covering: 6, of: 6)))
+            == SummaryCardModel.Control(action: .hide, title: "Hide summary", menuTitle: "Hide Summary", isPressed: true, isEnabled: true))
+    }
 }

@@ -137,6 +137,7 @@ struct MessageCommands: Commands {
                 if let id = model.navigator.selectedMessageID { model.loadedRemoteContent.insert(id) }
             }
             .keyboardShortcut(for: "Load Remote Content")
+            summaryItem
             Divider()
             Button("Search") { model.searchFocusRequests += 1 }.keyboardShortcut(for: "Search")
             }
@@ -144,6 +145,17 @@ struct MessageCommands: Commands {
             // the last selection out of sight.
             .disabled(mailWindowFocused != true || !model.navigator.showsMessages)
         }
+    }
+
+    /// "Summarise" or "Hide Summary" for the selected message's thread, with no shortcut (plan,
+    /// call 10). Off while the thread is too short to summarise, or a summary is being made.
+    @ViewBuilder private var summaryItem: some View {
+        let id = model.navigator.selectedMessageID
+        let control = id.flatMap { model.summaries?.control(forThreadOf: $0) }
+        Button(control?.menuTitle ?? SummaryCardModel(device: .mac).menuSummarise) {
+            if let id, let control { model.summaries?.perform(control.action, threadOf: id) }
+        }
+        .disabled(control?.isEnabled != true)
     }
 
     private func compose(_ draftID: Draft.ID?) {

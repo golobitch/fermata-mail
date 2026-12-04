@@ -52,6 +52,30 @@ public nonisolated struct SummaryCardModel: Sendable {
     public var menuSummarise: String { "Summarise" }
     public var menuHide: String { "Hide Summary" }
 
+    /// The toolbar control and the Message menu's item for a thread (plan, call 10).
+    public struct Control: Equatable, Sendable {
+        public enum Action: Equatable, Sendable { case summarise, hide }
+        public let action: Action
+        public let title: String
+        public let menuTitle: String
+        /// Drawn pressed while the card shows, as the mock's `aria-pressed`.
+        public let isPressed: Bool
+        /// Off while a summary is being made: asking again would do nothing.
+        public let isEnabled: Bool
+    }
+
+    /// The control for a thread in `state`: none at 200 unquoted words or fewer, "Hide summary"
+    /// while the card shows, "Summarise" otherwise.
+    public func control(for state: SummaryCardState) -> Control? {
+        switch state {
+        case .absent: nil
+        case .shown: Control(action: .hide, title: hide, menuTitle: menuHide, isPressed: true, isEnabled: true)
+        case .working: Control(action: .summarise, title: summarise, menuTitle: menuSummarise, isPressed: false, isEnabled: false)
+        case .ready, .hidden, .cannot:
+            Control(action: .summarise, title: summarise, menuTitle: menuSummarise, isPressed: false, isEnabled: true)
+        }
+    }
+
     /// "Summarising 6 messages on this Mac…"
     public func working(_ messageCount: Int) -> String {
         "Summarising \(Self.messages(messageCount)) on this \(device.name)…"

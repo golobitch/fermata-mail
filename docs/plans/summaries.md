@@ -802,20 +802,20 @@ public struct SummaryCard: Equatable {
 
 **Files:** `App/Fermata/Mail/SummaryCard.swift`, `ReadingPane.swift`, `Shell/KeyboardMap.swift`, `FermataApp.swift`; `FermataFixtures` (`mail.json`, as in call 14); `App/FermataTests/SummaryCardTests.swift`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `FixtureSetTests`: the counts still hold, and the Pricing thread has 6 messages.
   - `SummaryCardTests`: the card hosted in an `NSHostingView` with the hostile answer has no element with a link role in its accessibility tree, and its text is the literal text.
 
     If the accessibility tree can't be read headless, the `injection` snapshot is the check, and I tell you so.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement** to calls 10 to 12, from the mock's measures:
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement** to calls 10 to 12, from the mock's measures:
   - the control, after the spacer;
   - the card between the subject and the sender row;
   - the working line and the one-line states in the card's place;
   - the Message menu item.
-- [ ] **Step 4: Look at it.** `-fixtures -summaryState <state> -snapshot summary-<state>` for each state. Set each beside `MainSummary.dc.html` at 1440 × 940 and fix what differs.
-- [ ] **Step 5: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 6: Commit.**
+- [x] **Step 4: Look at it.** `-fixtures -summaryState <state> -snapshot summary-<state>` for each state. Set each beside `MainSummary.dc.html` at 1440 × 940 and fix what differs.
+- [x] **Step 5: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 6: Commit.**
   1. `git commit -m "test(fixtures): add the summary threads"`
   2. `git commit -m "feat(mail): add Summarise and the summary card"`
 
@@ -879,3 +879,8 @@ public struct SummaryCard: Equatable {
   - Leaving for a message of another thread, or for none, stops a run; another message of the same thread shows the same card, so the run goes on.
   - Settings › Summaries' list and choice are in `SummaryLanguageSetting`; the choice is kept in UserDefaults under `summaries.language`.
   - Replies and forwards are built in the app target, so their test is `App/FermataTests/SummaryReplyTests.swift`.
+- **2026-12-05, S7: the Mac screens** (`test(fixtures): add the summary threads`, `feat(mail): add Summarise and the summary card`). `scripts/check.sh`: exit 0, FermataCore 183, FermataSync 221, FermataScreens 401, FermataAgent 4, the app 163.
+  - The summary threads join the fixture set from `SummaryFixtures.swift`, not `mail.json`: `FixtureSet.load()` adds them, so `-fixtures`, the proof's `--fixtures` and the tests read the same mail. Your messages are in Sent and the rest are archived, so the inbox keeps the mock's eight rows.
+  - SwiftUI builds no accessibility tree in a headless test (`NSHostingView` gave none, with the window shown too), so `SummaryCardTests` was not kept. The `summary-injection` snapshot is the check that nothing in the card is a link; `SummaryFixtureStateTests` checks that the card it shows holds the link as literal characters.
+  - The control and the Message menu's item take their title, pressed look and whether they are on from `SummaryController.control(forThreadOf:)`. While a summary is being made the control is off, since asking again does nothing.
+  - Settings › Summaries has no mock; it takes ComposeSettings' measures. `-screen summaries-settings` opens it.
