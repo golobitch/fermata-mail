@@ -258,4 +258,13 @@ struct SummaryTextTests {
         #expect(text.entries.map(\.messageID) == [first.message.id])
         #expect(text.covered == [first.message.id, onlyQuote.message.id])
     }
+
+    @Test func offersASummaryOverTwoHundredWords() {
+        func text(words: Int) -> SummaryText {
+            Mail.prepare([Mail.mail(Mail.hana, "2026-11-27T14:02:00+01:00", String(repeating: "copy ", count: words))])
+        }
+        #expect(text(words: 200).wordCount == 200)
+        #expect(!text(words: 200).offersSummary)
+        #expect(text(words: 201).offersSummary)
+    }
 }

@@ -25,6 +25,12 @@ public struct SummaryText: Sendable, Equatable {
     /// The words in `entries`: the control shows above 200 (spec section 15).
     public let wordCount: Int
 
+    /// At this many words or fewer a thread offers no summary (spec section 15).
+    public static let wordsWithoutSummary = 200
+
+    /// Over 200 words: the thread offers "Summarise".
+    public var offersSummary: Bool { wordCount > Self.wordsWithoutSummary }
+
     /// - Drafts and messages that sit only in Trash or Junk are left out.
     /// - A message from `reader`, or in a Sent mailbox, is marked "You".
     public static func make(thread: [Message], bodies: [UUID: MessageBody], mailboxes: [Mailbox], reader: EmailAddress) -> SummaryText {
