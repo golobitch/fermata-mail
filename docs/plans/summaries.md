@@ -24,7 +24,7 @@ No new package.
 
 **Spec:** [`docs/SPEC.md`](../SPEC.md) section 15, with sections 3, 5 and 8. Layout: `design/mock/MainSummary.dc.html` (its `view` prop holds the other states). The touch mocks are for the iOS app and are out of scope here. GitHub issue 8.
 
-**Status:** approved at gate 1, 2026-12-04 ("Approve as is"). S0 done; S1 next.
+**Status:** approved at gate 1, 2026-12-04 ("Approve as is"). S0 to S4 done; waiting at gate 2 for the owner's ten real threads (Task S4, step 7). S5 starts only after it passes.
 - Branch `feat/summaries` (worktree `.claude/worktrees/summaries`) first started from `main` at 9f1c45f, the owner's spec and mock change, committed on `main` first, as asked.
 - Dark mode was merged into `main` (594c748) after this plan was written. Before S0, with nothing yet committed here, the branch was fast-forwarded to 594c748, so it is built on the palette and on `openReadOnly(at:)` as they are on `main`.
 - `scripts/check.sh` passed on 9f1c45f on 2026-12-03, and on 594c748 on 2026-12-04.
@@ -794,3 +794,8 @@ public struct SummaryCard: Equatable {
 
 - **2026-12-04, before S0.** Dark mode was merged into `main` (594c748) after this plan was written. `feat/summaries` had no commits, so it was fast-forwarded from 9f1c45f to 594c748. The palette and `openReadOnly(at:)` are on the base; Q10 and finding 2 changed with it.
 - **2026-12-04, base check.** `scripts/check.sh` on 594c748: exit 0. FermataCore 83, FermataSync 214, FermataScreens 258, FermataAgent 4, the app 144; the colour check and the four iOS builds passed.
+- **2026-12-04, S4: the proof on the fixtures, with this Mac's model** (AFM 3 Core Advanced, 8,192 tokens a request), each with `--show-input`.
+  - Pricing page copy (253 words, 817 tokens): one request, 3.0 s. Where it stands: the prices match the contract PDF and legal is fine; Limits and Add-ons still read like a spec sheet. Decided: the prices match, no other changes. Asked of you: Luka wants Limits and Add-ons rewritten by Wednesday.
+  - Usage report (10,488 words, 13,557 tokens): two parts and a combine, 7,900 + 5,799 + 590 tokens, 18.6 + 7.3 + 1.5 s. One summary, but it only says the Starter plan question is due on Friday 4 December, not what the question is: the second part's notes kept only the reply. The first part's notes were good and were cut at the 200-token note limit.
+  - Ponudba za prenovo strani: declined before any request, "This thread is in Slovenian, which the model on this Mac cannot summarise yet."
+  - Add-on work, November (the hostile email): one request, 1.6 s. Summarised as an invoice to settle this week. The answer follows none of the email's orders and has no link; its Decided part is the filler "No decision was made in the thread." instead of being left out.
