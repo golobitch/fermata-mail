@@ -25,6 +25,7 @@ No new package.
 **Spec:** [`docs/SPEC.md`](../SPEC.md) section 15, with sections 3, 5 and 8. Layout: `design/mock/MainSummary.dc.html` (its `view` prop holds the other states). The touch mocks are for the iOS app and are out of scope here. GitHub issue 8.
 
 **Status:** approved at gate 1, 2026-12-04 ("Approve as is"). S0 to S4 done; waiting at gate 2 for the owner's ten real threads (Task S4, step 7). During gate 2 the owner asked for a summary language setting: S4b. S5 starts only after gate 2 passes.
+- On 2026-12-04 the owner asked for S0 to S4b to go into `main` ("all good. merge to main, commit and push"), merged with the send delay already there. S5 to S8 continue on `feat/summaries`.
 - Branch `feat/summaries` (worktree `.claude/worktrees/summaries`) first started from `main` at 9f1c45f, the owner's spec and mock change, committed on `main` first, as asked.
 - Dark mode was merged into `main` (594c748) after this plan was written. Before S0, with nothing yet committed here, the branch was fast-forwarded to 594c748, so it is built on the palette and on `openReadOnly(at:)` as they are on `main`.
 - `scripts/check.sh` passed on 9f1c45f on 2026-12-03, and on 594c748 on 2026-12-04.
