@@ -137,6 +137,7 @@ The mock is the layout reference. This table is the behaviour reference.
 | Calendar | Week, day, month. Calendars grouped by account, "On this Mac" first. Drag to create, move, resize. Overlaps share the column. Inspector with RSVP, people, link to the source thread, private notes. |
 | Compose | Own window. From picker, recipients with autocomplete from past mail, subject, rich text, attachments, free-times block, send with undo. Offered slots are held as tentative and released when one is picked. |
 | Appearance | Settings scene, above Accounts. The Theme, System, Light or Dark, shown as three cards above the Mail layout. System by default. A change applies to every open window at once, with no restart (section 13). The Mail layout, Split or List only, shown as two cards (`Appearance.dc.html`). Split by default. The choice applies to every mailbox and takes effect at once, with no restart (decided by the owner, 2026-12-03). |
+| Summaries settings | Settings scene, a pane of its own before Accounts. The language summaries are written in: "Same as the thread" (the default), then each language the model handles (section 15). Decided by the owner, 2026-12-04. |
 | Accounts | Settings scene. Connected accounts with sync toggles, status, and the name each account's mail is sent under (decided by the owner, 2026-12-02). Provider grid shows only what is supported. |
 | Subscriptions | Section 7. |
 | Sweep | Section 11. |
@@ -221,6 +222,7 @@ Calls made by Claude, open to change before phase 0.
 | Sweep and Find | In the MVP, built as phase 6b after Subscriptions. Both are free | Asked for by the owner, 2026-12-02, after a design exploration of what people dislike in mail apps. "Never again" reuses the unsubscribe machinery |
 | Mail layout | Two layouts, Split and List only (section 6), chosen in Settings › Appearance. Split by default. One choice for every mailbox, applied at once. It is a preference, not Fermata-only state: kept in UserDefaults, never in the store, and it does not sync | Decided by the owner, 2026-12-03. Accent colour, themes, row density and per-mailbox layouts are not part of it |
 | Dark mode | A light and a dark appearance (section 13). Theme in Settings › Appearance: System (the default), Light or Dark, applied at once to every window. Every colour is a palette name with a light and a dark value, and `scripts/check.sh` rejects a colour written anywhere else. In dark, each email is darkened, kept in its own colours or shown in its own dark version, decided by reading its HTML; "Show original" switches one email and "Always for" its sender | Decided by the owner, 2026-12-03, from GitHub issue 2; taken out of "Parked". The theme is a preference, like the mail layout: UserDefaults, never the store, not synced. The per-sender choice is Fermata-only state. A choice of accent colour, a high-contrast variant and switching on a schedule are not part of it |
+| Summaries | On demand only: "Summarise" on a thread over 200 unquoted words (section 15). Written by Apple's on-device model through Foundation Models: nothing else, no tools, no network. Shown as plain text and never passed on. Kept in the store as derived data, not Fermata-only state and not synced, and dropped when the thread changes. Written in the thread's language, or in the one chosen in Settings › Summaries, a preference kept in UserDefaults and not synced. Free | Decided by the owner, 2026-12-03 (GitHub issue 8); the questions in `docs/plans/summaries.md` answered on 2026-12-04, and the language setting added the same day. Mail never leaves the device. The model is small, so long threads go in parts, and a thread in a language it can't read is declined whatever language is chosen |
 | The word "sweep" | Means the Sweep screen (section 11) only. What Subscriptions does to ticked senders is an "unsubscribe run", and the agent tool is `propose_unsubscribe_run` | Two meanings of one word would confuse both the interface and this spec. Call by Claude, 2026-12-02 |
 
 Still open: what belongs in the Sweep pile (section 11 is Claude's proposal, not yet confirmed by the owner); open source or closed; whether to pre-tick subscriptions; server-side Gmail filters for blocks (needs another scope) or local rules only; for v2, whether the iPhone app needs instant new-mail notifications (section 2).
@@ -453,31 +455,30 @@ Under the parts, one fixed line: the summary was written by the model on this de
 
 **Long threads.** How much the model takes in one request depends on the device, and is read from the system when needed, never written into the code. A thread that fits is summarised in one request. A longer one is summarised in parts, oldest first, and the parts are combined into one summary. The person does nothing differently and sees one card.
 
-**Language.** Fermata works out the thread's main language on the device. The summary is written in that language. If the model does not handle it, Fermata declines and says so; it does not summarise in another language and does not guess.
+**Language.** Fermata works out the thread's main language on the device. If the model does not handle it, Fermata declines and says so, whatever language summaries are set to; it does not guess. Otherwise the summary is written in the language chosen in Settings › Summaries, a pane of its own before Accounts. "Same as the thread", the default, writes it in the thread's language; any other entry writes it in that language. The list holds "Same as the thread", then one entry per language the model on the device handles, read from the system, never written into the code. A language is one entry however many regions the model lists for it. If the chosen language is no longer one the model handles, the summary is written in the thread's language. The choice is a preference, like the mail layout: kept in UserDefaults, never in the store, and it does not sync. Until the iOS app has a settings screen of its own, its summaries are in the thread's language. (The setting was added by the owner on 2026-12-04, after a German email was summarised in German.)
 
 **When a summary can't be made.** One line in place of the card, and nothing else:
 
 | Reason | Line |
 | --- | --- |
 | The device has no model | "This Mac has no model for summaries." |
+| Apple Intelligence is turned off | "Apple Intelligence is turned off on this Mac. Turn it on in System Settings to summarise." |
 | The model is not ready yet | "The model on this Mac is still getting ready. Try again later." |
 | The language is not handled | "This thread is in Slovenian, which the model on this Mac cannot summarise yet." |
 | The model failed or refused | "The model could not summarise this thread." |
 
-On an iPhone or iPad the line names that device. Fermata does not retry by itself.
+On an iPhone or iPad the line names that device. A reason the system gives that Fermata does not know shows the first line. Each line is text only, with no button. Fermata does not retry by itself.
 
 **Mail is untrusted.** An email can carry text written to steer a model. So the model is given no tools and can do nothing but return text. Its answer is shown as plain text only: nothing in it becomes a link or a button, no formatting in it is interpreted, and its length is capped. A summary is never passed on: not to an agent, not to the search index, not into a draft, not into the outbox.
 
 **Agents.** Summaries are not offered over MCP. An assistant has its own model and reads the thread itself (section 8).
 
-**Keeping a summary.** A summary is kept on the device with the thread and the messages it covered, and shown again without running the model. When the thread gains a message, the old summary is dropped. It is derived data: it is not Fermata-only state, it does not sync, and deleting it loses nothing.
+**Keeping a summary.** A summary is kept on the device with the thread and the messages it covered, and shown again without running the model. When the thread gains a message, the old summary is dropped. A kept summary written in another language than the one now chosen is not shown: "Summarise" makes a new one, which replaces it. It is derived data: it is not Fermata-only state, it does not sync, and deleting it loses nothing.
 
 **Shared by both apps.** The logic (what to send, splitting, combining, the reasons for declining, the cache) is shared. Tests run headless against a stand-in model; none needs Apple Intelligence. The same model wrapper is what the missing-attachment check (GitHub issue 4) may later ask for a second opinion. That check does not depend on it.
 
-**Exact values.** The control appears above 200 unquoted words. A summary has at most three parts of at most two sentences each.
+**Exact values.** The control appears above 200 unquoted words. A summary has at most three parts of at most two sentences each. Each part is also cut at 300 characters, at a word, with "…" (owner, 2026-12-04).
 
 **Not included.** A summary shown without asking, in the message list or anywhere else. Summaries of attachments. Any model that is not on the device. Translation. Turning a summary into actions.
-
-**Still open in this section.** Whether summaries should also be made automatically for long threads (drawn and specified here as on demand only; Claude's call, not yet confirmed by the owner). Whether summaries are free or part of Pro (Claude's proposal: free, like everything that is not agents).
 
 **First thing to prove.** The model is good enough. Before any screen is built, a debug command summarises a chosen thread from the local store and prints the result, and the owner judges it on ten real threads in English. If the summaries are not worth reading, the feature stops there.

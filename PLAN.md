@@ -16,7 +16,7 @@ This is the master plan: phases, tasks, the interfaces between them, and the che
 
 Do not start a phase until the one before passes its "Done when". The one exception so far: phase 3 started before phase 2's sign-off, at the owner's request (2026-12-03).
 
-Work outside the phases is done only at the owner's request and noted here. So far: the List only mail layout, with several rows selectable, and the Appearance settings pane that chooses it (spec sections 6 and 9), a small feature asked for on 2026-12-03 during phase 3. It has no step plan; its check is `scripts/check.sh` and snapshots of both layouts and the pane against `design/mock/MainCompact.dc.html` and `design/mock/Appearance.dc.html`. Dark mode (spec section 13, GitHub issue 2), asked for on 2026-12-03 and built on the List only work, has its own step plan: [`docs/plans/dark-mode.md`](docs/plans/dark-mode.md). Then the send delay (spec section 14, GitHub issue 5), asked for on 2026-12-03: step plan [`docs/plans/send-delay.md`](docs/plans/send-delay.md).
+Work outside the phases is done only at the owner's request and noted here. So far: the List only mail layout, with several rows selectable, and the Appearance settings pane that chooses it (spec sections 6 and 9), a small feature asked for on 2026-12-03 during phase 3. It has no step plan; its check is `scripts/check.sh` and snapshots of both layouts and the pane against `design/mock/MainCompact.dc.html` and `design/mock/Appearance.dc.html`. Dark mode (spec section 13, GitHub issue 2), asked for on 2026-12-03 and built on the List only work, has its own step plan: [`docs/plans/dark-mode.md`](docs/plans/dark-mode.md). Then the send delay (spec section 14, GitHub issue 5), asked for on 2026-12-03: step plan [`docs/plans/send-delay.md`](docs/plans/send-delay.md). Summaries (spec section 15, GitHub issue 8), asked for on 2026-12-03, has its own step plan: [`docs/plans/summaries.md`](docs/plans/summaries.md).
 
 ## Global Constraints
 
@@ -31,6 +31,7 @@ Work outside the phases is done only at the owner's request and noted here. So f
 - Every outbox action is idempotent and safe to replay.
 - Message bodies render with JavaScript disabled and remote content blocked unless the sender is on the allow list.
 - No colour literal outside the palette (spec section 13). Views, AppKit cells and the stylesheet for message bodies name a palette colour; `scripts/check.sh` fails on a colour written anywhere else in an app folder or in `FermataScreens`. Colours that are data, such as an account's or a calendar's, are the exception.
+- Summaries use Apple's on-device model only (spec section 15): `FoundationModels` is imported in `OnDeviceSummaryModel.swift` alone, `PrivateCloudComputeLanguageModel` appears nowhere, no type conforms to `Tool`, every `LanguageModelSession` is made with `tools: []`, and the summary code uses no networking API. `scripts/check.sh` enforces each.
 - No analytics, no telemetry, no Fermata server.
 - Tests run headless with `swift test` in each package. No test hits a live account; live checks are manual and listed per phase.
 - Commits: commitizen (conventional commit) style, grouped by functionality. No AI co-author or attribution lines.
@@ -309,7 +310,7 @@ Find (6b.1 to 6b.4) needs only phases 1 and 2 and can be pulled forward. Sweep's
 - [ ] **7.1 MCP check.** Read the current MCP specification and look for an official Swift SDK. Record the choice in `docs/plans/phase-7-*.md`.
 - [ ] **7.2 Schema.** `agent_client`, `agent_activity`; account flags `agent_read`, `agent_queue` default off. Proof: migration test asserts both flags are false for a new account.
 - [ ] **7.3 Policy.** `Policy.swift` decides allow, queue or refuse for (client, tool, account). Proof: table-driven tests: read refused when `agent_read` is off; queue refused when `agent_queue` is off; no input makes a send or permanent delete possible.
-- [ ] **7.4 Tool registry.** Read tools and queue tools from the spec, each backed by store queries or outbox writes with `origin: .agent` and `needsApproval: true`. Mail content in results is marked untrusted. Proof: one test per tool; a queue tool leaves exactly one unapproved outbox row and changes nothing else.
+- [ ] **7.4 Tool registry.** Read tools and queue tools from the spec, each backed by store queries or outbox writes with `origin: .agent` and `needsApproval: true`. Mail content in results is marked untrusted. Proof: one test per tool; a queue tool leaves exactly one unapproved outbox row and changes nothing else; `read_thread` returns messages, never a kept summary (spec section 15).
 - [ ] **7.5 Socket server and shim.** Unix domain socket in the app container; `fermata-mcp` relays stdio. App not running yields a clear error and no tools. Proof: integration test drives the shim end to end against a test store.
 - [ ] **7.6 First-connection approval.** New client name prompts in the app; approved clients listed with revoke.
 - [ ] **7.7 Outbox runner respects approval.** An action with `needsApproval` and no `approvedAt` never runs. Proof: runner test; this is the security property, so also test that an agent tool cannot set `approvedAt`.

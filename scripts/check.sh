@@ -32,8 +32,27 @@ if [ -n "$plain" ]; then
   fail "these App/Fermata files import neither SwiftUI nor AppKit; move them to FermataScreens"
 fi
 network='URLSession|^[[:space:]]*import[[:space:]]+Network([[:space:]]|$)'
-if grep -rEn "$network" App/Fermata Packages/FermataScreens/Sources; then
-  fail "the App target and FermataScreens must not use a networking API; provider traffic goes through FermataSync"
+if grep -rEn "$network" App/Fermata Packages/FermataScreens/Sources Packages/FermataCore/Sources/FermataCore/Summaries; then
+  fail "the App target, FermataScreens and the summary code must not use a networking API; provider traffic goes through FermataSync"
+fi
+# Summaries use Apple's on-device model and nothing else, with no tools (spec section 15).
+swift_sources=(App Packages/FermataCore/Sources Packages/FermataCore/Tests Packages/FermataSync/Sources Packages/FermataSync/Tests
+  Packages/FermataScreens/Sources Packages/FermataScreens/Tests Packages/FermataAgent/Sources Packages/FermataAgent/Tests)
+model_import='^[[:space:]]*(@preconcurrency[[:space:]]+)?import[[:space:]]+FoundationModels([[:space:]]|$)'
+model_files=$(grep -rlE "$model_import" --include='*.swift' "${swift_sources[@]}" 2>/dev/null \
+  | grep -vE '/(OnDeviceSummaryModel|OnDeviceSummaryModelTests)\.swift$' || true)
+if [ -n "$model_files" ]; then
+  echo "$model_files"
+  fail "only OnDeviceSummaryModel.swift (and its test) may import FoundationModels"
+fi
+if grep -rn --include='*.swift' 'PrivateCloudComputeLanguageModel' "${swift_sources[@]}" 2>/dev/null; then
+  fail "summaries use the on-device model only, never Private Cloud Compute"
+fi
+if grep -rEn --include='*.swift' '(struct|class|enum|actor|extension)[^{]*:[^{]*(^|[^[:alnum:]_.])Tool([^[:alnum:]_]|$)' "${swift_sources[@]}" 2>/dev/null; then
+  fail "no type may conform to Foundation Models' Tool: the model is given no tools"
+fi
+if grep -rn --include='*.swift' 'LanguageModelSession(' "${swift_sources[@]}" 2>/dev/null | grep -v 'tools: \[\]'; then
+  fail "every LanguageModelSession is made with tools: []"
 fi
 echo "ok"
 
