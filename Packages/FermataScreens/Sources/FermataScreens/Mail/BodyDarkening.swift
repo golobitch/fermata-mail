@@ -45,7 +45,9 @@ public nonisolated enum BodyDarkening {
     ///   paints no background; a template that attaches a shadow root, which the style sheet
     ///   doesn't reach;
     /// - a block inside a highlight an inline paints, whose text would sit on what lies under the
-    ///   highlight in the colour that reads on it (final review, I1).
+    ///   highlight in the colour that reads on it (final review, I1);
+    /// - markup HTML's tree builder moves or opens again, so the walk can't tell which elements an
+    ///   element sits in (`HTMLTreeShape`; the final review's stray end tag, RF-DM-4).
     ///
     /// Nil too if what it wrote doesn't read back as the email's own markup but for colours.
     public static func darkened(_ html: String) -> String? {
@@ -89,6 +91,7 @@ public nonisolated enum BodyDarkening {
         var stylesSetFill = false
         var highlights: [LooseSelector] = []
         var layouts: [LooseSelector] = []
+        var rules: [LooseSelector] = []
         let followed = SanitisedHTML.read(html, tag: { tag in
             if tag.style.contains(where: { $0.property == Declarations.fill }) { stylesSetFill = true }
             // WebKit draws a form control, and an open dialog, in its own colours, black on white
@@ -112,12 +115,13 @@ public nonisolated enum BodyDarkening {
                 var declarations = Declarations(text.written(block), attribute: false)
                 if declarations.isUnsure { failed = true }
                 if declarations.parsed.contains(where: { $0.property == Declarations.fill }) { sheetsSetFill = true }
+                rules += LooseSelector.list(selectors)
                 if CSSValues.layout(declarations.parsed) != nil { layouts += LooseSelector.list(selectors) }
                 if declarations.droppingNearWhiteBackground() != nil { highlights += LooseSelector.list(selectors) }
             }
         })
         guard followed, !failed else { return nil }
-        var walk = Walk(sheetsSetFill: sheetsSetFill, highlights: highlights, layouts: layouts)
+        var walk = Walk(sheetsSetFill: sheetsSetFill, highlights: highlights, layouts: layouts, rules: rules)
         let setsFill = sheetsSetFill || stylesSetFill
         let rewritten = SanitisedHTML.rewrite(html, tag: { walk.start($0, source: $1) }, endTag: { walk.end($0) },
                                               styleSheet: { sheet in
@@ -322,23 +326,60 @@ public nonisolated enum BodyDarkening {
         let highlights: [LooseSelector]
         /// The selectors of the sender's rules that set how an element lays out (`CSSValues.layout`).
         let layouts: [LooseSelector]
+        /// The selectors of all the sender's rules.
+        let rules: [LooseSelector]
+        /// The open elements, as HTML's tree builder holds them (`HTMLTreeShape`).
         private var open: [Open] = []
+        /// Whether a tag has opened the body, after which `html` and `body` add their attributes to
+        /// the elements already open.
+        private var bodyStarted = false
         /// Whether a tag couldn't be read or darkened as the browser would read it.
         private(set) var failed = false
 
-        init(sheetsSetFill: Bool, highlights: [LooseSelector], layouts: [LooseSelector]) {
+        init(sheetsSetFill: Bool, highlights: [LooseSelector], layouts: [LooseSelector], rules: [LooseSelector]) {
             self.sheetsSetFill = sheetsSetFill
             self.highlights = highlights
             self.layouts = layouts
+            self.rules = rules
         }
 
-        /// The start tag rewritten, or nil to keep it as written. Only its colour attributes change:
-        /// `style`, `bgcolor`, and `font`'s `color` and `body`'s `text`. Its name and every other
-        /// byte stay. A tag whose name is not plain ASCII, or is one the sanitiser drops, is never
-        /// rewritten; what it paints still counts for the elements inside it, and if it would have
-        /// to change, the walk fails. So it does if a value it reads holds a character reference it
-        /// doesn't read as the browser does, or a colour the browser may or may not keep.
+        /// The start tag rewritten, or nil to keep it as written (`startElement`), once the elements
+        /// it closes have closed and those HTML opens for it have opened. The walk fails where
+        /// `HTMLTreeShape` doesn't follow HTML (RF-DM-4).
         mutating func start(_ tag: SanitisedHTML.Tag, source: String) -> String? {
+            guard let insertion = HTMLTreeShape.insertion(of: tag.name, hasAttributes: !tag.attributes.isEmpty,
+                                                          bodyStarted: bodyStarted, open: open.map(\.name)) else {
+                failed = true
+                return nil
+            }
+            if HTMLTreeShape.startsBody(tag.name) { bodyStarted = true }
+            open.removeSubrange(insertion.kept...)
+            for name in insertion.implied { openImplied(name) }
+            return insertion.opens ? startElement(tag, source: source) : nil
+        }
+
+        /// An element HTML opens where none is written: a table body, a row or a column group. With
+        /// no attributes and no rule of the sender's that may pick it, it takes everything from the
+        /// element round it; else it is darkened as one written bare, and the walk fails if that
+        /// would need a change, since there is no tag to write it in.
+        private mutating func openImplied(_ name: String) {
+            let element = LooseSelector.Element(name: name, classes: nil, id: nil)
+            if let parent = open.last, !rules.contains(where: { $0.mayPick(element, inside: open.map(\.element)) }) {
+                open.append(Open(name: name, element: element, highlight: parent.highlight, lightColour: parent.lightColour,
+                                 fills: parent.fills, underRule: parent.underRule, highlightCoversBlocks: parent.highlightCoversBlocks))
+            } else if startElement(SanitisedHTML.Tag(name: name, attributes: [:], written: [:]), source: "<\(name)>") != nil {
+                failed = true
+            }
+        }
+
+        /// The start tag of an element that opens, rewritten, or nil to keep it as written. Only its
+        /// colour attributes change: `style`, `bgcolor`, and `font`'s `color` and `body`'s `text`.
+        /// Its name and every other byte stay. A tag whose name is not plain ASCII, or is one the
+        /// sanitiser drops, is never rewritten; what it paints still counts for the elements inside
+        /// it, and if it would have to change, the walk fails. So it does if a value it reads holds
+        /// a character reference it doesn't read as the browser does, or a colour the browser may or
+        /// may not keep.
+        private mutating func startElement(_ tag: SanitisedHTML.Tag, source: String) -> String? {
             guard tag.name != "img" else {
                 // An image is never changed; a style that may paint round it in a way darkening
                 // doesn't read, a shadow or a filter, still leaves the email in its own colours.
@@ -525,10 +566,15 @@ public nonisolated enum BodyDarkening {
             "meta", "style",
         ]
 
-        /// An end tag closes the innermost open element of its name, the same code points, and all
-        /// inside it.
+        /// An end tag closes what HTML's tree builder closes for it (`HTMLTreeShape`): an element of
+        /// its name, the same code points, and all inside it, where nothing HTML stops at lies
+        /// between; else nothing. The walk fails where HTML would rebuild the tree.
         mutating func end(_ name: String) {
-            if let index = open.lastIndex(where: { CSSText.same($0.name, name) }) { open.removeSubrange(index...) }
+            guard let kept = HTMLTreeShape.kept(afterEndTag: name, open: open.map(\.name)) else {
+                failed = true
+                return
+            }
+            open.removeSubrange(kept...)
         }
 
         /// How WebKit's own style sheet lays an element out: the blocks, list items and table parts
@@ -545,9 +591,7 @@ public nonisolated enum BodyDarkening {
         ])
 
         /// Elements with no end tag and no content.
-        static let void: Set<String> = [
-            "area", "base", "basefont", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr",
-        ]
+        static let void = HTMLTreeShape.void
 
         private static let markBackground = RGBA(css: "yellow")!
     }

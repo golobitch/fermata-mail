@@ -65,7 +65,9 @@ struct BodyDarkeningTests {
         #expect(read("") == nil)
         #expect(read("transparent") == nil)
         let cell = BodyDarkening.readable(PaletteColour.text.light, on: try #require(RGBA(css: "#0F0F0F"))).cssHex
-        #expect(BodyDarkening.darkened(#"<td bgcolor="fff">a</td>"#) == #"<td style="color:\#(cell) !important" bgcolor="fff">a</td>"#)
+        // In a table: HTML drops a cell outside one (RF-DM-4).
+        #expect(BodyDarkening.darkened(#"<table><tr><td bgcolor="fff">a</td></tr></table>"#)
+            == #"<table><tr><td style="color:\#(cell) !important" bgcolor="fff">a</td></tr></table>"#)
         let font = BodyDarkening.readable(try #require(RGBA(css: "#0D0E00")), on: page).cssHex
         #expect(BodyDarkening.darkened(#"<font color="windowtext">a</font>"#) == #"<font color="\#(font)">a</font>"#)
     }
@@ -1099,6 +1101,51 @@ struct BodyDarkeningTests {
             #expect(BodyDarkening.darkened(html) != nil, "\(html)")
         }
     }
+
+    /// The final review's stray end tag (RF-DM-4): `</p>` with no paragraph open closes nothing,
+    /// since the `div` closed it. A block after it opens inside the highlight, which keeps the email
+    /// in its own colours (I1); an inline after it sits on the highlight, and its grey is made to
+    /// read there.
+    @Test func aStrayEndTagClosesNothing() throws {
+        let block = #"<p><div><span style="background-color:rgb(255,255,0)">see</p><div>Friday</div></span></div>"#
+        #expect(BodyDarkening.darkened(block) == nil)
+        #expect(BodyDarkening.darkened(HTMLSanitizer.sanitize(block)) == nil)
+        let inline = #"<p><div><span style="background-color:rgb(255,255,0)">see</p><i style="color:#dddddd">Friday</i></span></div>"#
+        let darkened = try #require(BodyDarkening.darkened(inline))
+        let shown = BodyDarkening.readable(try #require(RGBA(css: "#dddddd")), on: try #require(RGBA(css: "rgb(255,255,0)")))
+        #expect(darkened.contains(#"<i style="color:\#(shown.cssHex) !important">"#), "\(darkened)")
+    }
+
+    /// RF-DM-4: each element's colours come from the elements HTML opens it in. A paragraph closes
+    /// the highlighted one before it, so the grey text in it sits on the page and keeps its colour.
+    /// Markup whose elements HTML closes for it still darkens.
+    @Test func darkeningFollowsTheElementsHTMLOpens() throws {
+        let paragraphs = #"<p style="background-color:#ffff00">Due<p><span style="color:#dddddd">Friday</span>"#
+        let darkened = try #require(BodyDarkening.darkened(paragraphs))
+        #expect(darkened.contains(#"<span style="color:#dddddd">"#), "\(darkened)")
+        for html in Self.markupHTMLCloses + Self.markupHTMLCloses.map(HTMLSanitizer.sanitize) {
+            #expect(BodyDarkening.darkened(html) != nil, "\(html)")
+        }
+    }
+
+    /// RF-DM-4: where HTML would move an element or open one again, darkening can't tell what it
+    /// sits on, and the email is shown in its own colours.
+    @Test func markupHTMLRebuildsShowsTheEmailInItsOwnColours() {
+        for html in HTMLTreeShapeTests.notFollowed {
+            #expect(BodyDarkening.darkened(html) == nil, "\(html)")
+        }
+    }
+
+    static let markupHTMLCloses = [
+        "<p>Due<p>Friday",
+        "<p>Due<div>Friday</div>",
+        "<div>Due</p>Friday</div>",
+        "<ul><li>Due<li>Friday</ul>",
+        "<h1>Due<h2>Friday</h2>",
+        "<table><tr><td>Due<td>Friday<tr><td>Rooms</table>",
+        "<table><tr><td><b>Due</td><td>Friday</td></tr></table>",
+        "<div>Due</body></html><div>Unsubscribe</div>",
+    ]
 
     /// Round 4, ruling C: the browser reads a style attribute's newlines in two steps. HTML reads
     /// CR LF and a lone CR as LF before it decodes any reference; CSS then reads CR LF, CR and FF as
