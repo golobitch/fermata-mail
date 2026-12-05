@@ -77,9 +77,16 @@ struct MessageList: NSViewRepresentable {
         }
         table.allowsMultipleSelection = layout == .list
         if coordinator.version != version || coordinator.layout != layout {
+            let shown = coordinator.messageIDs(at: table.selectedRowIndexes)
             coordinator.layout = layout
             coordinator.load(rows, version: version)
-            coordinator.syncing { table.reloadData() }
+            coordinator.syncing {
+                // A reload drops the selection. The same messages go back, at their rows now,
+                // without scrolling: only a selection made elsewhere scrolls the list below. Before,
+                // each rebuild (the clock, a sync) pulled the list back to the selected row.
+                table.reloadData()
+                table.selectRowIndexes(IndexSet(shown.compactMap { coordinator.index[$0] }), byExtendingSelection: false)
+            }
         }
         if coordinator.wasOpen, !isOpen, let window = table.window {
             window.makeFirstResponder(table)
@@ -120,6 +127,14 @@ struct MessageList: NSViewRepresentable {
         }
 
         func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+
+        /// The messages on `indexes`, in list order; day headings have none.
+        func messageIDs(at indexes: IndexSet) -> [Message.ID] {
+            indexes.compactMap { row -> Message.ID? in
+                guard rows.indices.contains(row), case .message(let item) = rows[row] else { return nil }
+                return item.id
+            }
+        }
 
         func syncing(_ change: () -> Void) {
             isSyncing = true
@@ -194,10 +209,7 @@ struct MessageList: NSViewRepresentable {
 
         func tableViewSelectionDidChange(_ notification: Notification) {
             guard !isSyncing, let table = notification.object as? NSTableView else { return }
-            let ids = table.selectedRowIndexes.compactMap { row -> Message.ID? in
-                guard rows.indices.contains(row), case .message(let item) = rows[row] else { return nil }
-                return item.id
-            }
+            let ids = messageIDs(at: table.selectedRowIndexes)
             // Split keeps its message in the reading pane when a click lands below the rows.
             if ids.isEmpty, layout == .split { return }
             if navigator.selectedMessageIDs != ids { navigator.selectedMessageIDs = ids }
