@@ -59,10 +59,10 @@ struct SummarySlot: View {
     }
 }
 
-/// The card: at most 664 pt wide, `rail` on a `hairline` edge with 12 pt corners. Its header, a
-/// 24 pt button that hides it, the parts beside a 112 pt label column, and the fixed last line.
+/// The card: as wide as the thread's header (the owner, 2026-12-05, in place of the mock's
+/// 664 pt), `rail` on a `hairline` edge with 12 pt corners. Its header, a 24 pt button that hides
+/// it, the parts beside a 112 pt label column, and the fixed last line.
 struct SummaryCardView: View {
-    static let maxWidth: CGFloat = 664
     static let labelWidth: CGFloat = 112
     /// The mock sets the parts' 14 pt text 1.45 high.
     static let textLineSpacing = 14 * 1.45 - Theme.lines(1, ofSize: 14)
@@ -108,7 +108,7 @@ struct SummaryCardView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 14))
-        .frame(maxWidth: Self.maxWidth, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.rail, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.hairline))
         .accessibilityElement(children: .contain)
@@ -116,8 +116,8 @@ struct SummaryCardView: View {
     }
 }
 
-/// One line in the card's place: "Summarising 6 messages on this Mac…", or why a summary can't
-/// be made. Text only, with no button (spec section 15).
+/// One line in the card's place, as wide as the card: "Summarising 6 messages on this Mac…", or
+/// why a summary can't be made. Text only, with no button (spec section 15).
 struct SummaryStatusLine: View {
     let text: String
 
@@ -128,7 +128,7 @@ struct SummaryStatusLine: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, 10)
             .padding(.horizontal, 16)
-            .frame(maxWidth: SummaryCardView.maxWidth, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.rail, in: RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.hairline))
     }

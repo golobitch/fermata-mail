@@ -441,7 +441,7 @@ A summary of the open thread, or of one long email, written on the device by the
 
 **The control.** "Summarise", in the reading pane's toolbar on the Mac and beside the thread's title on touch. It shows when the thread holds more than 200 words that are not quoted text, and is absent otherwise. Summaries are made only when asked for. Fermata never makes one on its own and never runs the model in the background.
 
-**What a summary is.** A card above the thread with up to three parts, each one or two plain sentences, and each left out when the thread gives nothing for it:
+**What a summary is.** A card above the thread, as wide as the thread's header (owner, 2026-12-05), with up to three parts, each one or two plain sentences, and each left out when the thread gives nothing for it:
 
 | Part | Says |
 | --- | --- |
