@@ -21,8 +21,10 @@ import Observation
     private struct Prepared {
         let revision: Int
         let wordCount: Int
+        /// The messages a summary made now would cover: those with stored text.
+        let covered: Set<Message.ID>
         /// The messages a summary reads: those with stored text and those still without.
-        let messageCount: Int
+        let reads: Set<Message.ID>
         let language: Locale.Language?
     }
 
@@ -64,7 +66,7 @@ import Observation
         if let line = declines[thread] { return .cannot(line) }
         guard let prepared = prepare(thread) else { return .absent }
         if let kept = shownSummary(of: thread, prepared: prepared) {
-            return kept.isHidden ? .hidden : .shown(lines.card(kept.parts, covering: kept.messageIDs.count, of: prepared.messageCount))
+            return kept.isHidden ? .hidden : .shown(lines.card(kept.parts, covering: kept.messageIDs.count, of: prepared.reads.count))
         }
         return prepared.wordCount > SummaryText.wordsWithoutSummary ? .ready : .absent
     }
@@ -100,7 +102,7 @@ import Observation
         }
         guard prepared.wordCount > SummaryText.wordsWithoutSummary else { return nil }
         declines[thread] = nil
-        var run = Run(thread: thread, messageCount: prepared.messageCount)
+        var run = Run(thread: thread, messageCount: prepared.reads.count)
         let id = run.id
         run.task = Task { [weak self] in await self?.summarise(thread, run: id) }
         self.run = run
@@ -146,9 +148,11 @@ import Observation
             guard isCurrent(id) else { return }
             material = mail.material(of: thread) ?? material
         }
-        let startedFrom = Set(material.messages.map(\.id))
+        let text = material.text
+        // What it reads, not every message: a draft saved meanwhile doesn't stop it being kept.
+        let startedFrom = Set(text.covered + text.missing)
         let summariser = Summariser(model: model, timeZone: timeZone)
-        let outcome = await summariser.summarise(material.text, reader: material.reader, writingIn: language?.chosenLanguage).outcome
+        let outcome = await summariser.summarise(text, reader: material.reader, writingIn: language?.chosenLanguage).outcome
         guard isCurrent(id) else { return }
         switch outcome {
         case .summary(let parts, let covering, let writtenIn):
@@ -167,10 +171,12 @@ import Observation
 
     // MARK: Reading the thread
 
-    /// The kept summary, if it is in the language a summary made now would be written in:
-    /// one in another language is not shown, and "Summarise" replaces it (section 15).
+    /// The kept summary, if a summary made now would cover the same messages and be written in
+    /// its language. One that covered a message since moved to Trash or Junk is not shown, nor
+    /// one made before a missing text arrived (final review I1), nor one in another language.
+    /// "Summarise" replaces any of them (section 15).
     private func shownSummary(of thread: MailThread.ID, prepared: Prepared) -> ThreadSummary? {
-        guard let kept = mail.summary(of: thread) else { return nil }
+        guard let kept = mail.summary(of: thread), Set(kept.messageIDs) == prepared.covered else { return nil }
         guard let expected = language?.writingLanguage ?? prepared.language else { return kept }
         return kept.language.languageCode == expected.languageCode ? kept : nil
     }
@@ -181,7 +187,7 @@ import Observation
         guard let material = mail.material(of: thread) else { return nil }
         let text = material.text
         let result = Prepared(
-            revision: revision, wordCount: text.wordCount, messageCount: text.covered.count + text.missing.count,
+            revision: revision, wordCount: text.wordCount, covered: Set(text.covered), reads: Set(text.covered + text.missing),
             language: SummaryLanguage.main(of: text))
         prepared[thread] = result
         return result

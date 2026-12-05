@@ -262,12 +262,14 @@ Open to change at review.
    It is not listed in `fermataOnlyTables`, has no `modified_at`, and doesn't sync.
 
    **When it is dropped.** Triggers drop the row:
-   - when a message is inserted into the thread (section 15);
+   - when a message the summary would read joins the thread (section 15). A draft, or a message only in Trash or Junk, is not read, so it leaves the row (final review I2);
    - when a message it covers is deleted or moves to another thread. Otherwise a deleted message's words would live on in the summary; section 15 is silent on deletion.
+
+   A kept summary is shown only while a summary made now would cover the same messages: not once a message it covered has moved to Trash or Junk, nor once a text that was missing when it was made has arrived. "Summarise" replaces it (final review I1).
 
    A resync that rewrites a mailbox drops summaries the same way, which costs nothing.
 
-   **A thread that changes during a run.** `keep` writes only if the thread's messages are still the ones the summary started from, checked in the same transaction (RF-S-3).
+   **A thread that changes during a run.** `keep` writes only if the messages a summary reads are still the ones it started from, checked in the same transaction (RF-S-3).
 10. **On the pane.**
     - **The control** is a bordered button, "Summarise" or "Hide summary", with the lines icon (`text.alignleft`). It sits right after the toolbar's spacer, before Reply, as in the mock. It shows in Split and in List only's opened message alike. It is absent at 200 unquoted words or fewer.
     - **The Message menu** gains "Summarise" / "Hide Summary", with no default shortcut, so the keyboard reaches it.

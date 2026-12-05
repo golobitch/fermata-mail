@@ -69,6 +69,13 @@ public struct SummaryText: Sendable, Equatable {
         )
     }
 
+    /// The messages a summary of the thread reads, their text stored or not: what `make` covers
+    /// or lists as missing. A kept summary is checked against them (final review I1, I2).
+    public static func reads(_ thread: [Message], mailboxes: [Mailbox]) -> Set<UUID> {
+        let roles = Dictionary(mailboxes.map { ($0.id, $0.role) }, uniquingKeysWith: { first, _ in first })
+        return Set(thread.filter { isIncluded($0, roles: roles) }.map(\.id))
+    }
+
     private static func isIncluded(_ message: Message, roles: [UUID: Mailbox.Role?]) -> Bool {
         let messageRoles = message.mailboxIDs.map { roles[$0] ?? nil }
         if messageRoles.contains(.drafts) { return false }

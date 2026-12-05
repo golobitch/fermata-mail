@@ -81,22 +81,31 @@ public struct SummaryStore: Sendable {
     public func material(of id: MailThread.ID) throws -> SummaryMaterial? {
         try database.writer.read { db in
             guard let thread = try ThreadRecord.fetchOne(db, key: id) else { return nil }
-            let records = try MessageRecord.filter(Column("thread_id") == id).fetchAll(db)
-            let ids = records.map(\.id)
-            var mailboxIDs: [UUID: [UUID]] = [:]
-            for membership in try MessageMailboxRecord.filter(ids.contains(Column("message_id"))).fetchAll(db) {
-                mailboxIDs[membership.messageID, default: []].append(membership.mailboxID)
-            }
-            let bodies = try MessageBodyRecord.filter(ids.contains(Column("message_id"))).fetchAll(db)
+            let messages = try Self.messages(of: id, db)
+            let bodies = try MessageBodyRecord.filter(messages.map(\.id).contains(Column("message_id"))).fetchAll(db)
             let account = try AccountRecord.fetchOne(db, key: thread.accountID)
             let reader = EmailAddress(name: account?.senderName, address: account?.address ?? "")
             return SummaryMaterial(
                 thread: thread.model,
-                messages: records.map { $0.model(mailboxIDs: mailboxIDs[$0.id] ?? []) },
+                messages: messages,
                 bodies: Dictionary(bodies.map { ($0.messageID, $0.model) }, uniquingKeysWith: { first, _ in first }),
-                mailboxes: try MailboxRecord.filter(Column("account_id") == thread.accountID).order(sql: "rowid").fetchAll(db).map(\.model),
+                mailboxes: try Self.mailboxes(of: thread.accountID, db),
                 reader: reader)
         }
+    }
+
+    /// The thread's messages, each with the mailboxes it is in.
+    private static func messages(of thread: MailThread.ID, _ db: Database) throws -> [Message] {
+        let records = try MessageRecord.filter(Column("thread_id") == thread).fetchAll(db)
+        var mailboxIDs: [UUID: [UUID]] = [:]
+        for membership in try MessageMailboxRecord.filter(records.map(\.id).contains(Column("message_id"))).fetchAll(db) {
+            mailboxIDs[membership.messageID, default: []].append(membership.mailboxID)
+        }
+        return records.map { $0.model(mailboxIDs: mailboxIDs[$0.id] ?? []) }
+    }
+
+    private static func mailboxes(of account: Account.ID, _ db: Database) throws -> [Mailbox] {
+        try MailboxRecord.filter(Column("account_id") == account).order(sql: "rowid").fetchAll(db).map(\.model)
     }
 
     // MARK: Kept summaries
@@ -108,14 +117,16 @@ public struct SummaryStore: Sendable {
         }
     }
 
-    /// Keeps the summary as its thread's, replacing any kept before, but only if the thread's
-    /// messages are still `startedFrom`, the ones it had when the summary was started. Checked in
-    /// the same transaction as the write, so a message that arrives mid-run is never missed
-    /// (RF-S-3). Returns whether it kept it.
+    /// Keeps the summary as its thread's, replacing any kept before, but only if the messages a
+    /// summary reads (`SummaryText.reads`) are still `startedFrom`, the ones it read when it was
+    /// started. Checked in the same transaction as the write, so a message that arrives mid-run
+    /// is never missed (RF-S-3); a draft saved meanwhile changes nothing it read (final review
+    /// I2). Returns whether it kept it.
     public func keep(_ summary: ThreadSummary, startedFrom: Set<Message.ID>) throws -> Bool {
         try database.writer.write { db in
-            let now = try UUID.fetchSet(db, sql: "SELECT id FROM message WHERE thread_id = ?", arguments: [summary.threadID])
-            guard now == startedFrom, try ThreadRecord.exists(db, key: summary.threadID) else { return false }
+            guard let thread = try ThreadRecord.fetchOne(db, key: summary.threadID) else { return false }
+            let now = SummaryText.reads(try Self.messages(of: thread.id, db), mailboxes: try Self.mailboxes(of: thread.accountID, db))
+            guard now == startedFrom else { return false }
             try ThreadSummaryRecord.filter(Column("thread_id") == summary.threadID).deleteAll(db)
             try ThreadSummaryRecord(summary).insert(db)
             return true

@@ -12,6 +12,8 @@ struct SummaryTestMail {
     let account: Account
     let inbox: Mailbox
     let sent: Mailbox
+    let drafts: Mailbox
+    let trash: Mailbox
 
     static let hana = EmailAddress(name: "Hana Kos", address: "hana.kos@work.example")
     static let luka = EmailAddress(name: "Luka Zupan", address: "luka.zupan@work.example")
@@ -53,8 +55,10 @@ struct SummaryTestMail {
         self.account = account
         inbox = Mailbox(id: UUID(), accountID: account.id, name: "INBOX", role: .inbox, providerID: "INBOX", unreadCount: 0)
         sent = Mailbox(id: UUID(), accountID: account.id, name: "Sent", role: .sent, providerID: "Sent", unreadCount: 0)
+        drafts = Mailbox(id: UUID(), accountID: account.id, name: "Drafts", role: .drafts, providerID: "Drafts", unreadCount: 0)
+        trash = Mailbox(id: UUID(), accountID: account.id, name: "Trash", role: .trash, providerID: "Trash", unreadCount: 0)
         try store.save(account)
-        try store.saveMailboxes([inbox, sent], for: account.id)
+        try store.saveMailboxes([inbox, sent, drafts, trash], for: account.id)
     }
 
     /// The same mail opened again, as after a relaunch.
@@ -69,6 +73,8 @@ struct SummaryTestMail {
         account = mail.account
         inbox = mail.inbox
         sent = mail.sent
+        drafts = mail.drafts
+        trash = mail.trash
     }
 
     var summaries: SummaryStore { SummaryStore(database) }
@@ -83,9 +89,10 @@ struct SummaryTestMail {
         return try #require(thread)
     }
 
-    /// One more message in the thread, as a sync brings it.
+    /// One more message in the thread, as a sync brings it: in Sent if it is yours, otherwise in
+    /// the inbox, unless `mailbox` says where (a reply you started, saved to Drafts).
     @discardableResult
-    func add(_ item: Item, to thread: Thread?, subject: String) throws -> Thread {
+    func add(_ item: Item, to thread: Thread?, subject: String, in mailbox: Mailbox? = nil) throws -> Thread {
         let uid = UUID().uuidString
         let parent = try thread.map { try header(of: $0.latest) }
         let isOwn = item.from.address == account.address
@@ -95,7 +102,7 @@ struct SummaryTestMail {
             subject: thread == nil ? subject : "Re: \(subject)", snippet: "",
             date: Self.start.addingTimeInterval(Double(thread?.messages.count ?? 0) * 3_600), isRead: true, isFlagged: false,
             listUnsubscribe: nil, listUnsubscribePost: nil, listID: nil, authentication: nil)
-        let mailbox = isOwn ? sent : inbox
+        let mailbox = mailbox ?? (isOwn ? sent : inbox)
         try store.apply(MailboxChanges(accountID: account.id, mailboxID: mailbox.id, upserted: [incoming], removedRemoteUIDs: [],
                                        cursor: uid, resyncGeneration: nil, finishesResync: false))
         let message = try #require(try store.snapshot().messages.first { $0.providerID == uid })
@@ -103,6 +110,23 @@ struct SummaryTestMail {
             try store.saveBody(MessageBody(id: UUID(), messageID: message.id, plainText: text, sanitizedHTML: nil))
         }
         return Thread(id: message.threadID, messages: (thread?.messages ?? []) + [message.id])
+    }
+
+    /// Moves an inbox message to Trash, as a sync sees it: a copy in Trash, then none in the inbox.
+    /// The row, and its place in the thread, stay.
+    func trash(_ message: Message.ID) throws {
+        let stored = try #require(try store.snapshot().messages.first { $0.id == message })
+        let uid = UUID().uuidString
+        let copy = IncomingMessage(
+            remoteUID: uid, messageIDHeader: stored.messageIDHeader, inReplyTo: nil, references: [],
+            providerThreadID: nil, from: stored.from, to: stored.to, cc: [], subject: stored.subject, snippet: "",
+            date: stored.date, isRead: true, isFlagged: false,
+            listUnsubscribe: nil, listUnsubscribePost: nil, listID: nil, authentication: nil)
+        try store.apply(MailboxChanges(accountID: account.id, mailboxID: trash.id, upserted: [copy], removedRemoteUIDs: [],
+                                       cursor: uid, resyncGeneration: nil, finishesResync: false))
+        try store.apply(MailboxChanges(accountID: account.id, mailboxID: inbox.id, upserted: [], removedRemoteUIDs: [stored.providerID],
+                                       cursor: uid, resyncGeneration: nil, finishesResync: false))
+        #expect(try store.snapshot().messages.first { $0.id == message }?.mailboxIDs == [trash.id])
     }
 
     /// Stores the text of a message that had none.

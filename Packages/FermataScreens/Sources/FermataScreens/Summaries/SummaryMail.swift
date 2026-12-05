@@ -9,7 +9,7 @@ public protocol SummaryMail: AnyObject {
     func thread(of message: Message.ID) -> MailThread.ID?
     func material(of thread: MailThread.ID) -> SummaryMaterial?
     func summary(of thread: MailThread.ID) -> ThreadSummary?
-    /// Keeps it only if the thread's messages are still `startedFrom` (RF-S-3).
+    /// Keeps it only if the messages a summary reads are still `startedFrom` (RF-S-3).
     func keep(_ summary: ThreadSummary, startedFrom: Set<Message.ID>) -> Bool
     func setHidden(_ hidden: Bool, for thread: MailThread.ID)
     /// Asks for the texts that aren't stored yet and waits for them, for as long as it waits
@@ -104,7 +104,9 @@ public final class FixtureSummaryMail: SummaryMail {
     }
 
     public func keep(_ summary: ThreadSummary, startedFrom: Set<Message.ID>) -> Bool {
-        guard let model, Set(model.messages.filter { $0.threadID == summary.threadID }.map(\.id)) == startedFrom else { return false }
+        guard let model,
+            SummaryText.reads(model.messages.filter { $0.threadID == summary.threadID }, mailboxes: model.mailboxes) == startedFrom
+        else { return false }
         kept[summary.threadID] = summary
         return true
     }

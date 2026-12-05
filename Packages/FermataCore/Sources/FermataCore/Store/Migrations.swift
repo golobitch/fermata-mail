@@ -60,6 +60,12 @@ extension AppDatabase {
             }
         }
         migrator.registerMigration("summary-cache", migrate: createSummaryCache)
+        // Final review I2: a message joining the thread drops its summary only if the summary
+        // would read it, which `thread_summary_message_joins` already checks as the message
+        // takes its mailbox. A draft, or a message only in Trash or Junk, now leaves it.
+        migrator.registerMigration("summary-cache-reads") { db in
+            try db.execute(sql: "DROP TRIGGER thread_summary_message_insert")
+        }
         return migrator
     }
 
@@ -67,11 +73,11 @@ extension AppDatabase {
     /// Derived from the mail, so not Fermata-only: no `modified_at`, and it never syncs.
     /// `message_ids` is JSON, the messages the summary read. Triggers drop the row when the
     /// thread changes under it:
-    /// - a message joins the thread;
+    /// - a message joins the thread (removed by "summary-cache-reads": the last rule covers it);
     /// - a message the summary read is deleted, or moves to another thread (both threads change);
-    /// - a message it left out (a draft, or one only in Trash or Junk) gains a copy in another
-    ///   mailbox, so it would now be read: a reply drafted in another app and then sent, or a
-    ///   message taken out of Trash. Roles are written out, as a shipped migration never changes.
+    /// - a message it didn't read takes a mailbox other than Drafts, Trash or Junk, so it would
+    ///   now be read: a new message, a reply drafted in another app and then sent, or a message
+    ///   taken out of Trash. Roles are written out, as a shipped migration never changes.
     private static func createSummaryCache(_ db: Database) throws {
         try db.create(table: "thread_summary") { t in
             t.primaryKey("id", .blob)

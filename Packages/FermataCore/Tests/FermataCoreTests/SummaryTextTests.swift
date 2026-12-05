@@ -208,6 +208,21 @@ struct SummaryTextTests {
         #expect(text.covered == [kept.message.id, inTrashAndInbox.message.id])
     }
 
+    /// What a kept summary is checked against (final review I1, I2): the messages a summary
+    /// reads, with their text stored or not, whatever else sits in the thread.
+    @Test func readsTheMessagesTheTextIncludes() {
+        let mails = [
+            Mail.mail(Mail.hana, "2026-11-27T14:02:00+01:00", "The Limits section needs a rewrite."),
+            Mail.mail(Mail.luka, "2026-11-27T15:00:00+01:00", nil),
+            Mail.mail(Mail.reader, "2026-11-27T16:00:00+01:00", in: [Mail.drafts], "Draft reply, not sent."),
+            Mail.mail(Mail.luka, "2026-11-27T17:00:00+01:00", in: [Mail.trash], "Deleted message."),
+        ]
+        let text = Mail.prepare(mails)
+        let reads = SummaryText.reads(mails.map(\.message), mailboxes: Mail.mailboxes)
+        #expect(reads == Set(text.covered + text.missing))
+        #expect(reads == [mails[0].message.id, mails[1].message.id])
+    }
+
     @Test func ownMessagesMarkedYou() {
         let fromAlias = EmailAddress(name: "Nina", address: "nina.kralj@example.test")
         let text = Mail.prepare([

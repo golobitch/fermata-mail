@@ -249,7 +249,7 @@ struct SummaryStoreTests {
         let withDraft = try threadAndMessages(subject: "Pricing page copy")
         #expect(withDraft.messages.count == 3)
         let kept = summary(of: pricing.thread, covering: pricing.messages)
-        #expect(try SummaryStore(database).keep(kept, startedFrom: withDraft.messages))
+        #expect(try SummaryStore(database).keep(kept, startedFrom: pricing.messages), "started from the messages it reads")
         #expect(try SummaryStore(database).summary(of: pricing.thread) == kept)
 
         let draftGoes = MailboxChanges(
@@ -276,9 +276,9 @@ struct SummaryStoreTests {
         let pricing = try pricingThread()
         try mail.apply(MailStoreTests.changes(
             account, trash, [incoming("t1", "<three@example.test>", replyingTo: "<two@example.test>", from: hana, minutes: 60)], cursor: "t"))
-        let withTrashed = try threadAndMessages(subject: "Pricing page copy")
+        #expect(try threadAndMessages(subject: "Pricing page copy").messages.count == 3)
         let kept = summary(of: pricing.thread, covering: pricing.messages)
-        #expect(try SummaryStore(database).keep(kept, startedFrom: withTrashed.messages))
+        #expect(try SummaryStore(database).keep(kept, startedFrom: pricing.messages), "started from the messages it reads")
 
         try mail.apply(MailboxChanges(
             accountID: account.id, mailboxID: trash.id, upserted: [], removedRemoteUIDs: ["t1"],
@@ -320,6 +320,32 @@ struct SummaryStoreTests {
         #expect(try SummaryStore(database).keep(made, startedFrom: pricing.messages) == false)
         #expect(try SummaryStore(database).summary(of: pricing.thread) == nil)
         #expect(try summaryRows() == 0)
+    }
+
+    /// Final review I2: a message the summary leaves out (a draft, or one only in Trash or Junk)
+    /// changes nothing it read. The reply you start from a summary leaves its card in place.
+    @Test(arguments: [Mailbox.Role.drafts, .trash, .junk]) func messageItLeavesOutLeavesIt(role: Mailbox.Role) throws {
+        let mailbox = Mailbox(id: UUID(), accountID: account.id, name: "\(role)", role: role, providerID: "\(role)", unreadCount: 0)
+        try mail.saveMailboxes([inbox, mailbox], for: account.id)
+        let pricing = try pricingThread()
+        let kept = try keep(pricing)
+        try mail.apply(MailStoreTests.changes(
+            account, mailbox, [incoming("x1", "<left-out@example.test>", replyingTo: "<two@example.test>", from: hana, minutes: 45)], cursor: "x"))
+        #expect(try threadAndMessages(subject: "Pricing page copy").messages.count == 3, "it joined the thread")
+        #expect(try SummaryStore(database).summary(of: pricing.thread) == kept)
+    }
+
+    /// Final review I2: a draft saved while the model works doesn't stop the summary being kept.
+    @Test func draftArrivingMidRunIsStillKept() throws {
+        let drafts = Mailbox(id: UUID(), accountID: account.id, name: "Drafts", role: .drafts, providerID: "Drafts", unreadCount: 0)
+        try mail.saveMailboxes([inbox, drafts], for: account.id)
+        let pricing = try pricingThread()
+        let made = summary(of: pricing.thread, covering: pricing.messages)
+        let nina = EmailAddress(name: "Nina Kralj", address: account.address)
+        try mail.apply(MailStoreTests.changes(
+            account, drafts, [incoming("d1", "<reply@example.test>", replyingTo: "<two@example.test>", from: nina, minutes: 45)], cursor: "d"))
+        #expect(try SummaryStore(database).keep(made, startedFrom: pricing.messages))
+        #expect(try SummaryStore(database).summary(of: pricing.thread) == made)
     }
 
     @Test func threadThatIsGoneIsNotKept() throws {

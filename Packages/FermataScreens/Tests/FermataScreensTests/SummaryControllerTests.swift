@@ -356,6 +356,48 @@ struct SummaryControllerTests {
 
     // MARK: The final review
 
+    /// I1: a message the summary read goes to Trash, so a summary made now would leave it out.
+    /// The kept card no longer says what the thread holds.
+    @Test func trashingAMessageItReadDropsTheCard() async throws {
+        let pricing = try pricing()
+        let controller = make()
+        controller.shown(pricing.latest)
+        await controller.summarise(threadOf: pricing.latest)?.value
+        #expect(controller.state(forThreadOf: pricing.latest) == .shown(plainCard))
+
+        try mail.trash(pricing.messages[0])
+        #expect(controller.state(forThreadOf: pricing.latest) == .ready)
+    }
+
+    /// I1, the same check: a summary made while a text was missing covers fewer messages than one
+    /// made now would. Once the text arrives the partial card goes, so "Summarise" can make a
+    /// whole one; before, "Hide summary" was all it offered (review M1).
+    @Test func aTextArrivingLaterDropsThePartialCard() async throws {
+        let pricing = try mail.thread("Pricing page copy", [.from(hana, SummaryTestMail.words(250)), .from(luka, nil)])
+        let controller = make(requestBody: { _ in }, bodyWait: .milliseconds(100))
+        controller.shown(pricing.latest)
+        await controller.summarise(threadOf: pricing.latest)?.value
+        #expect(controller.state(forThreadOf: pricing.latest) == .shown(lines.card(StandInSummaryModel.plainParts, covering: 1, of: 2)))
+
+        try mail.storeText(SummaryTestMail.words(100, seed: 5), of: pricing.latest)
+        #expect(controller.state(forThreadOf: pricing.latest) == .ready)
+    }
+
+    /// I2: a reply you start is saved to Drafts and joins the thread. A summary never reads a
+    /// draft, so one in the thread neither stops a summary being kept nor drops its card.
+    @Test func aDraftLeavesTheSummary() async throws {
+        let pricing = try pricing()
+        let you = EmailAddress(name: "Nina Kralj", address: mail.account.address)
+        let controller = make()
+        try mail.add(.from(you, "Thanks, I'll rewrite both."), to: pricing, subject: "Pricing page copy", in: mail.drafts)
+        controller.shown(pricing.latest)
+        await controller.summarise(threadOf: pricing.latest)?.value
+        #expect(controller.state(forThreadOf: pricing.latest) == .shown(plainCard))
+
+        try mail.add(.from(you, "Thanks, I'll rewrite both by Wednesday."), to: pricing, subject: "Pricing page copy", in: mail.drafts)
+        #expect(controller.state(forThreadOf: pricing.latest) == .shown(plainCard))
+    }
+
     /// I3: "Summarise" runs only for the thread on screen, so the Message menu can't start one
     /// for a selection the pane doesn't show (List only's list).
     @Test func runsOnlyForTheThreadOnScreen() async throws {
