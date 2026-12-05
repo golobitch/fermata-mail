@@ -62,6 +62,7 @@ struct SummaryFixtureStateTests {
 
         let summaries = try #require(model.summaries)
         #expect(model.navigator.selectedMessageID == SummaryFixtures.pricingLatest)
+        #expect(model.navigator.isMessageOpen, "List only shows it opened, as Split shows it in the pane")
         let lines = SummaryCardModel(device: .mac)
         let shown = SummaryCardState.shown(lines.card(StandInSummaryModel.plainParts, covering: 6, of: 6))
         #expect(await eventually { summaries.state(forThreadOf: SummaryFixtures.pricingLatest) == shown })

@@ -821,27 +821,27 @@ public struct SummaryCard: Equatable {
 
 ## Task S8: The snapshot set, and the final check
 
-- [ ] **Step 1: Take the set** from `-fixtures`:
+- [x] **Step 1: Take the set** from `-fixtures`:
   - `summary`, the thread with its card;
   - each state where a summary can't be made: `noModel`, `turnedOff` (if Q2 is approved), `notReady`, `language` and `failed`;
   - `working` and `ready`;
   - `injection`.
 
   All in Split, plus `summary` in List only's opened message.
-- [ ] **Step 2: Send them to you** with the mock beside each.
-- [ ] **Step 3: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 4: Fill in "Done-when result"** below, and the list of what I couldn't verify.
+- [x] **Step 2: Send them to you** with the mock beside each.
+- [x] **Step 3: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 4: Fill in "Done-when result"** below, and the list of what I couldn't verify.
 
 ## Done-when check
 
-- [ ] `scripts/check.sh` passes.
-- [ ] Snapshots from `-fixtures` for you to compare with the mock: the thread with its summary, and each state where a summary can't be made.
+- [x] `scripts/check.sh` passes.
+- [x] Snapshots from `-fixtures` for you to compare with the mock: the thread with its summary, and each state where a summary can't be made.
 - [ ] **Owner, live:** a long thread is summarised with Wi-Fi off.
 - [ ] **Owner, live:** a thread longer than one request gives one summary. `scripts/summarise.sh list` prints each thread's tokens and this Mac's budget per request, to find one; with 8,192 tokens, it will be a long thread. The card is checked in the app.
 - [ ] **Owner, live:** a Slovenian thread is declined with "This thread is in Slovenian, which the model on this Mac cannot summarise yet."
 - [ ] **Owner, live:** with English chosen in Settings › Summaries, a German thread is summarised in English, and a Slovenian thread is still declined.
 - [ ] **Owner, live:** the summary survives a relaunch. It is dropped when a new message arrives: reply to the thread from your phone, and the card is gone once it syncs.
-- [ ] I tell you plainly what I could not verify.
+- [x] I tell you plainly what I could not verify.
 
 **What I already know I can't verify myself:**
 - **Whether the summaries are worth reading on your mail.** You judge that at gate 2. I see only invented threads, and I don't run the proof on your store.
@@ -850,6 +850,21 @@ public struct SummaryCard: Equatable {
 - **A Mac with 4,096 tokens (M1, M2).** This Mac reports 8,192. Splitting is tested with the stand-in at small budgets, and seen on the real model only with `--budget`.
 - **What the real model does with a hostile email.** S4 shows you one run on the invented email. The guarantee doesn't rest on the model: it has no tools, and its words are plain, capped text.
 - **iOS.** The shared code builds for iOS in `scripts/check.sh`, but no iOS screen exists yet.
+
+**Done-when result** (2026-12-05, S8):
+- `scripts/check.sh`: exit 0, FermataCore 183, FermataSync 221, FermataScreens 401, FermataAgent 4, the app 163; the colour check and the four iOS builds passed.
+- **Snapshots.** `scripts/snapshots.sh` now takes the summary screens with the rest: `summary-<state>` for each of the nine states in Split, `summary-summary-list` (the card in List only's opened message) and `settings-summaries`. The set, light and dark, went to the owner. The mock renders only in its design canvas, so each was set against its markup at 1440 × 940:
+  - the control after the spacer, 6 pt before Reply, 28 high, `field` while the card shows;
+  - the card 16 pt from the subject, a 112 pt label column with 12 pt between, 16 and 14 pt insets;
+  - the card's width is the pane's in Split (565 pt, under the 664 maximum), and 664 in List only;
+  - each line in the card's place with 10 and 16 pt insets.
+- **The owner's live checks are open:** Wi-Fi off; a thread longer than one request; a Slovenian thread declined; English chosen, with a German thread and a Slovenian one; the summary across a relaunch, and dropped on a new message.
+- **What I could not verify, beyond the list above:**
+  - **That nothing in the card is a link, from a test.** SwiftUI builds no accessibility tree in a headless test. The card draws every part with `Text(verbatim:)`, `SummaryFixtureStateTests` checks the hostile card holds the link as literal characters, and the `summary-injection` snapshot shows it as plain text.
+  - **The Message menu's item on screen.** Its logic is tested (`controlFollowsTheState`, `controlActsOnTheThread`), but `-snapshot` captures windows, not menus.
+  - **The card made by Apple's model in the app.** The snapshots use the stand-in; the real model's card shows only in the owner's live checks.
+  - **Store mode in the app.** The control on a stored thread, and texts fetched before a run, are tested headless with an on-disk store and the stand-in, not run in the app on the owner's store.
+  - **VoiceOver** reading the card and the lines.
 
 ## Execution notes
 
@@ -884,3 +899,5 @@ public struct SummaryCard: Equatable {
   - SwiftUI builds no accessibility tree in a headless test (`NSHostingView` gave none, with the window shown too), so `SummaryCardTests` was not kept. The `summary-injection` snapshot is the check that nothing in the card is a link; `SummaryFixtureStateTests` checks that the card it shows holds the link as literal characters.
   - The control and the Message menu's item take their title, pressed look and whether they are on from `SummaryController.control(forThreadOf:)`. While a summary is being made the control is off, since asking again does nothing.
   - Settings › Summaries has no mock; it takes ComposeSettings' measures. `-screen summaries-settings` opens it.
+- **2026-12-05, S8: the snapshot set** (`test(snapshots): add the summary screens`). `scripts/check.sh`: exit 0, FermataCore 183, FermataSync 221, FermataScreens 401, FermataAgent 4, the app 163; the colour check and the four iOS builds passed.
+  - `-summaryState` now opens the thread's message, so List only shows it in place of the list; Split shows it in the pane as before.

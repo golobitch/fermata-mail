@@ -210,7 +210,8 @@ import Observation
             self?.now ?? Date()
         }, timeZone: calendar.timeZone), reading: model)
         guard let state, let latest = messages.filter({ $0.threadID == state.thread }).max(by: { $0.date < $1.date }) else { return }
-        navigator.selectedMessageID = latest.id
+        // Opened, so List only shows it in place of the list; Split shows it in the pane either way.
+        navigator.openMessage(latest.id)
         summaries?.shown(latest.id)
         if state.summarisesAtLaunch { summaries?.summarise(threadOf: latest.id) }
     }
