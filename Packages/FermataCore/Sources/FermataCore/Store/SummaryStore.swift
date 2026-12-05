@@ -53,6 +53,13 @@ public struct ThreadSummary: Sendable, Equatable {
     }
 }
 
+/// What a thread's prepared text depends on, short of the text itself (final review I4): its
+/// messages, the mailboxes each is in and the stored text each has. Read without the text, so it
+/// is cheap enough to read whenever the card is drawn.
+public struct SummaryReadingKey: Hashable, Sendable {
+    let rows: [String]
+}
+
 /// What summaries read from the store, and the kept summaries. The proof reads a store opened
 /// with `AppDatabase.openReadOnly(at:)` and never keeps a summary; holding the database keeps
 /// that copy for as long as this reads it.
@@ -91,6 +98,24 @@ public struct SummaryStore: Sendable {
                 bodies: Dictionary(bodies.map { ($0.messageID, $0.model) }, uniquingKeysWith: { first, _ in first }),
                 mailboxes: try Self.mailboxes(of: thread.accountID, db),
                 reader: reader)
+        }
+    }
+
+    /// What the thread's prepared text depends on, or `nil` when no thread has that ID.
+    public func readingKey(of id: MailThread.ID) throws -> SummaryReadingKey? {
+        try database.writer.read { db in
+            guard try ThreadRecord.exists(db, key: id) else { return nil }
+            let rows = try Row.fetchAll(db, sql: """
+                SELECT hex(message.id), hex(message_mailbox.mailbox_id), hex(message_body.id)
+                FROM message
+                LEFT JOIN message_mailbox ON message_mailbox.message_id = message.id
+                LEFT JOIN message_body ON message_body.message_id = message.id
+                WHERE message.thread_id = ?
+                ORDER BY 1, 2, 3
+                """, arguments: [id])
+            return SummaryReadingKey(rows: rows.map { row in
+                [row[0] as String, row[1] as String? ?? "-", row[2] as String? ?? "-"].joined(separator: " ")
+            })
         }
     }
 

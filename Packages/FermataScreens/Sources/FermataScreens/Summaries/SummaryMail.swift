@@ -7,6 +7,9 @@ public protocol SummaryMail: AnyObject {
     /// Changes whenever the mail does; reading it lets a view follow the mail.
     var revision: Int { get }
     func thread(of message: Message.ID) -> MailThread.ID?
+    /// Changes whenever what a summary of the thread reads does, and is cheap to read: the thread
+    /// is read in full only when it changes (final review I4). `nil` when there's no such thread.
+    func readingKey(of thread: MailThread.ID) -> AnyHashable?
     func material(of thread: MailThread.ID) -> SummaryMaterial?
     func summary(of thread: MailThread.ID) -> ThreadSummary?
     /// Keeps it only if the messages a summary reads are still `startedFrom` (RF-S-3).
@@ -40,6 +43,11 @@ public final class StoreSummaryMail: SummaryMail {
 
     public func thread(of message: Message.ID) -> MailThread.ID? {
         try? store.thread(ofMessage: message)
+    }
+
+    public func readingKey(of thread: MailThread.ID) -> AnyHashable? {
+        guard let key = try? store.readingKey(of: thread) else { return nil }
+        return AnyHashable(key)
     }
 
     public func material(of thread: MailThread.ID) -> SummaryMaterial? {
@@ -83,6 +91,12 @@ public final class FixtureSummaryMail: SummaryMail {
 
     public func thread(of message: Message.ID) -> MailThread.ID? {
         model?.messages.first { $0.id == message }?.threadID
+    }
+
+    /// The fixture mail changes only through the app model, whose list revision follows it.
+    public func readingKey(of thread: MailThread.ID) -> AnyHashable? {
+        guard let model, model.threads.contains(where: { $0.id == thread }) else { return nil }
+        return AnyHashable(model.listRevision)
     }
 
     public func material(of thread: MailThread.ID) -> SummaryMaterial? {

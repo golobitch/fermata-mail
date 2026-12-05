@@ -17,9 +17,9 @@ import Observation
         var task: Task<Void, Never>?
     }
 
-    /// A thread's text, prepared once for each change in the mail.
+    /// A thread's text, prepared once for each change in the thread (final review I4).
     private struct Prepared {
-        let revision: Int
+        let key: AnyHashable
         let wordCount: Int
         /// The messages a summary made now would cover: those with stored text.
         let covered: Set<Message.ID>
@@ -181,13 +181,19 @@ import Observation
         return kept.language.languageCode == expected.languageCode ? kept : nil
     }
 
+    /// Reads and prepares the thread only when it has changed since it was last prepared: the
+    /// state is read whenever the pane is drawn (final review I4).
     private func prepare(_ thread: MailThread.ID) -> Prepared? {
-        let revision = mail.revision
-        if let cached = prepared[thread], cached.revision == revision, revision != 0 { return cached }
+        _ = mail.revision  // A view that reads the state follows the mail.
+        guard let key = mail.readingKey(of: thread) else {
+            prepared[thread] = nil
+            return nil
+        }
+        if let cached = prepared[thread], cached.key == key { return cached }
         guard let material = mail.material(of: thread) else { return nil }
         let text = material.text
         let result = Prepared(
-            revision: revision, wordCount: text.wordCount, covered: Set(text.covered), reads: Set(text.covered + text.missing),
+            key: key, wordCount: text.wordCount, covered: Set(text.covered), reads: Set(text.covered + text.missing),
             language: SummaryLanguage.main(of: text))
         prepared[thread] = result
         return result

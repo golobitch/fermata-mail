@@ -418,4 +418,49 @@ struct SummaryControllerTests {
         #expect(controller.shownMessage == nil)
         #expect(await model.requests.count == 1)
     }
+
+    /// I4: the card's state is read each time the pane is drawn, and the mail changes with every
+    /// sync. The thread is read again only when it changes, not when another one does.
+    @Test func readsAThreadAgainOnlyWhenItChanges() throws {
+        let waiting = try mail.thread("Waiting", [.from(hana, SummaryTestMail.words(150)), .from(luka, nil)])
+        let counting = CountingMail(StoreSummaryMail(mail.summaries))
+        let controller = SummaryController(model: StandInSummaryModel(), mail: counting, device: .mac)
+        #expect(controller.state(forThreadOf: waiting.latest) == .absent)
+        #expect(controller.state(forThreadOf: waiting.latest) == .absent)
+        #expect(counting.materialReads == 1)
+
+        try mail.thread("Other", [.from(hana, SummaryTestMail.words(300))])
+        counting.revision += 1
+        #expect(controller.state(forThreadOf: waiting.latest) == .absent)
+        #expect(counting.materialReads == 1, "another thread changed")
+
+        try mail.storeText(SummaryTestMail.words(100, seed: 5), of: waiting.latest)
+        counting.revision += 1
+        #expect(controller.state(forThreadOf: waiting.latest) == .ready, "its text arrived")
+        #expect(counting.materialReads == 2)
+    }
+}
+
+/// The store, counting how often a thread is read in full (final review I4).
+private final class CountingMail: SummaryMail {
+    let inner: StoreSummaryMail
+    var revision = 1
+    private(set) var materialReads = 0
+
+    init(_ inner: StoreSummaryMail) {
+        self.inner = inner
+    }
+
+    func thread(of message: Message.ID) -> MailThread.ID? { inner.thread(of: message) }
+    func readingKey(of thread: MailThread.ID) -> AnyHashable? { inner.readingKey(of: thread) }
+
+    func material(of thread: MailThread.ID) -> SummaryMaterial? {
+        materialReads += 1
+        return inner.material(of: thread)
+    }
+
+    func summary(of thread: MailThread.ID) -> ThreadSummary? { inner.summary(of: thread) }
+    func keep(_ summary: ThreadSummary, startedFrom: Set<Message.ID>) -> Bool { inner.keep(summary, startedFrom: startedFrom) }
+    func setHidden(_ hidden: Bool, for thread: MailThread.ID) { inner.setHidden(hidden, for: thread) }
+    func fetchTexts(of messages: [Message.ID]) async { await inner.fetchTexts(of: messages) }
 }

@@ -348,6 +348,34 @@ struct SummaryStoreTests {
         #expect(try SummaryStore(database).summary(of: pricing.thread) == made)
     }
 
+    /// Final review I4: what tells the summary controller whether to read a thread again. It
+    /// changes with the thread's messages, the mailboxes they are in and their stored text, and
+    /// not with anything in another thread.
+    @Test func readingKeyFollowsTheThread() throws {
+        let archive = Mailbox(id: UUID(), accountID: account.id, name: "Archive", role: .archive, providerID: "Archive", unreadCount: 0)
+        try mail.saveMailboxes([inbox, archive], for: account.id)
+        let pricing = try pricingThread()
+        let store = SummaryStore(database)
+        let first = try #require(try store.readingKey(of: pricing.thread))
+        #expect(try store.readingKey(of: pricing.thread) == first)
+        #expect(try store.readingKey(of: UUID()) == nil)
+
+        try save([incoming("9", "<lunch@example.test>", from: luka, minutes: 90)])
+        #expect(try store.readingKey(of: pricing.thread) == first, "another thread")
+
+        let one = try #require(try mail.snapshot().messages.first { $0.messageIDHeader == "<one@example.test>" })
+        try mail.saveBody(MessageBody(id: UUID(), messageID: one.id, plainText: "The Limits section needs a rewrite.", sanitizedHTML: nil))
+        let withText = try #require(try store.readingKey(of: pricing.thread))
+        #expect(withText != first, "a text stored")
+
+        try mail.apply(MailStoreTests.changes(account, archive, [incoming("a1", "<one@example.test>", from: hana, minutes: 0)], cursor: "a"))
+        let archived = try #require(try store.readingKey(of: pricing.thread))
+        #expect(archived != withText, "a copy in another mailbox")
+
+        try save([incoming("3", "<three@example.test>", replyingTo: "<two@example.test>", from: hana, minutes: 60)])
+        #expect(try store.readingKey(of: pricing.thread) != archived, "a message joined")
+    }
+
     @Test func threadThatIsGoneIsNotKept() throws {
         let made = summary(of: UUID(), covering: [UUID()])
         #expect(try SummaryStore(database).keep(made, startedFrom: Set(made.messageIDs)) == false)
