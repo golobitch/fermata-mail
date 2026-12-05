@@ -477,7 +477,7 @@ On an iPhone or iPad the line names that device. A reason the system gives that 
 
 **Shared by both apps.** The logic (what to send, splitting, combining, the reasons for declining, the cache) is shared. Tests run headless against a stand-in model; none needs Apple Intelligence. The same model wrapper is what the missing-attachment check (GitHub issue 4) may later ask for a second opinion. That check does not depend on it.
 
-**Exact values.** The control appears above 200 unquoted words. A summary has at most three parts of at most two sentences each. Each part is also cut at 300 characters, at a word, with "…" (owner, 2026-12-04).
+**Exact values.** The control appears above 200 unquoted words. A summary has at most three parts of at most two sentences each. Each part is also kept within 300 characters (owner, 2026-12-04) by whole sentences: a second sentence that would pass 300 is left out, and only a first sentence longer than 300 is cut, at a word, with "…" (owner, 2026-12-05).
 
 **Not included.** A summary shown without asking, in the message list or anywhere else. Summaries of attachments. Any model that is not on the device. Translation. Turning a summary into actions.
 

@@ -140,7 +140,7 @@ Section 15 caps the answer ("its length is capped") and gives two exact values: 
 
 **Recommendation:**
 - each part is cut after its second sentence (by NaturalLanguage's sentence boundaries, in the thread's language);
-- each part is also capped at 300 characters, cut at a word with "…";
+- each part is also capped at 300 characters, cut at a word with "…". Since gate 2 the cap keeps whole sentences: a second sentence that would pass it is left out, and only a first sentence longer than 300 is cut (owner, 2026-12-05: the spec follows the code);
 - 300 is about two long sentences. It keeps the card the mock's height, and it limits what a hostile email could put on screen;
 - S0 adds the value to section 15's "Exact values".
 
