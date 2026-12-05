@@ -103,6 +103,10 @@ struct SummaryFixtureStateTests {
         let summaries = try #require(model.summaries)
         #expect(model.navigator.selectedMessageID == selected)
         #expect(summaries.state(forThreadOf: SummaryFixtures.pricingLatest) == .ready)
+        // The snapshots script each state, so fixture mode never summarises a thread on opening.
+        #expect(model.preferences.summariseOnOpen)
+        await summaries.shown(SummaryFixtures.pricingLatest)?.value
+        #expect(summaries.state(forThreadOf: SummaryFixtures.pricingLatest) == .ready)
     }
 
     @Test func storeModeReadsTheStore() throws {
@@ -112,5 +116,17 @@ struct SummaryFixtureStateTests {
         model.startSummaries(device: .mac)
         let summaries = try #require(model.summaries)
         #expect(summaries.state(forThreadOf: UUID()) == .absent)
+    }
+
+    /// Store mode summarises on opening as Settings › Summaries says, read at each opening.
+    @Test func storeModeFollowsTheSetting() throws {
+        let test = try TestController()
+        let model = try fixtureModel()
+        model.syncController = test.controller
+        model.startSummaries(device: .mac)
+        let summaries = try #require(model.summaries)
+        #expect(summaries.summarisesOnOpen)
+        model.preferences.summariseOnOpen = false
+        #expect(!summaries.summarisesOnOpen)
     }
 }

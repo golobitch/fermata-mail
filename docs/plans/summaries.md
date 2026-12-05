@@ -840,9 +840,10 @@ public struct SummaryCard: Equatable {
 - [x] Snapshots from `-fixtures` for you to compare with the mock: the thread with its summary, and each state where a summary can't be made.
 - [ ] **Owner, live:** a long thread is summarised with Wi-Fi off.
 - [ ] **Owner, live:** a thread longer than one request gives one summary. `scripts/summarise.sh list` prints each thread's tokens and this Mac's budget per request, to find one; with 8,192 tokens, it will be a long thread. The card is checked in the app.
-- [ ] **Owner, live:** a Slovenian thread is declined with "This thread is in Slovenian, which the model on this Mac cannot summarise yet."
+- [ ] **Owner, live:** a Slovenian thread shows nothing when it opens, and "Summarise" declines it with "This thread is in Slovenian, which the model on this Mac cannot summarise yet."
 - [ ] **Owner, live:** with English chosen in Settings › Summaries, a German thread is summarised in English, and a Slovenian thread is still declined.
 - [ ] **Owner, live:** the summary survives a relaunch. It is dropped when a new message arrives: reply to the thread from your phone, and the card is gone once it syncs.
+- [ ] **Owner, live:** with "Summarise when a thread opens" on, a long thread is summarised half a second after it opens, and arrowing down the list summarises only the thread you stop on. Turned off, nothing runs until "Summarise". The card is as wide as the thread's header.
 - [x] I tell you plainly what I could not verify.
 
 **What I already know I can't verify myself:**
@@ -908,3 +909,8 @@ public struct SummaryCard: Equatable {
   - **I2.** A draft no longer drops the summary, nor discards a run it lands in. The migration `summary-cache-reads` removes the message-insert trigger: the mailbox trigger already drops the summary for any message a summary would read. `keep` compares the messages a summary reads (`SummaryText.reads`). The S5 note above, that the summary goes when you start a reply, no longer holds.
   - **I3.** "Summarise" runs only for the thread the reading pane shows, and the Message menu acts on that message, not on the selection: in List only's list it is off.
   - **I4.** The card's prepared text is cached on the thread's own reading key (its messages, their mailboxes and their stored-text IDs), not on the app's list revision, so a change elsewhere in the store no longer re-reads the open thread. Left as it was: Summarise's wait for texts still re-reads the thread every 0.1 s.
+- **2026-12-05, after the review: summarising on opening, and the card's width (the owner).** `scripts/check.sh`: exit 0, FermataCore 187, FermataSync 221, FermataScreens 420, FermataAgent 4, the app 163; the colour check and the four iOS builds passed.
+  - The owner asked for a summary whenever a thread opens. Asked, they chose a setting, on by default ("Summarise when a thread opens", Settings › Summaries), and a quiet failure: nothing shows, and "Summarise" says why. Spec section 15 records both, in place of "Summaries are made only when asked for".
+  - A thread is summarised once it has been open for half a second (`SummaryController.openingSettle`), so arrowing down the list summarises only where you stop. Opening never runs over a kept summary, shown or hidden, nor over a line "Summarise" gave. A failure or a language the model doesn't handle is not tried again by opening until the thread changes; a model that is off or not ready is asked again at the next opening.
+  - Fixture mode never summarises on opening, so each snapshot shows the state `-summaryState` scripts.
+  - The card and its one-line states are as wide as the thread's header, in place of the mock's 664 pt. Seen in a dark snapshot of `summary-summary`.

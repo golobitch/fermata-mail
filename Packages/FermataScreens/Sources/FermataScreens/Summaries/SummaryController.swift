@@ -3,9 +3,11 @@ import Foundation
 import Observation
 
 /// The logic behind "Summarise" and the card (spec section 15; plan, task S6).
-/// - The model runs only when asked: never on opening, selecting, a sync or a launch.
+/// - The model runs when asked, and when a long thread opens if Settings › Summaries says so (the
+///   owner, 2026-12-05). Never for a thread the reading pane doesn't show, nor on a sync.
 /// - One run at a time. Leaving the thread stops it, and nothing is kept (Q6, RF-S-6).
 /// - A kept summary shows by itself when you come back, unless you hid it (Q5).
+/// - A summary the opening can't make is not announced; "Summarise" says why.
 /// - What the model writes is kept with its thread until the thread changes, and is never
 ///   passed on: it goes to the card and to `thread_summary`, nowhere else.
 @Observable public final class SummaryController {
@@ -14,6 +16,8 @@ import Observation
         let id = UUID()
         let thread: MailThread.ID
         let messageCount: Int
+        /// Started by opening the thread: if it can't make a summary, nothing says so.
+        let isQuiet: Bool
         var task: Task<Void, Never>?
     }
 
@@ -34,6 +38,14 @@ import Observation
     @ObservationIgnored private let now: () -> Date
     @ObservationIgnored private let timeZone: TimeZone
     @ObservationIgnored private var prepared: [MailThread.ID: Prepared] = [:]
+    @ObservationIgnored private let opensSummaries: () -> Bool
+    @ObservationIgnored private let settle: Duration
+    /// The wait after a thread opens, then the run it starts.
+    @ObservationIgnored private var opening: Task<Void, Never>?
+    /// Threads an opening couldn't summarise because the model failed or doesn't handle their
+    /// language, with what each held then: opening one again doesn't try again until it changes.
+    /// "Summarise" still tries, and says why.
+    @ObservationIgnored private var quietDeclines: [MailThread.ID: AnyHashable] = [:]
     /// The card's lines, for the device the model runs on.
     public let lines: SummaryCardModel
 
@@ -47,11 +59,22 @@ import Observation
     /// Bumped whenever this controller keeps, shows or hides a summary.
     private var changes = 0
 
-    public init(model: any SummaryModel, mail: any SummaryMail, language: SummaryLanguageSetting? = nil, device: SummaryLines.Device,
-                now: @escaping () -> Date = Date.init, timeZone: TimeZone = .current) {
+    /// How long a thread stays open before it is summarised by itself, so arrowing down the list
+    /// summarises only where you stop (spec section 15, "Exact values").
+    public static let openingSettle: Duration = .milliseconds(500)
+
+    /// Whether opening a long thread summarises it: Settings › Summaries, read at each opening.
+    public var summarisesOnOpen: Bool { opensSummaries() }
+
+    /// `summarisesOnOpen` is read each time a thread opens; left out, opening never summarises.
+    public init(model: any SummaryModel, mail: any SummaryMail, language: SummaryLanguageSetting? = nil,
+                summarisesOnOpen: @escaping () -> Bool = { false }, settle: Duration = SummaryController.openingSettle,
+                device: SummaryLines.Device, now: @escaping () -> Date = Date.init, timeZone: TimeZone = .current) {
         self.model = model
         self.mail = mail
         self.language = language
+        opensSummaries = summarisesOnOpen
+        self.settle = settle
         lines = SummaryCardModel(device: device)
         self.now = now
         self.timeZone = timeZone
@@ -73,8 +96,11 @@ import Observation
 
     /// The reading pane reports the message it shows. A message of another thread, or none, stops
     /// the run and clears a line about another thread; a message of the same thread shows the
-    /// same card, so the run goes on.
-    public func shown(_ message: Message.ID?) {
+    /// same card, so the run goes on. Opening another thread summarises it once it has stayed open
+    /// for `openingSettle`, if the setting says so; returns that wait and run, so a test can wait.
+    @discardableResult
+    public func shown(_ message: Message.ID?) -> Task<Void, Never>? {
+        let before = shownMessage.flatMap { mail.thread(of: $0) }
         shownMessage = message
         let thread = message.flatMap { mail.thread(of: $0) }
         if let run, run.thread != thread {
@@ -82,6 +108,18 @@ import Observation
             self.run = nil
         }
         declines = declines.filter { $0.key == thread }
+        guard thread != before else { return nil }
+        opening?.cancel()
+        opening = nil
+        guard let thread, summarisesOnOpen else { return nil }
+        let settle = settle
+        let opening = Task { [weak self] in
+            try? await Task.sleep(for: settle)
+            guard !Task.isCancelled else { return }
+            await self?.summariseOnOpening(thread)
+        }
+        self.opening = opening
+        return opening
     }
 
     // MARK: The control
@@ -101,12 +139,7 @@ import Observation
             return nil
         }
         guard prepared.wordCount > SummaryText.wordsWithoutSummary else { return nil }
-        declines[thread] = nil
-        var run = Run(thread: thread, messageCount: prepared.reads.count)
-        let id = run.id
-        run.task = Task { [weak self] in await self?.summarise(thread, run: id) }
-        self.run = run
-        return run.task
+        return start(thread, prepared: prepared, quietly: false)
     }
 
     public func hide(threadOf message: Message.ID) {
@@ -133,6 +166,27 @@ import Observation
     }
 
     // MARK: A run
+
+    /// What "Summarise" would do once the thread has settled, but only where it would make a
+    /// summary: not over a kept one, shown or hidden, not over a line "Summarise" gave, and not
+    /// again where an opening couldn't.
+    private func summariseOnOpening(_ thread: MailThread.ID) async {
+        guard run == nil, thread == shownMessage.flatMap({ mail.thread(of: $0) }), declines[thread] == nil,
+            let prepared = prepare(thread), prepared.wordCount > SummaryText.wordsWithoutSummary,
+            shownSummary(of: thread, prepared: prepared) == nil, quietDeclines[thread] != prepared.key
+        else { return }
+        await start(thread, prepared: prepared, quietly: true).value
+    }
+
+    private func start(_ thread: MailThread.ID, prepared: Prepared, quietly: Bool) -> Task<Void, Never> {
+        declines[thread] = nil
+        var run = Run(thread: thread, messageCount: prepared.reads.count, isQuiet: quietly)
+        let id = run.id
+        let task: Task<Void, Never> = Task { [weak self] in await self?.summarise(thread, run: id) }
+        run.task = task
+        self.run = run
+        return task
+    }
 
     private func summarise(_ thread: MailThread.ID, run id: UUID) async {
         defer {
@@ -161,7 +215,16 @@ import Observation
             // A thread that gained a message meanwhile keeps nothing; "Summarise" starts again.
             _ = mail.keep(summary, startedFrom: startedFrom)
         case .declined(let decline):
-            declines[thread] = lines.line(for: decline)
+            if run?.isQuiet == true {
+                // The model's state is asked again at the next opening; a failure or a language
+                // it doesn't handle stands until the thread changes.
+                switch decline {
+                case .noModel, .turnedOff, .notReady: break
+                case .language, .failed: quietDeclines[thread] = mail.readingKey(of: thread)
+                }
+            } else {
+                declines[thread] = lines.line(for: decline)
+            }
         }
     }
 

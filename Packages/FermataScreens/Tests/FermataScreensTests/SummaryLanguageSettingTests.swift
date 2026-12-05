@@ -58,3 +58,25 @@ struct SummaryLanguageSettingTests {
         #expect(setting.writingLanguage == nil)
     }
 }
+
+/// Settings › Summaries, "Summarise when a thread opens" (the owner, 2026-12-05): on unless turned
+/// off, kept in UserDefaults like the language.
+struct SummariseOnOpenPreferenceTests {
+    @Test func onByDefault() {
+        #expect(AppPreferences(store: MemoryPreferenceStore()).summariseOnOpen)
+    }
+
+    @Test func keptBetweenLaunches() {
+        let store = MemoryPreferenceStore()
+        AppPreferences(store: store).summariseOnOpen = false
+        #expect(store.string(forKey: "summaries.onOpen") == "off")
+        #expect(!AppPreferences(store: store).summariseOnOpen)
+        AppPreferences(store: store).summariseOnOpen = true
+        #expect(store.string(forKey: "summaries.onOpen") == "on")
+        #expect(AppPreferences(store: store).summariseOnOpen)
+    }
+
+    @Test func unknownValueReadsAsOn() {
+        #expect(AppPreferences(store: MemoryPreferenceStore(["summaries.onOpen": "x"])).summariseOnOpen)
+    }
+}

@@ -19,12 +19,13 @@ struct SummaryControllerTests {
 
     private func make(
         _ model: StandInSummaryModel = StandInSummaryModel(), mail: SummaryTestMail? = nil, language: SummaryLanguageSetting? = nil,
-        requestBody: @escaping (Message.ID) -> Void = { _ in }, bodyWait: Duration = .milliseconds(100)
+        requestBody: @escaping (Message.ID) -> Void = { _ in }, bodyWait: Duration = .milliseconds(100),
+        onOpen: Bool = false, settle: Duration = .zero
     ) -> SummaryController {
         let mail = mail ?? self.mail
         return SummaryController(
             model: model, mail: StoreSummaryMail(mail.summaries, requestBody: requestBody, bodyWait: bodyWait),
-            language: language, device: .mac, now: { SummaryTestMail.start })
+            language: language, summarisesOnOpen: { onOpen }, settle: settle, device: .mac, now: { SummaryTestMail.start })
     }
 
     /// A two-message thread of 250 words each.
@@ -189,7 +190,8 @@ struct SummaryControllerTests {
         #expect(try mail.summaries.summary(of: other.id) == nil)
     }
 
-    /// Spec section 15: Fermata never makes a summary on its own.
+    /// Spec section 15: with "Summarise when a thread opens" off, Fermata never makes a summary on
+    /// its own.
     @Test func neverRunsWithoutAsking() async throws {
         let pricing = try pricing()
         let other = try mail.thread("Other", [.from(hana, SummaryTestMail.words(300))])
@@ -354,6 +356,161 @@ struct SummaryControllerTests {
         #expect(controller.state(forThreadOf: pricing.latest) == .shown(plainCard))
     }
 
+    // MARK: Summarising when a thread opens (owner, 2026-12-05)
+
+    @Test func openingWaitsHalfASecond() {
+        #expect(SummaryController.openingSettle == .milliseconds(500))
+    }
+
+    /// With the setting on, opening a long thread summarises it, as "Summarise" would.
+    @Test func openingALongThreadSummarisesIt() async throws {
+        let pricing = try pricing()
+        let model = StandInSummaryModel()
+        let controller = make(model, onOpen: true)
+        await controller.shown(pricing.latest)?.value
+        #expect(controller.state(forThreadOf: pricing.latest) == .shown(plainCard))
+        #expect(try mail.summaries.summary(of: pricing.id)?.messageIDs == pricing.messages.sorted())
+        #expect(await model.requests.count == 1)
+    }
+
+    /// Only where "Summarise" would make one: not at 200 unquoted words or fewer, and not over a
+    /// kept summary. A card you hid stays hidden; a kept one shows without the model.
+    @Test func openingRunsOnlyWhereSummariseWould() async throws {
+        let short = try mail.thread("Short", [.from(hana, SummaryTestMail.words(120)), .from(luka, SummaryTestMail.words(80, seed: 5))])
+        let pricing = try pricing()
+        let model = StandInSummaryModel()
+        let controller = make(model, onOpen: true)
+        await controller.shown(short.latest)?.value
+        #expect(await model.requests.isEmpty, "200 unquoted words or fewer")
+
+        await controller.shown(pricing.latest)?.value
+        controller.hide(threadOf: pricing.latest)
+        await controller.shown(short.latest)?.value
+        await controller.shown(pricing.latest)?.value
+        #expect(controller.state(forThreadOf: pricing.latest) == .hidden, "a card you hid stays hidden")
+
+        controller.summarise(threadOf: pricing.latest)
+        await controller.shown(short.latest)?.value
+        await controller.shown(pricing.latest)?.value
+        #expect(controller.state(forThreadOf: pricing.latest) == .shown(plainCard))
+        #expect(await model.requests.count == 1, "a kept summary shows without the model")
+    }
+
+    /// Arrowing down the list summarises only where you stop: a thread left before it settles
+    /// starts nothing.
+    @Test func threadLeftBeforeItSettlesStartsNothing() async throws {
+        let pricing = try pricing()
+        let other = try mail.thread("Other", [.from(hana, SummaryTestMail.words(300))])
+        let model = StandInSummaryModel()
+        let controller = make(model, onOpen: true, settle: .milliseconds(100))
+        let passed = controller.shown(pricing.latest)
+        let stopped = controller.shown(other.latest)
+        await passed?.value
+        await stopped?.value
+        #expect(try mail.summaries.summary(of: pricing.id) == nil)
+        #expect(try mail.summaries.summary(of: other.id) != nil, "where you stopped")
+        #expect(await model.requests.count == 1)
+    }
+
+    /// Another message of the same thread is the same thread: what its opening started goes on.
+    @Test func anotherMessageOfTheThreadKeepsTheOpening() async throws {
+        let pricing = try pricing()
+        let model = StandInSummaryModel()
+        let controller = make(model, onOpen: true, settle: .milliseconds(50))
+        let opening = controller.shown(pricing.messages[0])
+        #expect(controller.shown(pricing.latest) == nil)
+        await opening?.value
+        #expect(controller.state(forThreadOf: pricing.latest) == .shown(plainCard))
+        #expect(await model.requests.count == 1)
+    }
+
+    /// RF-S-6 holds for a summary the opening started: leaving stops it and nothing is kept.
+    @Test func leavingStopsASummaryTheOpeningStarted() async throws {
+        let pricing = try pricing()
+        let short = try mail.thread("Short", [.from(hana, SummaryTestMail.words(120))])
+        let gate = SummaryGate()
+        let controller = make(StandInSummaryModel(gate: gate), onOpen: true)
+        let opening = controller.shown(pricing.latest)
+        var turns = 0
+        while controller.state(forThreadOf: pricing.latest) != .working(messageCount: 2), turns < 1000 {
+            await Task.yield()
+            turns += 1
+        }
+        #expect(controller.state(forThreadOf: pricing.latest) == .working(messageCount: 2))
+        controller.shown(short.latest)
+        gate.open()
+        await opening?.value
+        #expect(try mail.summaries.summary(of: pricing.id) == nil)
+        #expect(controller.state(forThreadOf: pricing.latest) == .ready)
+    }
+
+    /// The owner, 2026-12-05: a summary the opening can't make is not announced. Nothing shows,
+    /// "Summarise" stays and says why when pressed, and opening the thread again doesn't try again
+    /// until the thread changes.
+    @Test func openingThatCantSummariseStaysQuiet() async throws {
+        var pricing = try pricing()
+        let other = try mail.thread("Other", [.from(hana, SummaryTestMail.words(300))])
+        let failing = StandInSummaryModel(answer: { _ in .failure(.refused(reason: "guardrail")) })
+        let controller = make(failing, onOpen: true)
+        await controller.shown(pricing.latest)?.value
+        #expect(controller.state(forThreadOf: pricing.latest) == .ready)
+        #expect(await failing.requests.count == 1)
+
+        await controller.shown(other.latest)?.value
+        await controller.shown(pricing.latest)?.value
+        #expect(await failing.requests.count == 2, "pricing isn't tried again; other is tried once")
+
+        await controller.summarise(threadOf: pricing.latest)?.value
+        #expect(controller.state(forThreadOf: pricing.latest) == .cannot("The model could not summarise this thread."))
+        #expect(await failing.requests.count == 3)
+
+        pricing = try mail.add(.from(luka, SummaryTestMail.words(240, seed: 7)), to: pricing, subject: "Pricing page copy")
+        await controller.shown(other.latest)?.value
+        await controller.shown(pricing.latest)?.value
+        #expect(await failing.requests.count == 4, "the thread changed")
+        #expect(controller.state(forThreadOf: pricing.latest) == .ready)
+    }
+
+    /// A model that wasn't ready, or was turned off, is asked again at the next opening: asking
+    /// costs nothing, and the answer changes without the thread changing.
+    @Test func openingTriesAgainOnceTheModelIsReady() async throws {
+        let pricing = try pricing()
+        let short = try mail.thread("Short", [.from(hana, SummaryTestMail.words(120))])
+        let model = ReadyLater(StandInSummaryModel())
+        let controller = SummaryController(
+            model: model, mail: StoreSummaryMail(mail.summaries), summarisesOnOpen: { true }, settle: .zero, device: .mac)
+        await controller.shown(pricing.latest)?.value
+        #expect(controller.state(forThreadOf: pricing.latest) == .ready)
+
+        await model.makeReady()
+        await controller.shown(short.latest)?.value
+        await controller.shown(pricing.latest)?.value
+        #expect(controller.state(forThreadOf: pricing.latest) == .shown(plainCard))
+    }
+
+    /// "Summarise" pressed while the thread settles: its line stays, and the opening adds nothing.
+    @Test func openingLeavesALineYouAskedFor() async throws {
+        let pricing = try pricing()
+        let controller = make(StandInSummaryModel(availability: .turnedOff), onOpen: true, settle: .milliseconds(100))
+        let opening = controller.shown(pricing.latest)
+        await controller.summarise(threadOf: pricing.latest)?.value
+        #expect(controller.state(forThreadOf: pricing.latest) == .cannot(lines.line(for: .turnedOff)))
+        await opening?.value
+        #expect(controller.state(forThreadOf: pricing.latest) == .cannot(lines.line(for: .turnedOff)))
+    }
+
+    @Test func openingWithoutTheModelOrTheLanguageStaysQuiet() async throws {
+        let pricing = try pricing()
+        let turnedOff = make(StandInSummaryModel(availability: .turnedOff), onOpen: true)
+        await turnedOff.shown(pricing.latest)?.value
+        #expect(turnedOff.state(forThreadOf: pricing.latest) == .ready)
+
+        let slovenian = try mail.fixtureThread(SummaryFixtures.slovenianThread)
+        let reader = make(onOpen: true)
+        await reader.shown(slovenian.latest)?.value
+        #expect(reader.state(forThreadOf: slovenian.latest) == .ready)
+    }
+
     // MARK: The final review
 
     /// I1: a message the summary read goes to Trash, so a summary made now would leave it out.
@@ -438,6 +595,29 @@ struct SummaryControllerTests {
         counting.revision += 1
         #expect(controller.state(forThreadOf: waiting.latest) == .ready, "its text arrived")
         #expect(counting.materialReads == 2)
+    }
+}
+
+/// Apple's model while it is still getting ready: not ready until `makeReady()`.
+private actor ReadyLater: SummaryModel {
+    let inner: StandInSummaryModel
+    private var isReady = false
+
+    init(_ inner: StandInSummaryModel) {
+        self.inner = inner
+    }
+
+    func makeReady() { isReady = true }
+
+    func name() async -> String { await inner.name() }
+    func availability() async -> SummaryAvailability { isReady ? await inner.availability() : .notReady }
+    func supports(_ language: Locale.Language) async -> Bool { await inner.supports(language) }
+    func languages() async -> Set<Locale.Language> { await inner.languages() }
+    func contextSize() async throws(SummaryModelError) -> Int { try await inner.contextSize() }
+    func tokenCount(of request: SummaryRequest) async throws(SummaryModelError) -> Int { try await inner.tokenCount(of: request) }
+
+    func respond(to request: SummaryRequest, answerLimit: Int) async throws(SummaryModelError) -> SummaryParts {
+        try await inner.respond(to: request, answerLimit: answerLimit)
     }
 }
 

@@ -75,7 +75,8 @@ struct FermataApp: App {
             model.bodyReader = { id in try? store.body(of: id) }
             model.inlinePartsLoader = { id in await controller.inlineParts(of: id) }
             model.syncController = controller
-            // Summaries (spec section 15): Apple's on-device model, run only when asked.
+            // Summaries (spec section 15): Apple's on-device model, run when asked, or when a long
+            // thread opens if Settings › Summaries says so.
             model.startSummaries(device: .mac)
             Task { await controller.start() }
             return StoreFeed(store: store, model: model)

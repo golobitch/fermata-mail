@@ -193,17 +193,22 @@ import Observation
     // MARK: Summaries (spec section 15)
 
     /// Store mode: Apple's on-device model, reading the store and asking for texts not stored yet
-    /// through the loader the reading pane uses.
+    /// through the loader the reading pane uses. Opening a long thread summarises it as Settings ›
+    /// Summaries says.
     public func startSummaries(device: SummaryLines.Device) {
         guard let syncController else { return }
         let mail = StoreSummaryMail(syncController.summaries, requestBody: { [weak self] id in self?.requestBody(id) },
                                     revision: { [weak self] in self?.listRevision ?? 0 })
         let model = OnDeviceSummaryModel()
-        start(SummaryController(model: model, mail: mail, language: summaryLanguage, device: device), reading: model)
+        let preferences = preferences
+        start(SummaryController(model: model, mail: mail, language: summaryLanguage, summarisesOnOpen: { preferences.summariseOnOpen },
+                                device: device), reading: model)
     }
 
     /// `-fixtures`: the stand-in, scripted by `-summaryState`. With a state, its thread opens and
     /// "Summarise" is clicked, as the snapshot shows it; without one nothing runs until asked.
+    /// Opening a thread never summarises it here, whatever the setting, so each snapshot shows
+    /// the state it scripts.
     public func startFixtureSummaries(_ state: SummaryFixtureState?, device: SummaryLines.Device = .mac) {
         let model = state?.model() ?? StandInSummaryModel()
         start(SummaryController(model: model, mail: FixtureSummaryMail(self), language: summaryLanguage, device: device, now: { [weak self] in

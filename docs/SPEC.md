@@ -439,7 +439,9 @@ A summary of the open thread, or of one long email, written on the device by the
 
 **Where the model runs.** Apple's on-device model, through the Foundation Models framework. Nothing else: not Apple's Private Cloud Compute, not another provider, not a Fermata server. No mail leaves the device for a summary, and making one needs no network.
 
-**The control.** "Summarise", in the reading pane's toolbar on the Mac and beside the thread's title on touch. It shows when the thread holds more than 200 words that are not quoted text, and is absent otherwise. Summaries are made only when asked for. Fermata never makes one on its own and never runs the model in the background.
+**The control.** "Summarise", in the reading pane's toolbar on the Mac and beside the thread's title on touch. It shows when the thread holds more than 200 words that are not quoted text, and is absent otherwise.
+
+**Opening a thread.** With "Summarise when a thread opens" on, in Settings › Summaries, opening such a thread summarises it once it has been open for half a second, as "Summarise" would; a thread left before then is not summarised (owner, 2026-12-05). The setting is on unless turned off. It is a preference like the language: kept in UserDefaults, never in the store, and it does not sync. Opening never makes a summary where one is kept, shown or hidden. A summary the opening can't make is not announced: nothing shows, and "Summarise" stays and says why when pressed. If the model failed or does not handle the thread's language, opening the thread again does not try again until the thread changes; if the model was missing, turned off or not ready, the next opening asks it again. Opening adds nothing over a line "Summarise" gave. Otherwise summaries are made only when asked for. Fermata never runs the model for a thread that is not on screen, nor in the background. Until the iOS app has a settings screen of its own, it summarises only when asked.
 
 **What a summary is.** A card above the thread, as wide as the thread's header (owner, 2026-12-05), with up to three parts, each one or two plain sentences, and each left out when the thread gives nothing for it:
 
@@ -457,7 +459,7 @@ Under the parts, one fixed line: the summary was written by the model on this de
 
 **Language.** Fermata works out the thread's main language on the device. If the model does not handle it, Fermata declines and says so, whatever language summaries are set to; it does not guess. Otherwise the summary is written in the language chosen in Settings › Summaries, a pane of its own before Accounts. "Same as the thread", the default, writes it in the thread's language; any other entry writes it in that language. The list holds "Same as the thread", then one entry per language the model on the device handles, read from the system, never written into the code. A language is one entry however many regions the model lists for it. If the chosen language is no longer one the model handles, the summary is written in the thread's language. The choice is a preference, like the mail layout: kept in UserDefaults, never in the store, and it does not sync. Until the iOS app has a settings screen of its own, its summaries are in the thread's language. (The setting was added by the owner on 2026-12-04, after a German email was summarised in German.)
 
-**When a summary can't be made.** One line in place of the card, and nothing else:
+**When a summary can't be made.** After "Summarise", one line in place of the card, and nothing else (an opening shows nothing, as above):
 
 | Reason | Line |
 | --- | --- |
@@ -477,8 +479,8 @@ On an iPhone or iPad the line names that device. A reason the system gives that 
 
 **Shared by both apps.** The logic (what to send, splitting, combining, the reasons for declining, the cache) is shared. Tests run headless against a stand-in model; none needs Apple Intelligence. The same model wrapper is what the missing-attachment check (GitHub issue 4) may later ask for a second opinion. That check does not depend on it.
 
-**Exact values.** The control appears above 200 unquoted words. A summary has at most three parts of at most two sentences each. Each part is also kept within 300 characters (owner, 2026-12-04) by whole sentences: a second sentence that would pass 300 is left out, and only a first sentence longer than 300 is cut, at a word, with "…" (owner, 2026-12-05).
+**Exact values.** The control appears above 200 unquoted words. Opening summarises a thread once it has been open for half a second. A summary has at most three parts of at most two sentences each. Each part is also kept within 300 characters (owner, 2026-12-04) by whole sentences: a second sentence that would pass 300 is left out, and only a first sentence longer than 300 is cut, at a word, with "…" (owner, 2026-12-05).
 
-**Not included.** A summary shown without asking, in the message list or anywhere else. Summaries of attachments. Any model that is not on the device. Translation. Turning a summary into actions.
+**Not included.** A summary anywhere but above the open thread: not in the message list, not in a notification. Summaries of attachments. Any model that is not on the device. Translation. Turning a summary into actions.
 
 **First thing to prove.** The model is good enough. Before any screen is built, a debug command summarises a chosen thread from the local store and prints the result, and the owner judges it on ten real threads in English. If the summaries are not worth reading, the feature stops there.
