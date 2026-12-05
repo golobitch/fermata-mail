@@ -321,11 +321,11 @@ private nonisolated struct ProofMail: Sendable {
         case .store(let database):
             kind = .store(SummaryStore(database))
         case .fixtures(let fixtures):
-            let bodies = Dictionary(
-                (fixtures.bodies + SummaryFixtures.bodies).map { ($0.messageID, $0) }, uniquingKeysWith: { _, summary in summary })
+            // The fixture set holds the summary threads (SummaryFixtures) beside the mock's mail.
+            let bodies = Dictionary(uniqueKeysWithValues: fixtures.bodies.map { ($0.messageID, $0) })
             kind = .fixtures(
-                threads: (fixtures.threads + SummaryFixtures.threads).sorted { $0.lastMessageAt > $1.lastMessageAt },
-                messages: fixtures.messages + SummaryFixtures.messages, bodies: bodies,
+                threads: fixtures.threads.sorted { $0.lastMessageAt > $1.lastMessageAt },
+                messages: fixtures.messages, bodies: bodies,
                 mailboxes: fixtures.mailboxes, accounts: fixtures.accounts)
         }
     }

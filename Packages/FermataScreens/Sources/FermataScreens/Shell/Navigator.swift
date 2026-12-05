@@ -20,7 +20,8 @@ public nonisolated enum Screen: Hashable, Sendable {
     public var mode: AppMode { self == .calendar ? .calendar : .mail }
 }
 
-public nonisolated enum SettingsPane: Hashable, Sendable { case appearance, compose, accounts, agents, shortcuts }
+/// The Settings scene's panes, in the sidebar's order. Summaries comes before Accounts (spec section 15).
+public nonisolated enum SettingsPane: Hashable, Sendable { case appearance, compose, summaries, accounts, agents, shortcuts }
 
 /// Every link in the mock's prototype (plan, task 0.3, link table).
 public nonisolated enum ShellLink: Hashable, Sendable {
@@ -145,6 +146,9 @@ public nonisolated enum WindowEffect: Equatable, Sendable { case openCompose, op
             return .openSettings
         case "compose-settings":
             settingsPane = .compose
+            return .openSettings
+        case "summaries-settings":
+            settingsPane = .summaries
             return .openSettings
         case "accounts":
             settingsPane = .accounts

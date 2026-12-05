@@ -13,17 +13,20 @@ struct SummaryFixturesTests {
     }
 
     private func text(of thread: UUID) -> SummaryText {
-        let messages = (fixtures.messages + SummaryFixtures.messages).filter { $0.threadID == thread }
-        let bodies = Dictionary((fixtures.bodies + SummaryFixtures.bodies).map { ($0.messageID, $0) }, uniquingKeysWith: { _, summary in summary })
+        let messages = fixtures.messages.filter { $0.threadID == thread }
+        let bodies = Dictionary(uniqueKeysWithValues: fixtures.bodies.map { ($0.messageID, $0) })
         return SummaryText.make(thread: messages, bodies: bodies, mailboxes: fixtures.mailboxes, reader: EmailAddress(name: nil, address: "you@work.example"))
     }
 
     @Test func noIDIsTakenTwice() {
-        let messageIDs = (fixtures.messages + SummaryFixtures.messages).map(\.id)
+        // The fixture set holds the summary mail beside the mock's.
+        let messageIDs = fixtures.messages.map(\.id)
         #expect(Set(messageIDs).count == messageIDs.count)
-        let bodyIDs = (fixtures.bodies + SummaryFixtures.bodies).map(\.id)
+        let bodyIDs = fixtures.bodies.map(\.id)
         #expect(Set(bodyIDs).count == bodyIDs.count)
-        let threadIDs = (fixtures.threads + SummaryFixtures.threads).map(\.id)
+        let bodyMessages = fixtures.bodies.map(\.messageID)
+        #expect(Set(bodyMessages).count == bodyMessages.count, "one body per message")
+        let threadIDs = fixtures.threads.map(\.id)
         #expect(Set(threadIDs).count == threadIDs.count)
     }
 

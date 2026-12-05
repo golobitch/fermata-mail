@@ -24,7 +24,7 @@ No new package.
 
 **Spec:** [`docs/SPEC.md`](../SPEC.md) section 15, with sections 3, 5 and 8. Layout: `design/mock/MainSummary.dc.html` (its `view` prop holds the other states). The touch mocks are for the iOS app and are out of scope here. GitHub issue 8.
 
-**Status:** approved at gate 1, 2026-12-04 ("Approve as is"). S0 to S4 done; waiting at gate 2 for the owner's ten real threads (Task S4, step 7). During gate 2 the owner asked for a summary language setting: S4b. S5 starts only after gate 2 passes.
+**Status:** approved at gate 1, 2026-12-04 ("Approve as is"). S0 to S4b done. During gate 2 the owner asked for a summary language setting: S4b. Gate 2 passed on 2026-12-04 (owner: "gate 2 passed, start S5").
 - On 2026-12-04 the owner asked for S0 to S4b to go into `main` ("all good. merge to main, commit and push"), merged with the send delay already there. S5 to S8 continue on `feat/summaries`.
 - Branch `feat/summaries` (worktree `.claude/worktrees/summaries`) first started from `main` at 9f1c45f, the owner's spec and mock change, committed on `main` first, as asked.
 - Dark mode was merged into `main` (594c748) after this plan was written. Before S0, with nothing yet committed here, the branch was fast-forwarded to 594c748, so it is built on the palette and on `openReadOnly(at:)` as they are on `main`.
@@ -140,7 +140,7 @@ Section 15 caps the answer ("its length is capped") and gives two exact values: 
 
 **Recommendation:**
 - each part is cut after its second sentence (by NaturalLanguage's sentence boundaries, in the thread's language);
-- each part is also capped at 300 characters, cut at a word with "…";
+- each part is also capped at 300 characters, cut at a word with "…". Since gate 2 the cap keeps whole sentences: a second sentence that would pass it is left out, and only a first sentence longer than 300 is cut (owner, 2026-12-05: the spec follows the code);
 - 300 is about two long sentences. It keeps the card the mock's height, and it limits what a hostile email could put on screen;
 - S0 adds the value to section 15's "Exact values".
 
@@ -262,12 +262,14 @@ Open to change at review.
    It is not listed in `fermataOnlyTables`, has no `modified_at`, and doesn't sync.
 
    **When it is dropped.** Triggers drop the row:
-   - when a message is inserted into the thread (section 15);
+   - when a message the summary would read joins the thread (section 15). A draft, or a message only in Trash or Junk, is not read, so it leaves the row (final review I2);
    - when a message it covers is deleted or moves to another thread. Otherwise a deleted message's words would live on in the summary; section 15 is silent on deletion.
+
+   A kept summary is shown only while a summary made now would cover the same messages: not once a message it covered has moved to Trash or Junk, nor once a text that was missing when it was made has arrived. "Summarise" replaces it (final review I1).
 
    A resync that rewrites a mailbox drops summaries the same way, which costs nothing.
 
-   **A thread that changes during a run.** `keep` writes only if the thread's messages are still the ones the summary started from, checked in the same transaction (RF-S-3).
+   **A thread that changes during a run.** `keep` writes only if the messages a summary reads are still the ones it started from, checked in the same transaction (RF-S-3).
 10. **On the pane.**
     - **The control** is a bordered button, "Summarise" or "Hide summary", with the lines icon (`text.alignleft`). It sits right after the toolbar's spacer, before Reply, as in the mock. It shows in Split and in List only's opened message alike. It is absent at 200 unquoted words or fewer.
     - **The Message menu** gains "Summarise" / "Hide Summary", with no default shortcut, so the keyboard reaches it.
@@ -456,7 +458,7 @@ public struct SummaryParts: Sendable, Equatable, Codable {
 }
 ```
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
 
   `OnDeviceSummaryModelTests`. The wrapper's mapping functions are pure, and the SDK's error and availability types have public initialisers, so these run without Apple Intelligence:
   - `availabilityMaps`: available → `.available`, `deviceNotEligible` → `.noModel`, `appleIntelligenceNotEnabled` → `.turnedOff`, `modelNotReady` → `.notReady`;
@@ -468,12 +470,12 @@ public struct SummaryParts: Sendable, Equatable, Codable {
   `StandInSummaryModelTests`:
   - `scriptsEachOutcome`;
   - `countsTokensByWords`: the stand-in's count is 1 per word plus a fixed overhead per request, so plan tests can predict it.
-- [ ] **Step 2: Run them.** Expected: compile errors, then FAIL.
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run them.** Expected: compile errors, then FAIL.
+- [x] **Step 3: Implement.**
   - The wrapper builds `SystemLanguageModel(useCase: .general, guardrails: .default)` (Q7) and a new `LanguageModelSession(model:tools: [], instructions:)` per request.
   - It generates a `@Generable` type with three optional strings, or the notes, with `maximumResponseTokens` set to the answer limit.
   - Availability, context size, languages and token counts are read from `SystemLanguageModel` at each call.
-- [ ] **Step 4: Extend `scripts/check.sh`** ("boundaries"). It fails if:
+- [x] **Step 4: Extend `scripts/check.sh`** ("boundaries"). It fails if:
   - any file other than `OnDeviceSummaryModel.swift` imports `FoundationModels`;
   - `PrivateCloudComputeLanguageModel` appears under `App/` or `Packages/`;
   - a type conforms to `Tool`;
@@ -481,8 +483,8 @@ public struct SummaryParts: Sendable, Equatable, Codable {
   - `FermataCore/Summaries` uses `URLSession` or imports `Network`.
 
   Prove the check with a temporary file of each kind, then remove it.
-- [ ] **Step 5: Run `scripts/check.sh`.** Expected: exit 0, including the iOS builds of `FermataCore` and `FermataScreens`.
-- [ ] **Step 6: Commit.**
+- [x] **Step 5: Run `scripts/check.sh`.** Expected: exit 0, including the iOS builds of `FermataCore` and `FermataScreens`.
+- [x] **Step 6: Commit.**
   1. `git commit -m "feat(core): add the summary model seam and its stand-in"`
   2. `git commit -m "feat(screens): summarise with the on-device model only"` (the wrapper, the check, and the constraint in `PLAN.md` and `CLAUDE.md`)
 
@@ -506,7 +508,7 @@ public enum SummaryLanguage {
 }
 ```
 
-- [ ] **Step 1: Write the failing tests.** All fixtures are invented, one file per case.
+- [x] **Step 1: Write the failing tests.** All fixtures are invented, one file per case.
 
   `SummaryTextTests`:
   - **RF-S-2:**
@@ -539,10 +541,10 @@ public enum SummaryLanguage {
   - `instructionsNameReaderLanguageAndRules`;
   - `messagesAreMarkedWithSenderAndDate`;
   - `instructionsSayMailIsData`.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement** to calls 3 to 6.
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit.** `git commit -m "feat(core): prepare a thread's text for a summary"`
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement** to calls 3 to 6.
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit.** `git commit -m "feat(core): prepare a thread's text for a summary"`
 
 ## Task S3: Splitting, combining, declining and cleaning
 
@@ -566,7 +568,7 @@ public enum SummaryDecline: Sendable, Equatable {
 }
 ```
 
-- [ ] **Step 1: Write the failing tests** (with the stand-in).
+- [x] **Step 1: Write the failing tests** (with the stand-in).
 
   `SummaryPlanTests`:
   - `fittingThreadIsOneRequest`;
@@ -595,10 +597,10 @@ public enum SummaryDecline: Sendable, Equatable {
   - `twoSentencesKept`;
   - `capAt300CharactersOnAWord` (Q8);
   - `emptyPartsLeftOut`.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement** to calls 7 and 8.
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit.** `git commit -m "feat(core): summarise a thread in parts and combine them"`
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement** to calls 7 and 8.
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit.** `git commit -m "feat(core): summarise a thread in parts and combine them"`
 
 ## Task S4: The proof
 
@@ -613,7 +615,7 @@ Section 15: "Before any screen is built, a debug command summarises a chosen thr
   - `scripts/summarise.sh`.
 - Modify: `FermataApp.swift`. The proof runs first, before anything opens or migrates the store.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `SummaryProofTests`, on an in-memory store and the stand-in:
     - `listShowsRecentThreadsOverTheThreshold`;
     - `listMatchesWords`;
@@ -621,14 +623,14 @@ Section 15: "Before any screen is built, a debug command summarises a chosen thr
     - `showInputPrintsWhatWasSent`;
     - `refusalReasonIsPrinted`;
     - `unknownIDSaysSo`.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement** to call 13. `-summarise` exists only in Debug builds.
-- [ ] **Step 4: Run it on the fixtures with the real model.** `scripts/summarise.sh --fixtures list`, then each invented thread: the Pricing thread, the long report, the Slovenian thread, the hostile email.
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement** to call 13. `-summarise` exists only in Debug builds.
+- [x] **Step 4: Run it on the fixtures with the real model.** `scripts/summarise.sh --fixtures list`, then each invented thread: the Pricing thread, the long report, the Slovenian thread, the hostile email.
   - This uses this Mac's real model on invented mail only.
   - I put the output in my report to you: the real model's summaries, the Slovenian decline, and what the real model wrote for the hostile email.
-- [ ] **Step 5: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 6: Commit.** `git commit -m "chore(app): add the summary proof command"`
-- [ ] **Step 7: Owner, gate 2.**
+- [x] **Step 5: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 6: Commit.** `git commit -m "chore(app): add the summary proof command"`
+- [x] **Step 7: Owner, gate 2.**
   - With Fermata quit, run `scripts/summarise.sh list`. Then run `scripts/summarise.sh <id>` for ten real English threads, at least one of them long. Add `--show-input` when a summary looks wrong, to see what the model was given.
   - Judge them: are they worth reading? Are the three parts right? Does the quote removal leave the right text?
   - If one is wrong, tell me which kind of mail and what was wrong. I add an invented fixture for that case and fix it.
@@ -702,6 +704,7 @@ public struct ThreadSummary: Sendable, Equatable {
     public let threadID: MailThread.ID
     public let messageIDs: [Message.ID]
     public var parts: SummaryParts
+    public let language: Locale.Language   // S4b
     public var isHidden: Bool
     public let madeAt: Date
 }
@@ -713,7 +716,7 @@ extension SummaryStore {
 }
 ```
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `StoreMigrationTests`:
     - the table exists with a UUID key;
     - `summaryCacheIsNotFermataOnly`: not in `fermataOnlyTables`, no `modified_at`.
@@ -727,10 +730,10 @@ extension SummaryStore {
     - **RF-S-3** `messageArrivingMidRunIsNotKept`;
     - `hiddenIsKept`;
     - `searchIndexUnchanged`: `message_search` is identical before and after keeping.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement** to call 9: one migration, with the table, the triggers and nothing else.
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit.** `git commit -m "feat(store): keep a thread's summary until the thread changes"`. If you choose the split in Q9, this commit goes first, alone, for you to merge to `main`.
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement** to call 9: one migration, with the table, the triggers and nothing else.
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit.** `git commit -m "feat(store): keep a thread's summary until the thread changes"`. If you choose the split in Q9, this commit goes first, alone, for you to merge to `main`.
 
 ## Task S6: The logic behind the screen
 
@@ -754,15 +757,17 @@ public struct SummaryCard: Equatable {
     public struct Row: Equatable { public let label: String; public let text: String }
 }
 @Observable public final class SummaryController {
-    public init(model: any SummaryModel, store: SummaryStore?, device: String, now: @escaping () -> Date)
+    // Built (S6 rulings): the mail through `SummaryMail` (the store, or `-fixtures`' mail), the device as `SummaryLines.Device`.
+    public init(model: any SummaryModel, mail: any SummaryMail, language: SummaryLanguageSetting?, device: SummaryLines.Device,
+                now: @escaping () -> Date, timeZone: TimeZone)
     public func state(forThreadOf message: Message.ID) -> SummaryCardState
-    public func summarise(threadOf message: Message.ID)
+    @discardableResult public func summarise(threadOf message: Message.ID) -> Task<Void, Never>?   // the run, for tests
     public func hide(threadOf message: Message.ID)
     public func shown(_ message: Message.ID?)       // the reading pane reports what it shows; anything else cancels a run
 }
 ```
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
 
   `SummaryCardModelTests`:
   - every line word for word, Mac and iPhone;
@@ -788,57 +793,58 @@ public struct SummaryCard: Equatable {
 
   `SummaryNetworkTests`, **RF-S-7**:
   - `summaryMakesNoNetworkRequest`: a `URLProtocol` subclass, registered for the test, records every request. A full summary runs through the controller, store and stand-in. Expected: none recorded.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement.**
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement.**
   - `-fixtures` builds the controller with the stand-in, set by `-summaryState`.
   - Store mode builds it with `OnDeviceSummaryModel`, the `SummaryStore`, and the existing body loader.
-- [ ] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 5: Commit.** `git commit -m "feat(screens): summarise the open thread on request"`
+- [x] **Step 4: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 5: Commit.** `git commit -m "feat(screens): summarise the open thread on request"`
 
 ## Task S7: The Mac screens
 
 **Files:** `App/Fermata/Mail/SummaryCard.swift`, `ReadingPane.swift`, `Shell/KeyboardMap.swift`, `FermataApp.swift`; `FermataFixtures` (`mail.json`, as in call 14); `App/FermataTests/SummaryCardTests.swift`.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
   - `FixtureSetTests`: the counts still hold, and the Pricing thread has 6 messages.
   - `SummaryCardTests`: the card hosted in an `NSHostingView` with the hostile answer has no element with a link role in its accessibility tree, and its text is the literal text.
 
     If the accessibility tree can't be read headless, the `injection` snapshot is the check, and I tell you so.
-- [ ] **Step 2: Run them.** Expected: FAIL.
-- [ ] **Step 3: Implement** to calls 10 to 12, from the mock's measures:
+- [x] **Step 2: Run them.** Expected: FAIL.
+- [x] **Step 3: Implement** to calls 10 to 12, from the mock's measures:
   - the control, after the spacer;
   - the card between the subject and the sender row;
   - the working line and the one-line states in the card's place;
   - the Message menu item.
-- [ ] **Step 4: Look at it.** `-fixtures -summaryState <state> -snapshot summary-<state>` for each state. Set each beside `MainSummary.dc.html` at 1440 × 940 and fix what differs.
-- [ ] **Step 5: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 6: Commit.**
+- [x] **Step 4: Look at it.** `-fixtures -summaryState <state> -snapshot summary-<state>` for each state. Set each beside `MainSummary.dc.html` at 1440 × 940 and fix what differs.
+- [x] **Step 5: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 6: Commit.**
   1. `git commit -m "test(fixtures): add the summary threads"`
   2. `git commit -m "feat(mail): add Summarise and the summary card"`
 
 ## Task S8: The snapshot set, and the final check
 
-- [ ] **Step 1: Take the set** from `-fixtures`:
+- [x] **Step 1: Take the set** from `-fixtures`:
   - `summary`, the thread with its card;
   - each state where a summary can't be made: `noModel`, `turnedOff` (if Q2 is approved), `notReady`, `language` and `failed`;
   - `working` and `ready`;
   - `injection`.
 
   All in Split, plus `summary` in List only's opened message.
-- [ ] **Step 2: Send them to you** with the mock beside each.
-- [ ] **Step 3: Run `scripts/check.sh`.** Expected: exit 0.
-- [ ] **Step 4: Fill in "Done-when result"** below, and the list of what I couldn't verify.
+- [x] **Step 2: Send them to you** with the mock beside each.
+- [x] **Step 3: Run `scripts/check.sh`.** Expected: exit 0.
+- [x] **Step 4: Fill in "Done-when result"** below, and the list of what I couldn't verify.
 
 ## Done-when check
 
-- [ ] `scripts/check.sh` passes.
-- [ ] Snapshots from `-fixtures` for you to compare with the mock: the thread with its summary, and each state where a summary can't be made.
+- [x] `scripts/check.sh` passes.
+- [x] Snapshots from `-fixtures` for you to compare with the mock: the thread with its summary, and each state where a summary can't be made.
 - [ ] **Owner, live:** a long thread is summarised with Wi-Fi off.
 - [ ] **Owner, live:** a thread longer than one request gives one summary. `scripts/summarise.sh list` prints each thread's tokens and this Mac's budget per request, to find one; with 8,192 tokens, it will be a long thread. The card is checked in the app.
-- [ ] **Owner, live:** a Slovenian thread is declined with "This thread is in Slovenian, which the model on this Mac cannot summarise yet."
+- [ ] **Owner, live:** a Slovenian thread shows nothing when it opens, and "Summarise" declines it with "This thread is in Slovenian, which the model on this Mac cannot summarise yet."
 - [ ] **Owner, live:** with English chosen in Settings › Summaries, a German thread is summarised in English, and a Slovenian thread is still declined.
 - [ ] **Owner, live:** the summary survives a relaunch. It is dropped when a new message arrives: reply to the thread from your phone, and the card is gone once it syncs.
-- [ ] I tell you plainly what I could not verify.
+- [ ] **Owner, live:** with "Summarise when a thread opens" on, a long thread is summarised half a second after it opens, and arrowing down the list summarises only the thread you stop on. Turned off, nothing runs until "Summarise". The card is as wide as the thread's header.
+- [x] I tell you plainly what I could not verify.
 
 **What I already know I can't verify myself:**
 - **Whether the summaries are worth reading on your mail.** You judge that at gate 2. I see only invented threads, and I don't run the proof on your store.
@@ -847,6 +853,21 @@ public struct SummaryCard: Equatable {
 - **A Mac with 4,096 tokens (M1, M2).** This Mac reports 8,192. Splitting is tested with the stand-in at small budgets, and seen on the real model only with `--budget`.
 - **What the real model does with a hostile email.** S4 shows you one run on the invented email. The guarantee doesn't rest on the model: it has no tools, and its words are plain, capped text.
 - **iOS.** The shared code builds for iOS in `scripts/check.sh`, but no iOS screen exists yet.
+
+**Done-when result** (2026-12-05, S8):
+- `scripts/check.sh`: exit 0, FermataCore 183, FermataSync 221, FermataScreens 401, FermataAgent 4, the app 163; the colour check and the four iOS builds passed.
+- **Snapshots.** `scripts/snapshots.sh` now takes the summary screens with the rest: `summary-<state>` for each of the nine states in Split, `summary-summary-list` (the card in List only's opened message) and `settings-summaries`. The set, light and dark, went to the owner. The mock renders only in its design canvas, so each was set against its markup at 1440 × 940:
+  - the control after the spacer, 6 pt before Reply, 28 high, `field` while the card shows;
+  - the card 16 pt from the subject, a 112 pt label column with 12 pt between, 16 and 14 pt insets;
+  - the card's width is the pane's in Split (565 pt, under the 664 maximum), and 664 in List only;
+  - each line in the card's place with 10 and 16 pt insets.
+- **The owner's live checks are open:** Wi-Fi off; a thread longer than one request; a Slovenian thread declined; English chosen, with a German thread and a Slovenian one; the summary across a relaunch, and dropped on a new message.
+- **What I could not verify, beyond the list above:**
+  - **That nothing in the card is a link, from a test.** SwiftUI builds no accessibility tree in a headless test. The card draws every part with `Text(verbatim:)`, `SummaryFixtureStateTests` checks the hostile card holds the link as literal characters, and the `summary-injection` snapshot shows it as plain text.
+  - **The Message menu's item on screen.** Its logic is tested (`controlFollowsTheState`, `controlActsOnTheThread`), but `-snapshot` captures windows, not menus.
+  - **The card made by Apple's model in the app.** The snapshots use the stand-in; the real model's card shows only in the owner's live checks.
+  - **Store mode in the app.** The control on a stored thread, and texts fetched before a run, are tested headless with an on-disk store and the stand-in, not run in the app on the owner's store.
+  - **VoiceOver** reading the card and the lines.
 
 ## Execution notes
 
@@ -865,3 +886,31 @@ public struct SummaryCard: Equatable {
 - **2026-12-04, S4b: the summary language** (owner, during gate 2: a German email was summarised in German).
   - The spec and this plan record the owner's answers (6b29315); the summariser and the proof's `--language` followed (2018bd0). `scripts/check.sh`: exit 0, FermataCore 165, FermataScreens 280.
   - With this Mac's model: the Pricing thread with `--language de` came back in German; the Slovenian thread with `--language en` was still declined before any request. A German sample asked for in English came back in English in 4 of 4 direct runs, with the usual slips: "Nina is asked" where it means you, and once "prize page".
+- **2026-12-04, gate 2 passed** (owner: "gate 2 passed, start S5"). S5 starts.
+- **2026-12-04, S5: the cache** (`feat(store): keep a thread's summary until the thread changes`). `scripts/check.sh`: exit 0, FermataCore 182, FermataSync 221, FermataScreens 360, FermataAgent 4, the app 162.
+  - Call 9's three triggers, plus a fourth found while writing the tests: a message the summary left out (a draft, or one only in Trash or Junk) that gains a copy in another mailbox drops it. A reply drafted in another app and then sent becomes the sent message in the same row, and a message taken out of Trash comes back the same way. Neither adds a row, so without it the thread would gain a message and keep its old summary.
+  - A reply drafted in Fermata joins the thread once its draft is saved to the server, so the summary goes when you start the reply, not when you send it (call 9: a message inserted into the thread).
+  - The language is stored as `Locale.Language`'s own JSON: an identifier string reads back with an inferred script ("de" as "de-Latn"), which isn't equal.
+- **2026-12-05, S6: the logic behind the screen** (`feat(screens): summarise the open thread on request`). `scripts/check.sh`: exit 0, FermataCore 183, FermataSync 221, FermataScreens 397, FermataAgent 4, the app 163.
+  - The controller reads through `SummaryMail`: the store in store mode, and with `-fixtures`, which opens no database, the app model's mail with summaries kept in memory. Store mode starts it with Apple's model; `-fixtures` with the stand-in, scripted by `-summaryState`, whose card shows once S7 adds the summary threads to the fixture set.
+  - Texts not stored yet are asked for through the reading pane's loader, then waited for up to 10 seconds (Fermata's own number). Offline, that is up to 10 seconds of "Summarising…" before the model runs on what is stored.
+  - Leaving for a message of another thread, or for none, stops a run; another message of the same thread shows the same card, so the run goes on.
+  - Settings › Summaries' list and choice are in `SummaryLanguageSetting`; the choice is kept in UserDefaults under `summaries.language`.
+  - Replies and forwards are built in the app target, so their test is `App/FermataTests/SummaryReplyTests.swift`.
+- **2026-12-05, S7: the Mac screens** (`test(fixtures): add the summary threads`, `feat(mail): add Summarise and the summary card`). `scripts/check.sh`: exit 0, FermataCore 183, FermataSync 221, FermataScreens 401, FermataAgent 4, the app 163.
+  - The summary threads join the fixture set from `SummaryFixtures.swift`, not `mail.json`: `FixtureSet.load()` adds them, so `-fixtures`, the proof's `--fixtures` and the tests read the same mail. Your messages are in Sent and the rest are archived, so the inbox keeps the mock's eight rows.
+  - SwiftUI builds no accessibility tree in a headless test (`NSHostingView` gave none, with the window shown too), so `SummaryCardTests` was not kept. The `summary-injection` snapshot is the check that nothing in the card is a link; `SummaryFixtureStateTests` checks that the card it shows holds the link as literal characters.
+  - The control and the Message menu's item take their title, pressed look and whether they are on from `SummaryController.control(forThreadOf:)`. While a summary is being made the control is off, since asking again does nothing.
+  - Settings › Summaries has no mock; it takes ComposeSettings' measures. `-screen summaries-settings` opens it.
+- **2026-12-05, S8: the snapshot set** (`test(snapshots): add the summary screens`). `scripts/check.sh`: exit 0, FermataCore 183, FermataSync 221, FermataScreens 401, FermataAgent 4, the app 163; the colour check and the four iOS builds passed.
+  - `-summaryState` now opens the thread's message, so List only shows it in place of the list; Split shows it in the pane as before.
+- **2026-12-05, the final review's fixes.** A fresh reviewer read the whole branch (261bf4a..800fd27): no Critical findings, four Important, twelve Minor. Each Important was fixed test-first. `scripts/check.sh`: exit 0, FermataCore 187, FermataSync 221, FermataScreens 406, FermataAgent 4, the app 163; the colour check and the four iOS builds passed.
+  - **I1.** A kept summary shows only while a summary made now would cover the same messages. Moving a message it covered to Trash or Junk no longer leaves its words on screen. A summary made while a text was missing goes once the text arrives, so "Summarise" can make a whole one (the reviewer's M1).
+  - **I2.** A draft no longer drops the summary, nor discards a run it lands in. The migration `summary-cache-reads` removes the message-insert trigger: the mailbox trigger already drops the summary for any message a summary would read. `keep` compares the messages a summary reads (`SummaryText.reads`). The S5 note above, that the summary goes when you start a reply, no longer holds.
+  - **I3.** "Summarise" runs only for the thread the reading pane shows, and the Message menu acts on that message, not on the selection: in List only's list it is off.
+  - **I4.** The card's prepared text is cached on the thread's own reading key (its messages, their mailboxes and their stored-text IDs), not on the app's list revision, so a change elsewhere in the store no longer re-reads the open thread. Left as it was: Summarise's wait for texts still re-reads the thread every 0.1 s.
+- **2026-12-05, after the review: summarising on opening, and the card's width (the owner).** `scripts/check.sh`: exit 0, FermataCore 187, FermataSync 221, FermataScreens 420, FermataAgent 4, the app 163; the colour check and the four iOS builds passed.
+  - The owner asked for a summary whenever a thread opens. Asked, they chose a setting, on by default ("Summarise when a thread opens", Settings › Summaries), and a quiet failure: nothing shows, and "Summarise" says why. Spec section 15 records both, in place of "Summaries are made only when asked for".
+  - A thread is summarised once it has been open for half a second (`SummaryController.openingSettle`), so arrowing down the list summarises only where you stop. Opening never runs over a kept summary, shown or hidden, nor over a line "Summarise" gave. A failure or a language the model doesn't handle is not tried again by opening until the thread changes; a model that is off or not ready is asked again at the next opening.
+  - Fixture mode never summarises on opening, so each snapshot shows the state `-summaryState` scripts.
+  - The card and its one-line states are as wide as the thread's header, in place of the mock's 664 pt. Seen in a dark snapshot of `summary-summary`.

@@ -48,6 +48,9 @@ struct FermataApp: App {
         if !options.usesFixtures {
             _feed = State(initialValue: Self.openStore(for: model))
             _dayClock = State(initialValue: DayClock { [weak model] date in model?.now = date })
+        } else {
+            // Summaries (spec section 15): the stand-in model, as `-summaryState` scripts it.
+            model.startFixtureSummaries(options.summaryState)
         }
         appDelegate.connect(model)
         #if DEBUG
@@ -72,6 +75,9 @@ struct FermataApp: App {
             model.bodyReader = { id in try? store.body(of: id) }
             model.inlinePartsLoader = { id in await controller.inlineParts(of: id) }
             model.syncController = controller
+            // Summaries (spec section 15): Apple's on-device model, run when asked, or when a long
+            // thread opens if Settings › Summaries says so.
+            model.startSummaries(device: .mac)
             Task { await controller.start() }
             return StoreFeed(store: store, model: model)
         } catch {

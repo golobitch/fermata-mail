@@ -28,6 +28,9 @@ esac
 # email, selected in mail-split, has the invite card. mail-original shows the plain email in its
 # original colours (-showOriginal), and mail-original-plain Ana's plain text so; in light, nothing
 # is darkened, so they show as mail-darkened and mail-split.
+# The summary-<state> screens open a summary thread with the stand-in model scripted by
+# -summaryState (MainSummary.dc.html, spec section 15): the card, each line in its place, the
+# hostile email's card, and the card in List only's opened message (summary-summary-list).
 SCREENS=(
   "mail-split|-screen mail -mailLayout split"
   "mail-list|-screen mail -mailLayout list"
@@ -44,6 +47,17 @@ SCREENS=(
   "agents|-screen agents -mailLayout split"
   "subscriptions|-screen subscriptions -mailLayout split"
   "approvals|-screen approvals -mailLayout split"
+  "summary-summary|-screen mail -mailLayout split -summaryState summary"
+  "summary-summary-list|-screen mail -mailLayout list -summaryState summary"
+  "summary-ready|-screen mail -mailLayout split -summaryState ready"
+  "summary-working|-screen mail -mailLayout split -summaryState working"
+  "summary-noModel|-screen mail -mailLayout split -summaryState noModel"
+  "summary-turnedOff|-screen mail -mailLayout split -summaryState turnedOff"
+  "summary-notReady|-screen mail -mailLayout split -summaryState notReady"
+  "summary-language|-screen mail -mailLayout split -summaryState language"
+  "summary-failed|-screen mail -mailLayout split -summaryState failed"
+  "summary-injection|-screen mail -mailLayout split -summaryState injection"
+  "settings-summaries|-screen summaries-settings -mailLayout split"
 )
 
 DERIVED=${DERIVED:-build/DerivedData}

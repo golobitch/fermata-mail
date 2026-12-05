@@ -70,6 +70,49 @@ struct ListOnlyTests {
         #expect(model.navigator.selectedMessageID == selected)
     }
 
+    /// The owner, 2026-12-05: a row highlighted with a click, then scrolled away from, pulled the
+    /// list back to it whenever the list was rebuilt (the clock's tick, a sync). The list stays
+    /// where it was scrolled, and the row stays highlighted.
+    @Test func scrollingAwayFromAHighlightedRowStaysWhenTheListChanges() async throws {
+        let model = try fixtureModel(syntheticMessageCount: 300)
+        model.mailLayout = .list
+        let host = hosted(MailScreen().environment(model))
+        let list = try messageList(in: host)
+        let table = try #require(list.documentView as? NSTableView)
+        let row = try #require(messageRows(in: table).first)
+        table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        try await settle(host)
+
+        list.contentView.scroll(to: NSPoint(x: 0, y: 2_000))
+        list.reflectScrolledClipView(list.contentView)
+        let scrolled = list.contentView.bounds.origin
+        model.now = model.now.addingTimeInterval(60)
+        try await settle(host)
+
+        #expect(list.contentView.bounds.origin == scrolled)
+        #expect(table.selectedRowIndexes == IndexSet(integer: row))
+    }
+
+    /// A selection made elsewhere (the keyboard, the Today rail) still brings its row into view.
+    @Test func aSelectionMadeElsewhereScrollsItsRowIntoView() async throws {
+        let model = try fixtureModel(syntheticMessageCount: 300)
+        model.mailLayout = .list
+        let host = hosted(MailScreen().environment(model))
+        let list = try messageList(in: host)
+        let table = try #require(list.documentView as? NSTableView)
+        let far = try #require(messageRows(in: table).last)
+        #expect(!table.rows(in: list.contentView.bounds).contains(far))
+
+        guard case .message(let item) = MessageListModel.rows(.allInboxes, filter: .all, model: model)[far] else {
+            Issue.record("the last message row holds no message")
+            return
+        }
+        model.navigator.selectedMessageID = item.id
+        try await settle(host)
+        #expect(table.selectedRowIndexes == IndexSet(integer: far))
+        #expect(table.rows(in: list.contentView.bounds).contains(far))
+    }
+
     /// Double-click and Return open a message row, and only in List only.
     @Test func openingFromTheListNeedsListOnlyAndAMessageRow() throws {
         let model = try fixtureModel()

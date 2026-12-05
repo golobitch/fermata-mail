@@ -81,6 +81,10 @@ import Observation
     /// The Mail layout and any later preferences (spec section 9). In memory unless the app
     /// passes a store, so tests never touch the real defaults.
     public let preferences: AppPreferences
+    /// Settings › Summaries: the language summaries are written in (spec section 15).
+    public let summaryLanguage: SummaryLanguageSetting
+    /// "Summarise" and the card (spec section 15); nil until the app starts summaries.
+    public private(set) var summaries: SummaryController?
 
     /// The Mail layout (spec section 6). Changing it closes an open message, so the new layout
     /// starts at its list with the selection kept; Split keeps only the first of several.
@@ -118,6 +122,7 @@ import Observation
     /// `now` replaces the fixture set's instant in store mode, where mail is real.
     public init(fixtures: FixtureSet, syntheticMessageCount: Int = 0, now: Date? = nil, preferences: AppPreferences? = nil) {
         self.preferences = preferences ?? AppPreferences(store: MemoryPreferenceStore())
+        summaryLanguage = SummaryLanguageSetting(preferences: self.preferences)
         var calendar = Calendar(identifier: .gregorian)
         calendar.firstWeekday = 2
         calendar.timeZone = fixtures.timeZone
@@ -183,6 +188,44 @@ import Observation
         let effect = navigator.applyLaunch(screen: name)
         if navigator.isOutboxOpen { navigator.selectedSendID = sendDesk.sends.first?.id }
         return effect
+    }
+
+    // MARK: Summaries (spec section 15)
+
+    /// Store mode: Apple's on-device model, reading the store and asking for texts not stored yet
+    /// through the loader the reading pane uses. Opening a long thread summarises it as Settings ›
+    /// Summaries says.
+    public func startSummaries(device: SummaryLines.Device) {
+        guard let syncController else { return }
+        let mail = StoreSummaryMail(syncController.summaries, requestBody: { [weak self] id in self?.requestBody(id) },
+                                    revision: { [weak self] in self?.listRevision ?? 0 })
+        let model = OnDeviceSummaryModel()
+        let preferences = preferences
+        start(SummaryController(model: model, mail: mail, language: summaryLanguage, summarisesOnOpen: { preferences.summariseOnOpen },
+                                device: device), reading: model)
+    }
+
+    /// `-fixtures`: the stand-in, scripted by `-summaryState`. With a state, its thread opens and
+    /// "Summarise" is clicked, as the snapshot shows it; without one nothing runs until asked.
+    /// Opening a thread never summarises it here, whatever the setting, so each snapshot shows
+    /// the state it scripts.
+    public func startFixtureSummaries(_ state: SummaryFixtureState?, device: SummaryLines.Device = .mac) {
+        let model = state?.model() ?? StandInSummaryModel()
+        start(SummaryController(model: model, mail: FixtureSummaryMail(self), language: summaryLanguage, device: device, now: { [weak self] in
+            self?.now ?? Date()
+        }, timeZone: calendar.timeZone), reading: model)
+        guard let state, let latest = messages.filter({ $0.threadID == state.thread }).max(by: { $0.date < $1.date }) else { return }
+        // Opened, so List only shows it in place of the list; Split shows it in the pane either way.
+        navigator.openMessage(latest.id)
+        summaries?.shown(latest.id)
+        if state.summarisesAtLaunch { summaries?.summarise(threadOf: latest.id) }
+    }
+
+    /// Settings › Summaries lists the languages of the model the controller uses.
+    private func start(_ controller: SummaryController, reading model: any SummaryModel) {
+        summaries = controller
+        let language = summaryLanguage
+        Task { await language.load(from: model) }
     }
 
     /// Fixture mode: the desk lists the fixture outbox's sends at the fixture instant.

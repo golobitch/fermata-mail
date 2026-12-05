@@ -160,6 +160,13 @@ struct OpenMessageTests {
         #expect(navigator.applyLaunch(screen: "compose-settings") == .openSettings)
         #expect(navigator.settingsPane == .compose)
     }
+
+    /// Settings › Summaries, a pane of its own before Accounts (spec section 15), for its snapshot.
+    @Test func summariesSettingsLaunchOpensItsPane() {
+        let navigator = Navigator()
+        #expect(navigator.applyLaunch(screen: "summaries-settings") == .openSettings)
+        #expect(navigator.settingsPane == .summaries)
+    }
 }
 
 /// The Message menu acts on the selection, so it is on only while a mailbox's messages are on

@@ -72,6 +72,9 @@ public protocol SummaryModel: Sendable {
     func name() async -> String
     func availability() async -> SummaryAvailability
     func supports(_ language: Locale.Language) async -> Bool
+    /// The languages the model handles, as the system lists them, regions and all: what
+    /// Settings › Summaries offers (spec section 15, "Language").
+    func languages() async -> Set<Locale.Language>
     /// The most tokens one request may use, the answer included.
     func contextSize() async throws(SummaryModelError) -> Int
     /// What the request costs before the answer: instructions, prompt and the answer's form.

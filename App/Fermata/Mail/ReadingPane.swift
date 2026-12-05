@@ -3,6 +3,8 @@ import FermataScreens
 import SwiftUI
 
 /// The reading pane (Main.dc.html, main section): toolbar, header, invite card, body, quick reply.
+/// "Summarise" sits after the toolbar's spacer, and the thread's summary between the subject and
+/// the sender row (MainSummary.dc.html; plan, call 10).
 /// In List only it takes the list's place, with a way back at the start of its toolbar.
 struct ReadingPane: View {
     /// The back button: the list's title, and what going back does. Esc does the same.
@@ -109,6 +111,7 @@ struct ReadingPane: View {
             SnoozeMenu()
             ToolbarIcon(label: "Flag", systemImage: "flag") { MailActions(model: model).toggleFlag() }
             Spacer()
+            SummariseControl(messageID: pane.messageID)
             if let message = model.messages.first(where: { $0.id == pane.messageID }), MailActions(model: model).isDraft(message) {
                 ToolbarIcon(label: "Edit Draft", systemImage: "pencil") { compose(MailActions(model: model).startEditingDraft(message)) }
             }
@@ -133,6 +136,7 @@ struct ReadingPane: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(pane.subject).font(Theme.messageTitle).kerning(-0.2)
+            SummarySlot(messageID: pane.messageID)
             HStack(spacing: 10) {
                 Text(pane.initials)
                     .font(.system(size: 12, weight: .semibold))

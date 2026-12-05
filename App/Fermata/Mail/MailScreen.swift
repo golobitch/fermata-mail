@@ -81,16 +81,22 @@ private struct ReadingPaneContainer: View {
     var back: ReadingPane.Back? = nil
 
     var body: some View {
-        if let id = model.navigator.selectedMessageID,
-            let pane = ReadingPaneModel(messageID: id, model: model, appearance: Appearance(colorScheme)) {
-            ReadingPane(pane: pane, back: back).id(id)
-                .task(id: id) {
-                    MailActions(model: model).markShown(id)
-                    if pane.body == .loading { model.requestBody(id) }
-                }
-        } else {
-            Text("No message selected").font(Theme.body).foregroundStyle(Theme.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        Group {
+            if let id = model.navigator.selectedMessageID,
+                let pane = ReadingPaneModel(messageID: id, model: model, appearance: Appearance(colorScheme)) {
+                ReadingPane(pane: pane, back: back).id(id)
+                    .task(id: id) {
+                        MailActions(model: model).markShown(id)
+                        if pane.body == .loading { model.requestBody(id) }
+                    }
+            } else {
+                Text("No message selected").font(Theme.body).foregroundStyle(Theme.secondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
+        // Summaries: leaving the thread, for another or for none, stops a summary being made
+        // (plan, Q6). The container outlives each message's pane, so its reports come in order.
+        .onChange(of: model.navigator.selectedMessageID, initial: true) { _, id in model.summaries?.shown(id) }
+        .onDisappear { model.summaries?.shown(nil) }
     }
 }

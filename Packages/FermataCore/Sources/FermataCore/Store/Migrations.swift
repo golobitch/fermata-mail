@@ -59,7 +59,60 @@ extension AppDatabase {
                 t.column("modified_at", .datetime).notNull()
             }
         }
+        migrator.registerMigration("summary-cache", migrate: createSummaryCache)
+        // Final review I2: a message joining the thread drops its summary only if the summary
+        // would read it, which `thread_summary_message_joins` already checks as the message
+        // takes its mailbox. A draft, or a message only in Trash or Junk, now leaves it.
+        migrator.registerMigration("summary-cache-reads") { db in
+            try db.execute(sql: "DROP TRIGGER thread_summary_message_insert")
+        }
         return migrator
+    }
+
+    /// Summaries, S5 (spec section 15, "Keeping a summary"): one kept summary per thread.
+    /// Derived from the mail, so not Fermata-only: no `modified_at`, and it never syncs.
+    /// `message_ids` is JSON, the messages the summary read. Triggers drop the row when the
+    /// thread changes under it:
+    /// - a message joins the thread (removed by "summary-cache-reads": the last rule covers it);
+    /// - a message the summary read is deleted, or moves to another thread (both threads change);
+    /// - a message it didn't read takes a mailbox other than Drafts, Trash or Junk, so it would
+    ///   now be read: a new message, a reply drafted in another app and then sent, or a message
+    ///   taken out of Trash. Roles are written out, as a shipped migration never changes.
+    private static func createSummaryCache(_ db: Database) throws {
+        try db.create(table: "thread_summary") { t in
+            t.primaryKey("id", .blob)
+            t.column("thread_id", .blob).notNull().unique().references("thread", onDelete: .cascade)
+            t.column("message_ids", .text).notNull()
+            t.column("where_it_stands", .text)
+            t.column("decided", .text)
+            t.column("asked_of_you", .text)
+            t.column("language", .text).notNull()
+            t.column("is_hidden", .boolean).notNull().defaults(to: false)
+            t.column("made_at", .datetime).notNull()
+        }
+        // Whether the thread's summary read the message: `message_ids` holds UUID strings.
+        let covers = { (message: String) in
+            let hex = "hex(\(message))"
+            let text = "substr(\(hex), 1, 8) || '-' || substr(\(hex), 9, 4) || '-' || substr(\(hex), 13, 4) || '-' || substr(\(hex), 17, 4) || '-' || substr(\(hex), 21)"
+            return "EXISTS (SELECT 1 FROM json_each(thread_summary.message_ids) WHERE json_each.value = \(text))"
+        }
+        try db.execute(sql: """
+            CREATE TRIGGER thread_summary_message_insert AFTER INSERT ON message BEGIN
+                DELETE FROM thread_summary WHERE thread_id = new.thread_id;
+            END;
+            CREATE TRIGGER thread_summary_message_delete AFTER DELETE ON message BEGIN
+                DELETE FROM thread_summary WHERE thread_id = old.thread_id AND \(covers("old.id"));
+            END;
+            CREATE TRIGGER thread_summary_message_move AFTER UPDATE OF thread_id ON message
+            WHEN old.thread_id IS NOT new.thread_id BEGIN
+                DELETE FROM thread_summary WHERE thread_id IN (old.thread_id, new.thread_id);
+            END;
+            CREATE TRIGGER thread_summary_message_joins AFTER INSERT ON message_mailbox
+            WHEN coalesce((SELECT role FROM mailbox WHERE id = new.mailbox_id), '') NOT IN ('drafts', 'trash', 'junk') BEGIN
+                DELETE FROM thread_summary
+                WHERE thread_id = (SELECT thread_id FROM message WHERE id = new.message_id) AND NOT \(covers("new.message_id"));
+            END;
+            """)
     }
 
     /// Task 2.1: queued actions, replayed in `position` order per account. The state is plain

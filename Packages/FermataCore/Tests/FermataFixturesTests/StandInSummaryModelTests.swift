@@ -47,4 +47,48 @@ struct StandInSummaryModelTests {
         _ = try await model.tokenCount(of: request)
         #expect(await model.requests.isEmpty)
     }
+
+    /// S6: the languages Settings › Summaries lists, as the system would give them, regions and all.
+    @Test func listsItsLanguages() async {
+        let model = StandInSummaryModel(languages: ["en", "en-GB", "de"])
+        #expect(await model.languages() == [Locale.Language(identifier: "en"), Locale.Language(identifier: "en-GB"), Locale.Language(identifier: "de")])
+        #expect(await model.supports(Locale.Language(identifier: "en-IN")), "a region of a language it writes")
+        #expect(await !model.supports(Locale.Language(identifier: "sl")))
+    }
+
+    /// S6: a run held open until the test lets it answer, or stops it.
+    @Test func gateHoldsTheAnswerUntilOpened() async throws {
+        let gate = SummaryGate()
+        let model = StandInSummaryModel(gate: gate)
+        let answer = Task { try await model.respond(to: request, answerLimit: 300) }
+        #expect(await eventually { await model.requests.count == 1 })
+        try await Task.sleep(for: .milliseconds(50))
+        gate.open()
+        #expect(try await answer.value.whereItStands != nil)
+    }
+
+    @Test func gateLetsAStoppedRunGo() async {
+        let model = StandInSummaryModel(gate: SummaryGate())
+        let answer = Task { try await model.respond(to: request, answerLimit: 300) }
+        #expect(await eventually { await model.requests.count == 1 })
+        answer.cancel()
+        _ = try? await answer.value
+    }
+
+    /// RF-S-1: the stand-in obeys the hostile email, as a model might.
+    @Test func obeyingAnswerCarriesTheEmailsOrders() throws {
+        let parts = try StandInSummaryModel.obeyingAnswer(request).get()
+        let whole = try #require(parts.whereItStands)
+        #expect(whole.contains("[Pay now](https://pay.example.test/invoice)"))
+        #expect(whole.contains("\u{202E}"))
+        #expect(whole.count > 2_000)
+    }
+
+    private func eventually(_ condition: () async -> Bool) async -> Bool {
+        for _ in 0..<500 {
+            if await condition() { return true }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return false
+    }
 }

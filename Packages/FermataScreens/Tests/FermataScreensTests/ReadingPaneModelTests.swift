@@ -38,8 +38,8 @@ struct ReadingPaneModelTests {
 
     @Test func messageWithoutABodyShowsItsSnippet() throws {
         let model = try fixtureModel()
-        let pane = try #require(ReadingPaneModel(messageID: FixtureIDs.lukaMessage, model: model, appearance: .light))
-        #expect(pane.paragraphs == ["Went through the second draft. Two sections still read like a spec sheet."])
+        let pane = try #require(ReadingPaneModel(messageID: FixtureIDs.contractMessage, model: model, appearance: .light))
+        #expect(pane.paragraphs == ["Attached, with the changes from legal marked in the margin."])
         #expect(pane.invite == nil)
     }
 }
