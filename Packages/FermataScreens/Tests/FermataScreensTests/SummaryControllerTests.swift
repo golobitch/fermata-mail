@@ -57,6 +57,7 @@ struct SummaryControllerTests {
         let model = StandInSummaryModel(gate: gate)
         let controller = make(model)
 
+        controller.shown(pricing.latest)
         let run = try #require(controller.summarise(threadOf: pricing.latest))
         #expect(controller.state(forThreadOf: pricing.latest) == .working(messageCount: 2))
         gate.open()
@@ -74,6 +75,7 @@ struct SummaryControllerTests {
         let pricing = try pricing()
         let model = StandInSummaryModel()
         let controller = make(model)
+        controller.shown(pricing.latest)
         await controller.summarise(threadOf: pricing.latest)?.value
 
         controller.hide(threadOf: pricing.latest)
@@ -90,6 +92,7 @@ struct SummaryControllerTests {
     @Test func controlActsOnTheThread() async throws {
         let pricing = try pricing()
         let controller = make()
+        controller.shown(pricing.latest)
         let summarise = try #require(controller.control(forThreadOf: pricing.latest))
         #expect(summarise.action == .summarise)
         await controller.perform(summarise.action, threadOf: pricing.latest)?.value
@@ -106,6 +109,7 @@ struct SummaryControllerTests {
         let pricing = try pricing()
         let other = try mail.thread("Other", [.from(hana, SummaryTestMail.words(300))])
         let first = make()
+        first.shown(pricing.latest)
         await first.summarise(threadOf: pricing.latest)?.value
         first.shown(other.latest)
         first.shown(pricing.latest)
@@ -175,6 +179,7 @@ struct SummaryControllerTests {
         let model = StandInSummaryModel(gate: gate)
         let controller = make(model)
 
+        controller.shown(pricing.latest)
         let run = try #require(controller.summarise(threadOf: pricing.latest))
         #expect(controller.summarise(threadOf: pricing.latest) == nil)
         #expect(controller.summarise(threadOf: other.latest) == nil)
@@ -212,6 +217,7 @@ struct SummaryControllerTests {
     @Test func cardGoesWhenTheThreadGainsAMessage() async throws {
         var pricing = try pricing()
         let controller = make()
+        controller.shown(pricing.latest)
         await controller.summarise(threadOf: pricing.latest)?.value
         pricing = try mail.add(.from(luka, SummaryTestMail.words(240, seed: 7)), to: pricing, subject: "Pricing page copy")
         #expect(controller.state(forThreadOf: pricing.latest) == .ready)
@@ -229,6 +235,7 @@ struct SummaryControllerTests {
             try? mail.storeText("Luka agrees and asks for the Limits section by Wednesday.", of: id)
         }, bodyWait: .seconds(5))
 
+        controller.shown(pricing.latest)
         await controller.summarise(threadOf: pricing.latest)?.value
 
         #expect(asked == [pricing.latest])
@@ -241,6 +248,7 @@ struct SummaryControllerTests {
         let pricing = try mail.thread("Pricing page copy", [.from(hana, SummaryTestMail.words(250)), .from(luka, nil)])
         let controller = make(requestBody: { _ in }, bodyWait: .milliseconds(100))
 
+        controller.shown(pricing.latest)
         await controller.summarise(threadOf: pricing.latest)?.value
 
         let card = lines.card(StandInSummaryModel.plainParts, covering: 1, of: 2)
@@ -256,6 +264,7 @@ struct SummaryControllerTests {
         for (availability, decline) in [(SummaryAvailability.noModel, SummaryDecline.noModel), (.turnedOff, .turnedOff), (.notReady, .notReady)] {
             let model = StandInSummaryModel(availability: availability)
             let controller = make(model)
+            controller.shown(pricing.latest)
             await controller.summarise(threadOf: pricing.latest)?.value
             #expect(controller.state(forThreadOf: pricing.latest) == .cannot(lines.line(for: decline)))
             #expect(await model.requests.isEmpty)
@@ -263,12 +272,14 @@ struct SummaryControllerTests {
 
         let slovenian = try mail.fixtureThread(SummaryFixtures.slovenianThread)
         let reader = make()
+        reader.shown(slovenian.latest)
         await reader.summarise(threadOf: slovenian.latest)?.value
         #expect(reader.state(forThreadOf: slovenian.latest)
             == .cannot("This thread is in Slovenian, which the model on this Mac cannot summarise yet."))
 
         let failing = StandInSummaryModel(answer: { _ in .failure(.refused(reason: "guardrail")) })
         let refused = make(failing)
+        refused.shown(pricing.latest)
         await refused.summarise(threadOf: pricing.latest)?.value
         #expect(refused.state(forThreadOf: pricing.latest) == .cannot("The model could not summarise this thread."))
         #expect(try mail.summaries.summary(of: pricing.id) == nil)
@@ -295,6 +306,7 @@ struct SummaryControllerTests {
         setting.chosen = .init(code: "de")
         let model = StandInSummaryModel()
         let controller = make(model, language: setting)
+        controller.shown(pricing.latest)
         await controller.summarise(threadOf: pricing.latest)?.value
         #expect(try #require(await model.requests.first).instructions.contains("Write in German."))
         #expect(try mail.summaries.summary(of: pricing.id)?.language.languageCode == "de")
@@ -318,6 +330,7 @@ struct SummaryControllerTests {
         #expect(controller.state(forThreadOf: pricing.latest) == .shown(lines.card(german.parts, covering: 2, of: 2)))
         setting.chosen = .sameAsTheThread
 
+        controller.shown(pricing.latest)
         await controller.summarise(threadOf: pricing.latest)?.value
         #expect(await model.requests.count == 1)
         let kept = try #require(try mail.summaries.summary(of: pricing.id))
@@ -335,8 +348,32 @@ struct SummaryControllerTests {
         let model = StandInSummaryModel()
         await setting.load(from: model)
         let controller = make(model, language: setting)
+        controller.shown(pricing.latest)
         await controller.summarise(threadOf: pricing.latest)?.value
         #expect(try mail.summaries.summary(of: pricing.id)?.language.languageCode == "en")
         #expect(controller.state(forThreadOf: pricing.latest) == .shown(plainCard))
+    }
+
+    // MARK: The final review
+
+    /// I3: "Summarise" runs only for the thread on screen, so the Message menu can't start one
+    /// for a selection the pane doesn't show (List only's list).
+    @Test func runsOnlyForTheThreadOnScreen() async throws {
+        let pricing = try pricing()
+        let other = try mail.thread("Other", [.from(hana, SummaryTestMail.words(300))])
+        let model = StandInSummaryModel()
+        let controller = make(model)
+        #expect(controller.shownMessage == nil)
+        #expect(controller.summarise(threadOf: pricing.latest) == nil, "nothing on screen")
+        controller.shown(other.latest)
+        #expect(controller.summarise(threadOf: pricing.latest) == nil, "another thread on screen")
+
+        controller.shown(pricing.messages[0])
+        #expect(controller.shownMessage == pricing.messages[0])
+        await controller.summarise(threadOf: pricing.latest)?.value
+        #expect(controller.state(forThreadOf: pricing.latest) == .shown(plainCard))
+        controller.shown(nil)
+        #expect(controller.shownMessage == nil)
+        #expect(await model.requests.count == 1)
     }
 }

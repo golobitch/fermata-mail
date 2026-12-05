@@ -27,6 +27,7 @@ struct SummaryLeakTests {
         ])
         let before = try mail.store.search("thursday")
         let controller = controller(StandInSummaryModel(answer: Self.markedAnswer), mail)
+        controller.shown(pricing.latest)
         await controller.summarise(threadOf: pricing.latest)?.value
         #expect(try mail.summaries.summary(of: pricing.id) != nil)
 

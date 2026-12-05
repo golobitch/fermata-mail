@@ -35,6 +35,10 @@ import Observation
     /// The card's lines, for the device the model runs on.
     public let lines: SummaryCardModel
 
+    /// The message the reading pane shows, as it last reported; nil when it shows none. The
+    /// Message menu acts on it, so a summary is only ever made for the thread on screen.
+    public private(set) var shownMessage: Message.ID?
+
     private var run: Run?
     /// The line for a run that couldn't make a summary, until you leave its thread.
     private var declines: [MailThread.ID: String] = [:]
@@ -69,6 +73,7 @@ import Observation
     /// the run and clears a line about another thread; a message of the same thread shows the
     /// same card, so the run goes on.
     public func shown(_ message: Message.ID?) {
+        shownMessage = message
         let thread = message.flatMap { mail.thread(of: $0) }
         if let run, run.thread != thread {
             run.task?.cancel()
@@ -79,11 +84,13 @@ import Observation
 
     // MARK: The control
 
-    /// Shows a kept summary again, or starts a run. Nothing while a run is working. Returns the
-    /// run, so a test can wait for it.
+    /// Shows a kept summary again, or starts a run. Nothing while a run is working, or for a
+    /// thread the pane doesn't show. Returns the run, so a test can wait for it.
     @discardableResult
     public func summarise(threadOf message: Message.ID) -> Task<Void, Never>? {
-        guard run == nil, let thread = mail.thread(of: message), let prepared = prepare(thread) else { return nil }
+        guard run == nil, let thread = mail.thread(of: message), thread == shownMessage.flatMap({ mail.thread(of: $0) }),
+            let prepared = prepare(thread)
+        else { return nil }
         if let kept = shownSummary(of: thread, prepared: prepared) {
             if kept.isHidden {
                 mail.setHidden(false, for: thread)

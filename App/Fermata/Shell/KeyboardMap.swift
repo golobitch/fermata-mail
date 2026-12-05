@@ -147,10 +147,11 @@ struct MessageCommands: Commands {
         }
     }
 
-    /// "Summarise" or "Hide Summary" for the selected message's thread, with no shortcut (plan,
-    /// call 10). Off while the thread is too short to summarise, or a summary is being made.
+    /// "Summarise" or "Hide Summary" for the thread of the message the reading pane shows, with no
+    /// shortcut (plan, call 10). Off while it shows none (List only's list), the thread is too
+    /// short to summarise, or a summary is being made.
     @ViewBuilder private var summaryItem: some View {
-        let id = model.navigator.selectedMessageID
+        let id = model.summaries?.shownMessage
         let control = id.flatMap { model.summaries?.control(forThreadOf: $0) }
         Button(control?.menuTitle ?? SummaryCardModel(device: .mac).menuSummarise) {
             if let id, let control { model.summaries?.perform(control.action, threadOf: id) }
